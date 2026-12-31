@@ -38,6 +38,12 @@ reset() {
         create event trigger watch_ddl on ddl_command_end execute function watch.ddl();"
     } | q >/dev/null 2>"$W/reset"
 }
+healthy() { # the sessions of the pool were ended by reset; some poolers hand out a dead one before they notice
+    for _ in $(seq 1 60); do
+        podman exec -i -e "PGPASSWORD=$MIGACE_PASSWORD" "$BOX" bash -c "cat > /tmp/h.sql; pgbench -n -C -c 4 -j 1 -t 3 -f /tmp/h.sql -h $H -p $P -U bookshop $D" > "$W/healthy" 2>&1 <<< 'select pg_sleep(0.02);' && ! grep -q aborted "$W/healthy" && return
+        sleep 0.5
+    done; echo "the pool did not recover" >&2; exit 1
+}
 one() { # name, milliseconds to wait
     sleep "$(printf '0.%03d' "$2")"
     timeout "$LIMIT" "$RUNNER" migrate --yes --url "$U?ApplicationName=run-$1" --user bookshop "$SCRIPT" > "$W/$1" 2>&1; echo $? > "$W/$1.code"
@@ -58,7 +64,7 @@ reset; "$RUNNER" migrate --yes --url "$DIRECT" --user bookshop "$SCRIPT" > "$W/r
 WANT="$(schema)"; begun=$SECONDS
 for try in $(seq 1 "$TRIES"); do
     [ $((SECONDS - begun)) -lt "$SECONDS_MAX" ] || break
-    reset
+    reset; healthy
     if [ "$LOAD" = load ]; then
         podman exec -i -e "PGPASSWORD=$MIGACE_PASSWORD" "$BOX" bash -c "cat > /tmp/l.sql; exec timeout $((LIMIT + 3)) pgbench -n -c 8 -j 2 -R 400 -T $((LIMIT + 2)) -f /tmp/l.sql -h $H -p $P -U bookshop $D" \
             > "$W/load" 2>&1 <<< $'\\set id random(1, 100)\nbegin;\nupdate watch.load set n = n + 1 where id = :id;\nselect n from watch.load where id = :id;\ncommit;' &
@@ -81,10 +87,14 @@ for try in $(seq 1 "$TRIES"); do
     holders="$(awk '$1 > m { m = $1 } END { print m + 0 }' "$W/locks")"; clients="$(awk '$2 != "-" { n = split($2, a, ","); for (i = 1; i <= n; i++) s[a[i]] } END { print length(s) }' "$W/locks")"
     if [ "$LOAD" = load ]; then podman exec "$BOX" pkill pgbench 2>/dev/null; wait; fi
     timeout "$RETRY" "$RUNNER" migrate --yes --url "$DIRECT" --user bookshop "$SCRIPT" > "$W/again" 2>&1; again=$?
-    if [ $again = 124 ]; then
-        q -c "select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and granted" >/dev/null
-        timeout "$RETRY" "$RUNNER" migrate --yes --url "$DIRECT" --user bookshop "$SCRIPT" > "$W/again" 2>&1; again="waited, then $?"
-    fi
+    # A lock that stayed in the pooler: its session is ended, as the page says, and the run starts again. Behind some poolers
+    # a dead run still waits for that lock in another session of the pool and gets it then; so this is counted.
+    ended=0
+    while [ $again = 124 ] && [ $ended -lt 6 ]; do
+        q -c "select pg_terminate_backend(pid) from pg_locks where locktype = 'advisory' and granted" >/dev/null; ended=$((ended + 1))
+        timeout "$RETRY" "$RUNNER" migrate --yes --url "$DIRECT" --user bookshop "$SCRIPT" > "$W/again" 2>&1; again=$?
+    done
+    [ $ended = 0 ] || again="waited, sessions ended $ended times, then $again"
     same=$([ "$(schema)" = "$WANT" ] && echo true || echo false)
     said="$(for n in $(seq 1 "$RUNS"); do said "$n"; done | jq -Rsc 'split("\n")[:-1]')"
     errors="$(for n in $(seq 1 "$RUNS"); do grep -m1 ERROR "$W/$n" | cut -c1-160; done | jq -Rsc 'split("\n")[:-1]')"

@@ -94,7 +94,7 @@ pgcat)
         printf '[pools.%s]\npool_mode = "%s"\n%s\n[pools.%s.users.0]\nusername = "%s"\npassword = "%s"\npool_size = %s\n[pools.%s.shards.0]\nservers = [%s]\ndatabase = "%s"\n' "$1" "$2" "$4" "$1" "$U" "$PGPASSWORD" "${POOL:-20}" "$1" "$3" "$DB"
     }
     one='default_role = "primary"'
-    CONF="$(printf '[general]\nhost = "0.0.0.0"\nport = 6432\nadmin_username = "%s"\nadmin_password = "%s"\nworker_threads = 2\n' "admin" "$PGPASSWORD"
+    CONF="$(printf '[general]\nhost = "0.0.0.0"\nport = 6432\nadmin_username = "%s"\nadmin_password = "%s"\nworker_threads = 2\nhealthcheck_delay = 0\nban_time = 1\n' "admin" "$PGPASSWORD"
         pool cat-session session "$first" "$one"; pool cat-transaction transaction "$first" "$one"
         pool cat-split transaction "$all" $'default_role = "any"\nquery_parser_enabled = true\nquery_parser_read_write_splitting = true\nprimary_reads_enabled = false')"
     export CONF
