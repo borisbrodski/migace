@@ -52,3 +52,8 @@ Under load: eight sessions that each change three rows of a table of 20,000 rows
 - `migql/test/server/gives-way-on-server.test.ts`, nine tests; one older test of `data-parts-on-server.test.ts` follows the smaller portions and the first word after a second.
 - Deliberate breaks: `tools/break-series/breaks/m7-32-gives-way.json`, eleven. Ten were noticed at once; the eleventh, a portion that stays small, showed a weak assertion, which is corrected. Three older entries followed the new text.
 - The fingerprint of every script changed again with the functions of the script; the release files of the bookshop and of the sample have their new ones.
+
+## AC-23 The page says what happens
+
+*An upgrade failed* said that a step which waits for a table "never makes the application wait behind it". It does, for as long as one try lasts, and *Running migrations* said so already. The page says the same now, names the two limits, `lock_timeout` for one try and `lock_attempts` for the number of tries, and what a host can do: find the session that the run names, and choose the limits. No number stands there: the lengths of a try and of a pause by default are question 175. `tools/website/waiting-for-a-table.test.ts` holds the sentences, with those of AC-10.
+
