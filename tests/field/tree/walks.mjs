@@ -136,7 +136,8 @@ class Run {
                 model.doubt = { release: this.release, phase: this.phase };
                 if (this.phase === 'finish') { model.started = this.release; }
             } else { must(/release|compatible|script/.test(answer.out), `${this} is refused without a reason: ${words}`); }
-        } else if (oldWithoutPhases(model, this.release)) {
+        } else if (oldWithoutPhases(model, this.release) || (model.doubt && this.release === model.at && this.release !== model.doubt.release)) {
+            // The script of the release before says that all is well, and changes nothing: the started or broken upgrade is still there.
             must(before === await shop.state(), `${this} changed the database`);
         } else {
             const nothing = this.phase === 'start' && !model.started && this.release === model.at;
