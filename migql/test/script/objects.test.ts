@@ -241,7 +241,35 @@ describe('The bookshop', () => {
         expect(await baseline.query("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: fingerprintOf(script) }]);
         await expect(install.notices.join('\n') + '\n').toMatchFileSnapshot(path.join(HERE, 'bookshop-install.txt'));
         // The notices of a migration are the committed files of the test in bookshop-run.test.ts.
-        expect(migrate.notices.filter(notice => notice.startsWith('Views, functions'))).toEqual(['Views, functions, procedures and triggers: 3 created, 2 replaced, 0 dropped, 0 left alone.']);
+        expect(migrate.notices.filter(notice => notice.startsWith('Views, functions'))).toEqual(['Views, functions, procedures and triggers: 4 created, 2 replaced, 0 dropped, 0 left alone.']);
+    });
+});
+
+// M7.28-AC-07: the trigger multiplied a quantity and a price as integers, and an order of expensive books failed with "integer out of range".
+describe('The trigger of the bookshop that keeps the total of an order', () => {
+    test('holds the sum of items whose price is near the largest integer: its function multiplies and sums as bigint, and the column of the total is one', async () => {
+        const empty = await emptyDatabase();
+        await runOn(empty, await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA }), 'public');
+        await empty.send(`
+            insert into customer (id, name, created_at, loyalty_level) values (1, 'Maria Example', now(), 'GOLD');
+            insert into book (id, title, author, price_cents, stock) values (1, 'A first edition', 'Franz Kafka', 2147483647, 5);
+            insert into orders (id, customer_id, status, created_at, total_cents, status_id) select 1, 1, 'OPEN', now(), 0, s.id from order_status s where s.code = 'OPEN';
+            insert into order_item (id, order_id, book_id, quantity, price_cents) values (1, 1, 1, 2, 2147483647), (2, 1, 1, 3, 2147483647)`);
+
+        expect(await empty.query('select total_cents::text as total from orders')).toEqual([{ total: '10737418235' }]);
+        expect(await empty.query("select data_type from information_schema.columns where table_name = 'orders' and column_name = 'total_cents'")).toEqual([{ data_type: 'bigint' }]);
+    });
+
+    // In a project with rolling upgrades a function that a running release has cannot change: the corrected function has another name.
+    test('runs a function with another name than the releases of the bookshop shipped, and the function of before is still there, unchanged and unused', async () => {
+        const migrated = await bookshopBaseline();
+        const before = await migrated.query("select md5(prosrc) as body from pg_proc where proname = 'refresh_order_total'");
+
+        const run = await runOn(migrated, await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA }), 'public');
+
+        expect(run.notices).toEqual(expect.arrayContaining(['function sum_order_total(): created', 'trigger trg_order_item_total on order_item: replaced']));
+        expect(await migrated.query("select p.proname::text as function from pg_trigger g join pg_proc p on p.oid = g.tgfoid where g.tgname = 'trg_order_item_total'")).toEqual([{ function: 'sum_order_total' }]);
+        expect(await migrated.query("select md5(prosrc) as body from pg_proc where proname = 'refresh_order_total'")).toEqual(before);
     });
 });
 
@@ -265,9 +293,9 @@ describe('A ledger of format 1', () => {
             '20260615-0900-order-total-bigint, part widen-total: the views v_order_totals go for a time. Those of schema/ are created again at the end of the run.',
             '20260615-0900-order-total-bigint, part widen-total: done',
         ]);
-        expect(await rows('select count(*)::integer as objects from mig_object where checksum is not null')).toEqual([{ objects: 5 }]);
+        expect(await rows('select count(*)::integer as objects from mig_object where checksum is not null')).toEqual([{ objects: 6 }]);
         expect(objectNotices(await run(await scriptOf(BOOKSHOP_MIGRATIONS, { schemaFolder: BOOKSHOP_SCHEMA }))))
-            .toEqual(['Views, functions, procedures and triggers: 0 created, 0 replaced, 0 dropped, 5 left alone.']);
+            .toEqual(['Views, functions, procedures and triggers: 0 created, 0 replaced, 0 dropped, 6 left alone.']);
     });
 });
 

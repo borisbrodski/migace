@@ -191,7 +191,7 @@ describe('psql runs the migration script', () => {
 
         expect(result.errors).toEqual([]);
         expect(result.code).toBe(0);
-        expect(result.notices[result.notices.length - 1]).toBe('Done: 16 steps ran.');
+        expect(result.notices[result.notices.length - 1]).toBe('Done: 17 steps ran.');
         expect(result.output.trim()).toBe('left: [] [] ["$user", public]');
     });
 

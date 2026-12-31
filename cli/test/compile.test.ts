@@ -464,7 +464,7 @@ describe('The bookshop', () => {
         expect(compiled.stderr).not.toContain(': error: ');
         expect(compiled.stderr).toMatch(/^migrations\/20260615-0900-order-total-bigint\.migql\.yaml:\d+:5: warning: the views v_order_totals, v_top_customers go for a time/m);
         expect(compiled.code).toBe(0);
-        expect(compiled.stdout).toMatch(/^ {2}10 snippets, \d+ parts, 5 replaceable objects$/m);
+        expect(compiled.stdout).toMatch(/^ {2}10 snippets, \d+ parts, 6 replaceable objects$/m);
         expect(config.code).toBe(0);
         expect(fs.existsSync(path.join(folder, 'migace.yaml'))).toBe(true);
     });

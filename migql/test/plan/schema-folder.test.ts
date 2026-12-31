@@ -58,7 +58,7 @@ describe('The files of schema/', () => {
 
         expect(schema.problems).toEqual([]);
         expect(schema.objects.map(object => `${object.kind} ${object.identity}`)).toEqual([
-            'view v_order_totals', 'view v_top_customers', 'function refresh_order_total()', 'trigger trg_order_item_total on order_item',
+            'view v_order_totals', 'view v_top_customers', 'function refresh_order_total()', 'function sum_order_total()', 'trigger trg_order_item_total on order_item',
             'procedure cancel_open_orders(interval)',
         ]);
         expect(schema.extensions).toEqual([]);

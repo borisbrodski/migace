@@ -80,11 +80,13 @@ const BROKEN = [...AT, 'ha 1.2.1   start: 1.2.1 no longer works: FAILED'];
 /** The rename of the bookshop as one statement of PostgreSQL, which no phase splits: a part that breaks the release before. */
 const plainRename = (folder: string) => edit(folder, EMAIL, text => replaced(text, / {6}column-rename: .*\n {6}new-column:\n {8}- .*\n/, '      native:\n        postgresql: alter table customer rename column mail to email\n'));
 
-// M7.28-AC-07: why the trigger function of the bookshop is not corrected in place. The bookshop is the project of the
-// manual that switches rolling upgrades on, and there a function that a running release has cannot change.
+// M7.28-AC-07: the bookshop corrected its trigger function under a new name, with the function of before still in
+// schema/. The test "passes with the bookshop as it is" below shows that this passes the proof of a rolling upgrade.
+// This one shows why it was not corrected in place.
 describe('A correction of the trigger function of the bookshop in a project with rolling upgrades', () => {
     test('made in place it fails the proof: a release that runs has the function, and the message asks for a new name', async () => {
         const folder = rollingBookshop();
+        // The function of before gets the corrected sum too: an existing function with another body.
         edit(folder, FUNCTIONS, text => replaced(text, AS_INTEGERS, AS_BIGINT));
 
         const { code, stdout } = await mig(['test'], { cwd: folder });
@@ -95,19 +97,14 @@ describe('A correction of the trigger function of the bookshop in a project with
         expect(stdout).toContain('The change needs a new name: a new view or function next to the old one, which goes when no release uses it any more.');
     }, 300_000);
 
-    test('under a new name, with the trigger on the new function and the old one still there, the proof passes', async () => {
-        const folder = rollingBookshop();
-        edit(folder, FUNCTIONS, text => {
-            const old = text.slice(0, text.indexOf('create trigger'));
-            const corrected = replaced(replaced(old, 'create function refresh_order_total()', 'create function refresh_order_total_as_bigint()'), AS_INTEGERS, AS_BIGINT);
-            return old + corrected + replaced(text.slice(text.indexOf('create trigger')), 'execute function refresh_order_total()', 'execute function refresh_order_total_as_bigint()');
-        });
+    test('the bookshop has the function of before, unchanged, and the corrected one under another name, which the trigger runs', () => {
+        const functions = fs.readFileSync(path.join(bookshopCopy(), FUNCTIONS), 'utf8');
 
-        const { code, stdout } = await mig(['test'], { cwd: folder });
-
-        expect(walk(stdout)).toEqual(PASSED);
-        expect(code).toBe(0);
-    }, 300_000);
+        expect(functions).toContain('create function refresh_order_total() returns trigger');
+        expect(functions).toContain('create function sum_order_total() returns trigger');
+        expect(functions.indexOf(AS_INTEGERS)).toBeLessThan(functions.indexOf(AS_BIGINT));
+        expect(functions).toContain('for each row execute function sum_order_total();');
+    });
 });
 
 const DROP_REVIEW: Case = {

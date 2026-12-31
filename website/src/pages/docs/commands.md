@@ -99,7 +99,7 @@ Makes a [baseline](/docs/proof-loop/#baselines-where-the-migration-starts): a du
 ```text
 $ mig compile
 wrote build/migace/migration-script-pg.sql
-  10 snippets, 22 parts, 5 replaceable objects
+  10 snippets, 22 parts, 6 replaceable objects
   fingerprint s1:3799a055c6a4a83e0ab082d5b6c617e7384bd8e400c489aa82045e39b222b4e1
 ```
 

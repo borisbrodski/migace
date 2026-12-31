@@ -734,7 +734,7 @@
     {
       "file": "120-functions.sql",
       "line": 1,
-      "sql": "create function refresh_order_total() returns trigger\nlanguage plpgsql as $$\nbegin\n  update orders o\n  set total_cents = (select coalesce(sum(i.quantity * i.price_cents), 0)\n                     from order_item i\n                     where i.order_id = o.id)\n  where o.id = coalesce(new.order_id, old.order_id);\n  return null;\nend $$",
+      "sql": "-- The function of the releases up to 1.2.1. It multiplies as integers, and an order of expensive books overflowed.\n-- No trigger runs it any more. An existing function is not changed where older versions of the application may still\n-- run, and not dropped while a baseline has it: it goes when the baseline of the project has moved past these releases.\ncreate function refresh_order_total() returns trigger\nlanguage plpgsql as $$\nbegin\n  update orders o\n  set total_cents = (select coalesce(sum(i.quantity * i.price_cents), 0)\n                     from order_item i\n                     where i.order_id = o.id)\n  where o.id = coalesce(new.order_id, old.order_id);\n  return null;\nend $$",
       "checksum": "v1:fbcf82e4d32c5a31a6cded90742d6d9704c39be9ce778030c8def439ca969434",
       "kind": "function",
       "name": "refresh_order_total",
@@ -743,9 +743,19 @@
     },
     {
       "file": "120-functions.sql",
-      "line": 12,
-      "sql": "create trigger trg_order_item_total\n  after insert or update or delete on order_item\n  for each row execute function refresh_order_total()",
-      "checksum": "v1:03513358f4652ea99b2c57e1012689861056d045bd56b263f0cdc40d6a52078e",
+      "line": 15,
+      "sql": "-- The correction, under a new name: it multiplies as bigint.\ncreate function sum_order_total() returns trigger\nlanguage plpgsql as $$\nbegin\n  update orders o\n  set total_cents = (select coalesce(sum(cast(i.quantity as bigint) * i.price_cents), 0)\n                     from order_item i\n                     where i.order_id = o.id)\n  where o.id = coalesce(new.order_id, old.order_id);\n  return null;\nend $$",
+      "checksum": "v1:fdfb749e4c6ad3a69abec451e361c853efcdb97f044969b87845fe628cfc9370",
+      "kind": "function",
+      "name": "sum_order_total",
+      "identity": "sum_order_total()",
+      "extras": []
+    },
+    {
+      "file": "120-functions.sql",
+      "line": 27,
+      "sql": "create trigger trg_order_item_total\n  after insert or update or delete on order_item\n  for each row execute function sum_order_total()",
+      "checksum": "v1:73eb7a697b2d5dc2b09c132827233d8fb10a3f3436e325352b4c7740c3dc7d74",
       "kind": "trigger",
       "name": "trg_order_item_total",
       "identity": "trg_order_item_total on order_item",
@@ -754,7 +764,7 @@
     },
     {
       "file": "120-functions.sql",
-      "line": 16,
+      "line": 31,
       "sql": "-- Called by a nightly job of the shop: orders that stay open too long are cancelled.\ncreate procedure cancel_open_orders(older_than interval)\nlanguage sql\nbegin atomic\n  update orders\n  set status_id = (select id from order_status where code = 'CANCELLED')\n  where status_id = (select id from order_status where code = 'OPEN')\n    and created_at < now() - older_than;\nend",
       "checksum": "v1:e05215be9dd31afa7d4cc09eede172fb121dcc22a94856fff7f1a6aa0c46d6ba",
       "kind": "procedure",

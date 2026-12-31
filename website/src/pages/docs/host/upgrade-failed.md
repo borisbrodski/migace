@@ -90,7 +90,7 @@ $ java -cp migace-runner.jar:postgresql.jar org.openbrod.migace.Main --url jdbc:
 …
 20261201-0900-book-copies, part add-copies: already done
 20261201-0900-book-copies, part fill-copies: done
-Views, functions, procedures and triggers: 0 created, 0 replaced, 0 dropped, 5 left alone.
+Views, functions, procedures and triggers: 0 created, 0 replaced, 0 dropped, 6 left alone.
 Done: 1 step ran.
 ```
 

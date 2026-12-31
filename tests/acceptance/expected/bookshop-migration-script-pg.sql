@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:81d2078bd0d2e804dda3da5050b377e73deaaef2657147a59d80f2e9b11f2666
+-- @migace fingerprint s1:4432634d382e333cf826c963d731dc440d87988d95f0bf5b47c31ac06961d2ad
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -119,7 +119,7 @@ select set_config('migace.failed', '', false), set_config('migace.failed_at', ''
     set_config('migace.dry_created', '0', false), set_config('migace.dry_replaced', '0', false), set_config('migace.dry_dropped', '0', false),
     set_config('migace.dry_taken', '0', false), set_config('migace.taken_away', '', false)
 ;
-select set_config('migace.views', '{"v_order_totals":{"sql":"create view v_order_totals as\n  select o.customer_id,\n         count(*)           as orders,\n         sum(o.total_cents) as total_cents,\n         max(o.created_at)  as last_order_at\n  from orders o\n  group by o.customer_id","checksum":"v1:b96e7210e9ae9f220392021897630ec9185c449642d8010f8c6e32815d2dca72","extras":[]},"v_top_customers":{"sql":"-- Built on v_order_totals: a change of that view replaces this one in the same transaction.\ncreate view v_top_customers as\n  select t.customer_id, c.name, t.total_cents\n  from v_order_totals t\n  join customer c on c.id = t.customer_id\n  where t.total_cents >= 100000","checksum":"v1:a1c58dad6bbb5b5bc02cc4c8af0fc48b634830af88899d8a33082b26bd1128af","extras":["comment on view v_top_customers is ''Customers whose orders add up to 1000 or more''"]}}', false), set_config('migace.routines', '["function refresh_order_total()","procedure cancel_open_orders(interval)"]', false)
+select set_config('migace.views', '{"v_order_totals":{"sql":"create view v_order_totals as\n  select o.customer_id,\n         count(*)           as orders,\n         sum(o.total_cents) as total_cents,\n         max(o.created_at)  as last_order_at\n  from orders o\n  group by o.customer_id","checksum":"v1:b96e7210e9ae9f220392021897630ec9185c449642d8010f8c6e32815d2dca72","extras":[]},"v_top_customers":{"sql":"-- Built on v_order_totals: a change of that view replaces this one in the same transaction.\ncreate view v_top_customers as\n  select t.customer_id, c.name, t.total_cents\n  from v_order_totals t\n  join customer c on c.id = t.customer_id\n  where t.total_cents >= 100000","checksum":"v1:a1c58dad6bbb5b5bc02cc4c8af0fc48b634830af88899d8a33082b26bd1128af","extras":["comment on view v_top_customers is ''Customers whose orders add up to 1000 or more''"]}}', false), set_config('migace.routines', '["function refresh_order_total()","function sum_order_total()","procedure cancel_open_orders(interval)"]', false)
 ;
 select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
 \gset
@@ -355,7 +355,7 @@ begin
         end if;
         if current_setting('migace.dry') = 'yes' then
             perform set_config('migace.dry_stop', 'yes', false);
-            perform set_config('migace.failed', format('Dry run: the schema %s is empty, and this run may install. It would run the 11 statements of schema/, create 5 views, functions, procedures and triggers, and record every snippet as included: no part would run. Nothing was changed.', current_setting('migace.run_schema')), false);
+            perform set_config('migace.failed', format('Dry run: the schema %s is empty, and this run may install. It would run the 11 statements of schema/, create 6 views, functions, procedures and triggers, and record every snippet as included: no part would run. Nothing was changed.', current_setting('migace.run_schema')), false);
             return;
         end if;
         v_mode := 'install';
@@ -2936,7 +2936,10 @@ create view v_top_customers as
 ;
 -- @migace label="function refresh_order_total()"
 select pg_temp.migace_object('function', 'refresh_order_total', 'refresh_order_total()', null, 'v1:fbcf82e4d32c5a31a6cded90742d6d9704c39be9ce778030c8def439ca969434',
-    'create function refresh_order_total() returns trigger
+    '-- The function of the releases up to 1.2.1. It multiplies as integers, and an order of expensive books overflowed.
+-- No trigger runs it any more. An existing function is not changed where older versions of the application may still
+-- run, and not dropped while a baseline has it: it goes when the baseline of the project has moved past these releases.
+create function refresh_order_total() returns trigger
 language plpgsql as $$
 begin
   update orders o
@@ -2946,7 +2949,10 @@ begin
   where o.id = coalesce(new.order_id, old.order_id);
   return null;
 end $$',
-    'create or replace function refresh_order_total() returns trigger
+    '-- The function of the releases up to 1.2.1. It multiplies as integers, and an order of expensive books overflowed.
+-- No trigger runs it any more. An existing function is not changed where older versions of the application may still
+-- run, and not dropped while a baseline has it: it goes when the baseline of the project has moved past these releases.
+create or replace function refresh_order_total() returns trigger
 language plpgsql as $$
 begin
   update orders o
@@ -2958,11 +2964,37 @@ begin
 end $$',
     null::text[])
 ;
+-- @migace label="function sum_order_total()"
+select pg_temp.migace_object('function', 'sum_order_total', 'sum_order_total()', null, 'v1:fdfb749e4c6ad3a69abec451e361c853efcdb97f044969b87845fe628cfc9370',
+    '-- The correction, under a new name: it multiplies as bigint.
+create function sum_order_total() returns trigger
+language plpgsql as $$
+begin
+  update orders o
+  set total_cents = (select coalesce(sum(cast(i.quantity as bigint) * i.price_cents), 0)
+                     from order_item i
+                     where i.order_id = o.id)
+  where o.id = coalesce(new.order_id, old.order_id);
+  return null;
+end $$',
+    '-- The correction, under a new name: it multiplies as bigint.
+create or replace function sum_order_total() returns trigger
+language plpgsql as $$
+begin
+  update orders o
+  set total_cents = (select coalesce(sum(cast(i.quantity as bigint) * i.price_cents), 0)
+                     from order_item i
+                     where i.order_id = o.id)
+  where o.id = coalesce(new.order_id, old.order_id);
+  return null;
+end $$',
+    null::text[])
+;
 -- @migace label="trigger trg_order_item_total on order_item"
-select pg_temp.migace_object('trigger', 'trg_order_item_total', 'trg_order_item_total on order_item', 'order_item', 'v1:03513358f4652ea99b2c57e1012689861056d045bd56b263f0cdc40d6a52078e',
+select pg_temp.migace_object('trigger', 'trg_order_item_total', 'trg_order_item_total on order_item', 'order_item', 'v1:73eb7a697b2d5dc2b09c132827233d8fb10a3f3436e325352b4c7740c3dc7d74',
     'create trigger trg_order_item_total
   after insert or update or delete on order_item
-  for each row execute function refresh_order_total()',
+  for each row execute function sum_order_total()',
     null,
     null::text[])
 ;
@@ -2988,7 +3020,7 @@ begin atomic
 end',
     null::text[])
 ;
-select pg_temp.migace_objects_end(array['view v_order_totals', 'view v_top_customers', 'function refresh_order_total()', 'trigger trg_order_item_total on order_item', 'procedure cancel_open_orders(interval)']::text[])
+select pg_temp.migace_objects_end(array['view v_order_totals', 'view v_top_customers', 'function refresh_order_total()', 'function sum_order_total()', 'trigger trg_order_item_total on order_item', 'procedure cancel_open_orders(interval)']::text[])
 ;
 select pg_temp.migace_finish()
 ;

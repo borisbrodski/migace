@@ -26,7 +26,8 @@
 view v_order_totals: created
 view v_top_customers: created
 function refresh_order_total(): replaced
+function sum_order_total(): created
 trigger trg_order_item_total on order_item: replaced
 procedure cancel_open_orders(interval): created
-Views, functions, procedures and triggers: 3 created, 2 replaced, 0 dropped, 0 left alone.
-Done: 36 steps ran.
+Views, functions, procedures and triggers: 4 created, 2 replaced, 0 dropped, 0 left alone.
+Done: 37 steps ran.

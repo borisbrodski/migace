@@ -19,7 +19,7 @@ You need `psql` of PostgreSQL 15 or newer, the file `migration-script-pg.sql` of
 <!-- from a run of psql -->
 ```text
 $ psql -X -q -o /dev/null -d bookshop -f migration-script-pg.sql
-psql:migration-script-pg.sql:2120: NOTICE:  Views, functions, procedures and triggers: 0 created, 0 replaced, 0 dropped, 5 left alone.
+psql:migration-script-pg.sql:2120: NOTICE:  Views, functions, procedures and triggers: 0 created, 0 replaced, 0 dropped, 6 left alone.
 psql:migration-script-pg.sql:2122: NOTICE:  Nothing to do.
 ```
 
@@ -56,9 +56,9 @@ $ PGOPTIONS="-c migace.parameters=install -c migace.install=yes" psql -X -q -o /
 psql:migration-script-pg.sql:1425: NOTICE:  install, part 101-generated.sql: done
 psql:migration-script-pg.sql:1449: NOTICE:  install, part 102-indexes.sql: done
 …
-psql:migration-script-pg.sql:2120: NOTICE:  Views, functions, procedures and triggers: 5 created, 0 replaced, 0 dropped, 0 left alone.
+psql:migration-script-pg.sql:2120: NOTICE:  Views, functions, procedures and triggers: 6 created, 0 replaced, 0 dropped, 0 left alone.
 psql:migration-script-pg.sql:2122: NOTICE:  Installed. Every snippet is recorded as included.
-psql:migration-script-pg.sql:2122: NOTICE:  Done: 16 steps ran.
+psql:migration-script-pg.sql:2122: NOTICE:  Done: 17 steps ran.
 ```
 
 An [upgrade without downtime](/docs/host/upgrade-without-downtime/) has two runs. The first one, `start`, changes only what the version of the application that runs can live with:

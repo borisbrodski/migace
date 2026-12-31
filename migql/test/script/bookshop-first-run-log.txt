@@ -65,6 +65,7 @@ done | 20260907-1000-customer-email | rename-mail | 2
 object created | objects | view v_order_totals
 object created | objects | view v_top_customers
 object replaced | objects | function refresh_order_total()
+object created | objects | function sum_order_total()
 object replaced | objects | trigger trg_order_item_total on order_item
 object created | objects | procedure cancel_open_orders(interval)
 run ended | done

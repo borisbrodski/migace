@@ -15,13 +15,29 @@ const FUNCTIONS = 'schema/120-functions.sql';
 const bookshop = (name: string) => fs.readFileSync(path.join(BOOKSHOP, name), 'utf8');
 
 /**
+ * The functions of the bookshop as every release so far shipped them. The trigger that keeps the total of an order
+ * ran refresh_order_total(), which multiplied a quantity and a price as integers (M7.28-AC-07). The corrected
+ * function has another name, and is in schema/ and in no release yet, like the snippet customer-email.
+ */
+function releasedFunctions(): string {
+    const today = bookshop(FUNCTIONS);
+    const corrected = today.indexOf('-- The correction, under a new name');
+    const trigger = today.indexOf('create trigger trg_order_item_total');
+    expect([today.indexOf('create function refresh_order_total()') >= 0, corrected >= 0, trigger > corrected]).toEqual([true, true, true]);
+    // Without the comment that says why the function is still there, without the corrected function, and with the trigger on the function of then.
+    const released = today.slice(today.indexOf('create function refresh_order_total()'), corrected) + today.slice(trigger).replace('execute function sum_order_total()', 'execute function refresh_order_total()');
+    expect(released).not.toContain('sum_order_total');
+    return released;
+}
+
+/**
  * The views and functions that the bookshop had up to 1.1.1, which are those of its baseline 1.0.0: the totals of the
  * orders without the day of the last order, no view of the best customers, and no procedure that cancels open orders,
  * since the table of the statuses came with 1.2.0.
  */
 function objectsBefore(): Record<string, string> {
     const views = bookshop(VIEWS);
-    const functions = bookshop(FUNCTIONS);
+    const functions = releasedFunctions();
     const before = {
         [VIEWS]: views.slice(0, views.indexOf('-- Built on v_order_totals')).replace('sum(o.total_cents) as total_cents,\n         max(o.created_at)  as last_order_at\n', 'sum(o.total_cents) as total_cents\n').trimEnd() + '\n',
         [FUNCTIONS]: functions.slice(0, functions.indexOf('-- Called by a nightly job')).trimEnd() + '\n',
@@ -68,7 +84,7 @@ async function history(): Promise<string> {
     fs.rmSync(path.join(releases, '1.1.1.yaml'));
 
     // The main line does not know 1.1.1 yet. Its order-status compares the status exactly, which is the mistake.
-    objects({ [VIEWS]: bookshop(VIEWS), [FUNCTIONS]: bookshop(FUNCTIONS) });
+    objects({ [VIEWS]: bookshop(VIEWS), [FUNCTIONS]: releasedFunctions() });
     add('order-status', 'orders-ship-by', 'book-price-check', 'book-title-search', 'order-total-bigint');
     const corrected = fs.readFileSync(path.join(migrations, STATUS), 'utf8');
     expect(corrected).toContain('where s.code = upper(trim(o.status)))');

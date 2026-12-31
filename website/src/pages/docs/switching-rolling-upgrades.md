@@ -45,7 +45,7 @@ The plan:
   releases/1.3.0.yaml
     ha-relevant: true
   The HA baseline is 1.2.0: mig test makes a walk of a rolling upgrade from 1.2.0, 1.2.1 and 1.3.0.
-  Triggers of schema/ that a person has to read, because a trigger fires for the old and the new version alike: trg_order_item_total on order_item (schema/120-functions.sql:12). When it is right for both, list it: ha.triggers.allowed. See https://migace.openbrod.org/docs/zero-downtime#triggers
+  Triggers of schema/ that a person has to read, because a trigger fires for the old and the new version alike: trg_order_item_total on order_item (schema/120-functions.sql:27). When it is right for both, list it: ha.triggers.allowed. See https://migace.openbrod.org/docs/zero-downtime#triggers
   Tried in a copy of the project: the proof passes, with 3 walks of a rolling upgrade.
 wrote migace.yaml
 wrote releases/1.1.0.yaml
@@ -279,7 +279,7 @@ wrote releases/1.4.0.yaml
     20261201-0900-book-written-by, 1 part
 $ mig compile
 wrote build/migace/migration-script-pg.sql
-  9 snippets, 16 parts, 5 replaceable objects
+  9 snippets, 16 parts, 6 replaceable objects
   fingerprint s1:…
 ```
 
@@ -301,7 +301,7 @@ The table `book` has both columns now, and a trigger of MIG-Ace keeps them the s
 $ java -cp migace-runner.jar:postgresql.jar org.openbrod.migace.Main --url jdbc:postgresql://db/bookshop --user shop --phase finish migration-script-pg.sql
 Nobody checks whether older instances of the application still run: this run is not in a cluster.
 20261201-0900-book-written-by, part rename-author: done
-Views, functions, procedures and triggers: 0 created, 0 replaced, 0 dropped, 5 left alone.
+Views, functions, procedures and triggers: 0 created, 0 replaced, 0 dropped, 6 left alone.
 Done: 1 step ran.
 The database is marked as finished at this release, s1:5442…. Instances of an older release cannot start from now on.
 ```
@@ -351,7 +351,7 @@ The other keys can stay, and so can `ha-relevant` in the release files. They mea
 ```text
 $ mig compile
 wrote build/migace/migration-script-pg.sql
-  9 snippets, 16 parts, 5 replaceable objects
+  9 snippets, 16 parts, 6 replaceable objects
   fingerprint s1:…
 $ mig test
 schema A   built from schema/                               ok

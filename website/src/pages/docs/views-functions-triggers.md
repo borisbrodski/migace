@@ -58,11 +58,11 @@ They work the same way. Write them as PostgreSQL wants them, in any file of the 
 
 ```sql
 -- schema/120-functions.sql
-create function refresh_order_total() returns trigger
+create function sum_order_total() returns trigger
 language plpgsql as $$
 begin
   update orders o
-  set total_cents = (select coalesce(sum(i.quantity * i.price_cents), 0)
+  set total_cents = (select coalesce(sum(cast(i.quantity as bigint) * i.price_cents), 0)
                      from order_item i
                      where i.order_id = o.id)
   where o.id = coalesce(new.order_id, old.order_id);
@@ -71,7 +71,7 @@ end $$;
 
 create trigger trg_order_item_total
   after insert or update or delete on order_item
-  for each row execute function refresh_order_total();
+  for each row execute function sum_order_total();
 ```
 
 The only rule for the files is the usual one: run in name order on an empty database, they must work. A view that uses another view comes after it.

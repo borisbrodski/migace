@@ -3,6 +3,7 @@ unexpected  index book.ix_book_title_lower
 unexpected  column customer.email
 unexpected  column customer.loyalty_level
 missing     column customer.mail
+different   trigger order_item.trg_order_item_total: function: expected refresh_order_total(), actual sum_order_total()
 unexpected  table order_status
 unexpected  column orders.ship_by
 unexpected  column orders.status_id
@@ -24,4 +25,5 @@ different   view v_order_totals: definition: expected
     |   FROM orders o
     |  GROUP BY customer_id;
 unexpected  view v_top_customers
+unexpected  function sum_order_total()
 unexpected  procedure cancel_open_orders(IN older_than interval)

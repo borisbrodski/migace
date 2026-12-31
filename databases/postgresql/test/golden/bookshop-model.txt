@@ -111,7 +111,7 @@ foreign key order_item.order_item_order_id_fkey
 
 trigger order_item.trg_order_item_total
   events: insert, delete, update
-  function: refresh_order_total()
+  function: sum_order_total()
   level: row
   timing: after
 
@@ -263,6 +263,20 @@ function refresh_order_total()
     |begin
     |  update orders o
     |  set total_cents = (select coalesce(sum(i.quantity * i.price_cents), 0)
+    |                     from order_item i
+    |                     where i.order_id = o.id)
+    |  where o.id = coalesce(new.order_id, old.order_id);
+    |  return null;
+    |end 
+  language: plpgsql
+  returns: trigger
+
+function sum_order_total()
+  body:
+    |
+    |begin
+    |  update orders o
+    |  set total_cents = (select coalesce(sum(cast(i.quantity as bigint) * i.price_cents), 0)
     |                     from order_item i
     |                     where i.order_id = o.id)
     |  where o.id = coalesce(new.order_id, old.order_id);
