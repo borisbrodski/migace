@@ -1,0 +1,42 @@
+{
+    "command": "cd migql && npx vitest run test/script/archive.test.ts",
+    "breaks": [
+        {
+            "name": "refusal: a refused run is a failed run",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "when v_refused then '${REFUSED_OUTCOME}'\n        when v_failed then 'failed'",
+            "replacement": "when v_failed then 'failed'"
+        },
+        {
+            "name": "refusal: the meta table says failed after a refusal",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if v_refused then\n        raise notice 'Stopped. No part was run.';\n        return;\n    end if;\n",
+            "replacement": ""
+        },
+        {
+            "name": "refusal: the refusal is not marked",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "perform set_config('migace.failed', p_message, false), set_config('migace.refused', 'yes', false);",
+            "replacement": "perform set_config('migace.failed', p_message, false);"
+        },
+        {
+            "name": "refusal: a refusal does not stop the run",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "perform set_config('migace.failed', p_message, false), set_config('migace.refused', 'yes', false);",
+            "replacement": "perform set_config('migace.refused', 'yes', false);"
+        },
+        {
+            "name": "refusal: the mark of a refusal stays for the next run of the session",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "set_config('migace.failed_at', '', false), set_config('migace.refused', '', false),",
+            "replacement": "set_config('migace.failed_at', '', false),"
+        },
+        {
+            "name": "refusal: a phase that is not allowed is a failed run",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        v_message := v_where || ' The phase finish of this script, ' || v_script || ', runs after its phase start, and start has not run here.';\n    end if;\n    perform pg_temp.migace_refuse(v_message);",
+            "replacement": "        v_message := v_where || ' The phase finish of this script, ' || v_script || ', runs after its phase start, and start has not run here.';\n    end if;\n    perform set_config('migace.failed', v_message, false);\n    raise notice 'FAILED: %', v_message;",
+            "command": "cd migql && npx vitest run test/script/phases.test.ts"
+        }
+    ]
+}

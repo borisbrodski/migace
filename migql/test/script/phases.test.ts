@@ -840,10 +840,14 @@ describe('The phase start of a script on a database where the upgrade to another
 
     test('runs after a run of another script that was only refused: that run tried no part and left nothing', async () => {
         await finishedBefore();
-        // A script that does not know the release of this database: its phase start is refused, which is a failed run in the ledger.
+        // A script that does not know the release of this database: its phase start is refused.
         const stranger = await scriptWith(MISTAKE, { ha: true, compatible: [`s1:${'0'.repeat(64)}`] });
+        const meta = () => rows("select key, value from mig_meta where key <> 'migrated-at' order by key");
+        const was = await meta();
         expect((await runFailing(stranger, { schema: schema(), phase: 'start' })).error).toContain('runs on a database that is finished at a release which the script names as compatible');
-        expect(await rows("select outcome from mig_run where outcome = 'failed'")).toHaveLength(1);
+        // M7.32-AC-01, M7.32-AC-02: a refusal is a run with an outcome of its own, and it leaves the meta table as it was.
+        expect(await rows("select outcome from mig_run where outcome in ('failed', 'refused')")).toEqual([{ outcome: 'refused' }]);
+        expect(await meta()).toEqual(was);
 
         const notices = await run(await repair(), { schema: schema(), phase: 'start' });
 

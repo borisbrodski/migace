@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:4432634d382e333cf826c963d731dc440d87988d95f0bf5b47c31ac06961d2ad
+-- @migace fingerprint s1:fe570e9a88029ad1ded1d3016d7cb9515a7385e0b00cc8d8279c1e8cde57d314
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -111,7 +111,7 @@ select set_config('search_path', (select string_agg(quote_ident(trim(name)), ', 
         with ordinality as schemas (name, position)
     where trim(name) <> ''), false)
 ;
-select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.further', '', false), set_config('migace.gave_up', '', false), set_config('migace.other_session', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
+select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.refused', '', false), set_config('migace.further', '', false), set_config('migace.gave_up', '', false), set_config('migace.other_session', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
     set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.cleanup', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false),
     set_config('migace.error_code', '', false), set_config('migace.error_message', '', false),
     set_config('migace.dry_stop', '', false), set_config('migace.dry_changed', '', false), set_config('migace.dry_said', '', false),
@@ -462,6 +462,16 @@ end
 $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
 end
 $migace_in_schema$
+;
+create or replace function pg_temp.migace_refuse(p_message text) returns void language plpgsql as $migace$
+begin
+    -- A refusal is no failure of a part: nothing was tried. It ends the run as a failed part does, with its own word in
+    -- the log and its own outcome of the run, and without a mark in the meta table.
+    perform set_config('migace.failed', p_message, false), set_config('migace.refused', 'yes', false);
+    perform pg_temp.migace_log('refused', null, null, null, p_message);
+    raise notice 'FAILED: %', p_message;
+end
+$migace$
 ;
 do $migace_in_schema$
 begin
@@ -1684,6 +1694,7 @@ declare
     v_failed boolean := current_setting('migace.failed') <> '';
     v_gave_up boolean := current_setting('migace.gave_up') <> '';
     v_other_session boolean := current_setting('migace.other_session') <> '';
+    v_refused boolean := current_setting('migace.refused') <> '';
     v_at text := nullif(current_setting('migace.failed_at'), '');
     v_executed integer := current_setting('migace.executed')::integer;
     v_outcome text;
@@ -1715,9 +1726,16 @@ begin
     end if;
     -- A run that gave up at a lock did not fail: nothing is wrong with the database, and the same run goes on later.
     -- Neither did a run whose statement reached another session or server than its own.
-    v_outcome := case when v_gave_up then 'gave up at a lock' when v_other_session then 'another session' when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end;
+    v_outcome := case when v_gave_up then 'gave up at a lock' when v_other_session then 'another session' when v_refused then 'refused'
+        when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end;
     update @migace_schema@.mig_run set ended_at = clock_timestamp(), outcome = v_outcome where id = v_run;
     perform pg_temp.migace_log('run ended', null, null, null, v_outcome);
+    -- A run that was refused tried nothing and changed nothing: the meta table stays as the run before left it, so that
+    -- the application that is installed starts as before, and every move that was allowed is allowed.
+    if v_refused then
+        raise notice 'Stopped. No part was run.';
+        return;
+    end if;
     insert into @migace_schema@.mig_meta (key, value) values ('run',
         case when v_gave_up then 'no lock' || coalesce(': ' || v_at, '') when v_other_session then 'no session' || coalesce(': ' || v_at, '')
             when v_failed then 'failed' || coalesce(': ' || v_at, '') else 'done' end)
@@ -3148,5 +3166,5 @@ where current_setting('migace.session_saved', true) = 'yes'
 select set_config('migace.' || trim(name), '', false)
 from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'
 ;
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'again', 'decide_again', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away', 'failed', 'failed_at', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'again', 'decide_again', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away', 'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
 ;

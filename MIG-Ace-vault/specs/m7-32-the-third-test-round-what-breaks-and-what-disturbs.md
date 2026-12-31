@@ -1,6 +1,6 @@
 ---
 type: spec
-status: open
+status: in work
 ---
 
 # M7.32 The third test round: what breaks an upgrade and what disturbs an application

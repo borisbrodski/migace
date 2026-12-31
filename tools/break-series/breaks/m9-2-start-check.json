@@ -40,8 +40,8 @@
     {
       "name": "state: the place of a failure of the run before is kept",
       "file": "databases/postgresql/src/script.ts",
-      "text": "set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.further', '', false)",
-      "replacement": "set_config('migace.failed', '', false), set_config('migace.further', '', false)"
+      "text": "set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.refused', '', false), set_config('migace.further', '', false)",
+      "replacement": "set_config('migace.failed', '', false), set_config('migace.refused', '', false), set_config('migace.further', '', false)"
     },
     {
       "name": "first check: a failed last run does not count",

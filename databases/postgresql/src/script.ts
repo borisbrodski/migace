@@ -65,7 +65,7 @@ export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters',
     'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only',
     'again', DECIDE_AGAIN_PARAMETER, 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away',
-    'failed', 'failed_at', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'waited_since', 'replace_objects', 'install', DRY_RUN_PARAMETER, 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
+    'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'waited_since', 'replace_objects', 'install', DRY_RUN_PARAMETER, 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
 ] as const;
 
 /** The states of a row of the ledger that is a try of a step: every state but that of a part which its condition left out and of a retired one. */
@@ -425,9 +425,7 @@ begin
     end if;
     v_message := format('This database is older than the oldest version that this version of the application can upgrade: its ledger does not have the snippet %s, which is archived. '
         || 'Install an older version of the application first, %s, and upgrade the database with it. Then install this version again.', v_missing, p_first);
-    perform set_config('migace.failed', v_message, false);
-    perform pg_temp.migace_log('failed', null, null, null, v_message);
-    raise notice 'FAILED: %', v_message;
+    perform pg_temp.migace_refuse(v_message);
 end
 $migace$`),
         statement(`select pg_temp.migace_archived(${list(archived.map(each => each.uid))}, ${list(archived.map(each => each.name))}, ${literal(first)})`),
@@ -649,6 +647,15 @@ $migace$` },
 const READ_ONLY_SERVER = 'This statement reached a server that only reads, a replica: a proxy that sends statements to several servers stands between this run and the primary. What the run did before is recorded, and nothing is half done by this. Connect to the primary itself and start the run again.';
 /** The outcome of a run whose statement reached another session or server than its own. As a run that gave up at a lock, it breaks no installation. */
 const OTHER_SESSION_OUTCOME = 'another session';
+
+/**
+ * The outcome of a run that was refused behind its start: the database is too old for the script, or the phase is not
+ * allowed here. Such a run tries no part and no object, and leaves the meta table as it was: what the run before
+ * left under the keys of the run, of the phase and of the fingerprint still stands, so the application that is
+ * installed starts as before and every move that was allowed is allowed. A refusal before the row of the run exists
+ * leaves no row at all.
+ */
+export const REFUSED_OUTCOME = 'refused';
 
 /** A number of seconds in words, as an expression of SQL: whole seconds below a minute, whole minutes from there on. */
 function countedTime(seconds: string): string {
@@ -915,7 +922,7 @@ $migace$`)] : []),
     from unnest(array[${RUN_SCHEMA}] || string_to_array(coalesce(current_setting('migace.extra_schemas', true), ''), ','))
         with ordinality as schemas (name, position)
     where trim(name) <> ''), false)`),
-        statement(`select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.further', '', false), set_config('migace.gave_up', '', false), set_config('migace.other_session', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
+        statement(`select set_config('migace.failed', '', false), set_config('migace.failed_at', '', false), set_config('migace.refused', '', false), set_config('migace.further', '', false), set_config('migace.gave_up', '', false), set_config('migace.other_session', '', false), set_config('migace.executed', '0', false), set_config('migace.skip', '', false),
     set_config('migace.run', '', false), set_config('migace.try', '', false), set_config('migace.cleanup', '', false), set_config('migace.waited_since', '', false), set_config('migace.mode', '', false),
     set_config('migace.error_code', '', false), set_config('migace.error_message', '', false),
     set_config('migace.dry_stop', '', false), set_config('migace.dry_changed', '', false), set_config('migace.dry_said', '', false),
@@ -1203,6 +1210,15 @@ begin
     end if;
     insert into ${t('log')} (run_id, at, event, snippet_name, part, step, message)
     values (current_setting('migace.run')::bigint, clock_timestamp(), p_event, p_snippet, p_part, p_step, p_message);
+end
+$migace$`,
+        `create or replace function pg_temp.migace_refuse(p_message text) returns void language plpgsql as $migace$
+begin
+    -- A refusal is no failure of a part: nothing was tried. It ends the run as a failed part does, with its own word in
+    -- the log and its own outcome of the run, and without a mark in the meta table.
+    perform set_config('migace.failed', p_message, false), set_config('migace.refused', 'yes', false);
+    perform pg_temp.migace_log('${REFUSED_OUTCOME}', null, null, null, p_message);
+    raise notice 'FAILED: %', p_message;
 end
 $migace$`,
         `create or replace function pg_temp.migace_record(${identity}, p_state text, p_sql text, p_started timestamptz,
@@ -2350,6 +2366,7 @@ declare
     v_failed boolean := current_setting('migace.failed') <> '';
     v_gave_up boolean := current_setting('migace.gave_up') <> '';
     v_other_session boolean := current_setting('migace.other_session') <> '';
+    v_refused boolean := current_setting('migace.refused') <> '';
     v_at text := nullif(current_setting('migace.failed_at'), '');
     v_executed integer := current_setting('migace.executed')::integer;
     v_outcome text;
@@ -2392,9 +2409,16 @@ ${ha ? `        if ${WHOLE_RUN} and v_left > 0 then
     end if;
     -- A run that gave up at a lock did not fail: nothing is wrong with the database, and the same run goes on later.
     -- Neither did a run whose statement reached another session or server than its own.
-    v_outcome := case when v_gave_up then 'gave up at a lock' when v_other_session then '${OTHER_SESSION_OUTCOME}' when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end;
+    v_outcome := case when v_gave_up then 'gave up at a lock' when v_other_session then '${OTHER_SESSION_OUTCOME}' when v_refused then '${REFUSED_OUTCOME}'
+        when v_failed then 'failed' when v_executed = 0 then 'nothing to do' else 'done' end;
     update ${t('run')} set ended_at = clock_timestamp(), outcome = v_outcome where id = v_run;
     perform pg_temp.migace_log('run ended', null, null, null, v_outcome);
+    -- A run that was refused tried nothing and changed nothing: the meta table stays as the run before left it, so that
+    -- the application that is installed starts as before, and every move that was allowed is allowed.
+    if v_refused then
+        raise notice 'Stopped. No part was run.';
+        return;
+    end if;
     insert into ${t('meta')} (key, value) values (${ha ? RUN_STATE_KEY : `'${RUN_STATE}'`},
         case when v_gave_up then 'no lock' || coalesce(': ' || v_at, '') when v_other_session then 'no session' || coalesce(': ' || v_at, '')
             when v_failed then 'failed' || coalesce(': ' || v_at, '') else 'done' end)
@@ -2549,9 +2573,7 @@ begin
             || ' UTC, in a run of the script ' || coalesce((${literal(JSON.stringify(namesOfCompatible(ha)))}::jsonb ->> v_broken.fingerprint) || ' (' || v_broken.fingerprint || ')', v_broken.fingerprint)
             || '. A rolling upgrade does not start from what that run left. The instances of the application that run now are not touched and go on. '
             || 'To upgrade this database, stop the application and run this script without a phase.';
-        perform set_config('migace.failed', v_message, false);
-        perform pg_temp.migace_log('failed', null, null, null, v_message);
-        raise notice 'FAILED: %', v_message;
+        perform pg_temp.migace_refuse(v_message);
         return;
     end if;
     select value into v_state from ${t('meta')} where key = '${PHASE_STATE}';
@@ -2591,9 +2613,7 @@ begin
     else
         v_message := v_where || ' The phase finish of this script, ' || v_script || ', runs after its phase start, and start has not run here.';
     end if;
-    perform set_config('migace.failed', v_message, false);
-    perform pg_temp.migace_log('failed', null, null, null, v_message);
-    raise notice 'FAILED: %', v_message;
+    perform pg_temp.migace_refuse(v_message);
 end
 $migace$`;
 }

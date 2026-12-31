@@ -58,8 +58,8 @@
         {
             "name": "read-only server: the outcome is failed",
             "file": "databases/postgresql/src/script.ts",
-            "text": "when v_other_session then '${OTHER_SESSION_OUTCOME}' when v_failed",
-            "replacement": "when v_failed"
+            "text": "when v_other_session then '${OTHER_SESSION_OUTCOME}' when v_refused",
+            "replacement": "when v_refused"
         },
         {
             "name": "read-only server: the state of the run says failed",
