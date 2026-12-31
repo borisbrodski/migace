@@ -30,6 +30,10 @@ load() {
     podman save "$name" | podman exec -i "$CLUSTER-control-plane" ctr -n k8s.io images import - >/dev/null
 }
 
+# Podman 4.9 forgets this limit when the node is restarted, and "podman inspect" never shows it: the truth is in
+# memory.max of its cgroup. So it is set again whenever somebody asks for the cluster.
+limit() { podman update --memory "${CLUSTER_MEMORY:-4g}" --memory-swap "${CLUSTER_MEMORY:-4g}" "$CLUSTER-control-plane" >/dev/null; }
+
 case "${1:-}" in
 up)
     for tool in podman kind kubectl helm; do command -v "$tool" >/dev/null || { echo "cluster.sh: $tool is missing" >&2; exit 1; }; done
@@ -38,15 +42,16 @@ up)
     printf '#!/bin/sh\nexec podman "$@"\n' > "$STATE/bin/docker"; chmod +x "$STATE/bin/docker"
     if ! kind get clusters 2>/dev/null | grep -qx "$CLUSTER"; then
         kind create cluster --name "$CLUSTER" --image "$NODE_IMAGE" --kubeconfig "$STATE/kubeconfig" --wait 90s
-        podman update --memory "${CLUSTER_MEMORY:-4g}" --memory-swap "${CLUSTER_MEMORY:-4g}" "$CLUSTER-control-plane" >/dev/null
+        limit
     else
-        (umask 077; kind get kubeconfig --name "$CLUSTER" > "$STATE/kubeconfig")
+        (umask 077; kind get kubeconfig --name "$CLUSTER" > "$STATE/kubeconfig"); limit
     fi
     for image in "${IMAGES[@]}"; do podman image exists "$image" || podman pull -q "$image" >/dev/null; load "$image"; done
     kubectl --kubeconfig "$STATE/kubeconfig" -n kube-system rollout status deployment/coredns --timeout=60s
     ;;
 load) load "$2" ;;
 env)
+    limit 2>/dev/null || true
     printf 'export KUBECONFIG=%q PATH=%q:$PATH MIGACE_CLUSTER_REGISTRY= CLUSTER=%q MIGACE_CLUSTER_LOAD=%q\n' \
         "$STATE/kubeconfig" "$STATE/bin" "$CLUSTER" "$SELF load {image}"
     ;;

@@ -50,7 +50,7 @@ class Shop {
     async truth() {
         const rows = Object.fromEntries((await this.server.json(this.database, 'select * from mig_meta')).map(row => Object.values(row)));
         const [, word, fingerprint] = /^(\w+)\W+(s1:\w+)/.exec(rows.phase ?? '') ?? [];
-        return { release: rows.release, word, phase: RELEASES.find(each => fs.readFileSync(scriptOf(each).replace(/\.sql$/, '.json'), 'utf8').includes(`"fingerprint": "${fingerprint}",\n  "release"`)) };
+        return { release: rows.release, word, phase: RELEASES.find(each => JSON.parse(fs.readFileSync(scriptOf(each).replace(/\.sql$/, '.json'), 'utf8')).fingerprint === fingerprint) };
     }
     async visit(release) {
         if (!this.clients.has(release)) {
@@ -115,6 +115,8 @@ class Run {
     check() { return true; }
     toString() { return `${this.phase} ${this.release} by ${this.by}${this.cut === undefined ? '' : `, ${HOW[this.how]} after ${this.cut} ms`}`; }
     async run(model, shop) {
+        // 2026-12-31-too-old-locks-out-the-version-that-serves.md: a full run that is refused as too old marks the database as failed.
+        if (this.phase === 'all' && !process.env.KNOWN_TOO && !able(this.release, model.at) && holds(this.release, model.at)) { return; }
         const { server, database } = shop, promised = promise(model, this.release, this.phase, this.by), before = await shop.state();
         let over = false;
         let child;

@@ -137,7 +137,8 @@ event_during() {
                     link="$(podman exec "$CLUSTER_NODE" ip route get "$(k get pod -l app=postgresql -o 'jsonpath={.items[0].status.podIP}')" | grep -oE 'dev [^ ]+' | cut -d' ' -f2)"
                     podman exec "$CLUSTER_NODE" tc qdisc add dev "$link" root netem loss 100% && echo "$(date +%T.%N) cut: $link"; mark cut
                     sleep "${CUT_S:-30}"; podman exec "$CLUSTER_NODE" tc qdisc del dev "$link" root && echo "$(date +%T.%N) back"; mark cut_over
-                else mark cut; podman restart -t 1 "$CLUSTER_NODE"; echo "$(date +%T.%N) the node runs again"; mark cut_over; fi ;;
+                else mark cut; podman restart -t 1 "$CLUSTER_NODE"; podman update --memory "${CLUSTER_MEMORY:-4g}" --memory-swap "${CLUSTER_MEMORY:-4g}" "$CLUSTER_NODE" >/dev/null   # a restart takes the limit away
+                    echo "$(date +%T.%N) the node runs again"; mark cut_over; fi ;;
             scale-up) k scale deployment/bookshop --replicas=5 ;;
             early-finish) k create job finish-early --from=cronjob/bookshop-migace-finish; ended job finish-early ;;
         esac ) > "$OUT/event-during.log" 2>&1 &
