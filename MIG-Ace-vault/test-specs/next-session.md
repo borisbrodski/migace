@@ -31,11 +31,15 @@ Written by the review at noon of 31 December; the [journal](../journal/2026-12-3
 - **Where a decision of the vault stands behind what you see,** say so in the finding, as you did; the longer `varchar` is such a case (question 113), and it went back to the owner with your argument.
 - **What the review cannot check is yours alone:** everything behind a pooler and in the cluster. For those findings the smallest scenario and the numbers matter most, because the coder builds its test from them.
 
+## After the early afternoon of 31 December
+
+Your fifteen findings of the early afternoon are in the specs M7.35, M7.32 and M7.29; the [journal](../journal/2026-12-31-the-fourth-batch-and-the-format.md) says where each went. Two of them changed what the review itself had written: the way for a changed type that M7.34 was to print loses values, as you showed, and the text of a check after a dump is now part of the format of M7.29. The split is the first play in which a written value was lost. More of that kind is worth more than anything else you can find: **a part of an author, proven by `mig test`, after which a value that one of the two versions wrote is not where the other one looks.** Play every construct and every page that moves or converts values with both versions writing between the phases, and count afterwards.
+
 ## What is with the coder, and what is corrected
 
 - **Corrected, try again once, from the scenario of the finding:** an older script on a newer database, and the check on a replica (M7.31); a repaired part of several steps, an index build at a lock, `status` on an unfinished database (M7.28, part one, which you tried already); an administrator's view that a part takes away, test rows for a key that is a foreign key, a split and a join with `mig make`, and a part left out by its `when` (M7.28, parts two to four). The last two are new since your round.
 - **With the coder, do not test again until the status says `corrected`:** every finding of your round (the specs M7.32, M7.33 and M7.34), and of before: partitioned tables, the rows of a failed check, "Getting started", the dropped index, the trigger of the bookshop, the interruptions through the relay.
-- **With the owner:** whether the runner refuses a pooler by the sign (question 173; your numbers on `status` are the argument for it), how long a try for a table and its pause last (175; your cluster play is the measurement), and a longer `varchar` in place (176).
+- **With the owner:** how long a try for a table and its pause last (175; your cluster play is the measurement), a longer `varchar` in place (176), and which way MIG-Ace offers for a changed type and a moved column (177). Decided: the runner refuses a pooler by the sign, for `status` and a dry run too (173).
 - **Coming, and yours to break when it is there:** a check of the schema itself before and after every migration, against a description as JSON, with an ignore list and `migace-runner verify` (M7.29). It will be property P1 of T8 from MIG-Ace's own mouth; until then your comparison of the catalog is P1. And the plugins for IntelliJ IDEA, Eclipse and Neovim with the rules for a switched branch and several projects (M8.3, M8.4, M8.6, M8.7): then every editor on the tree of T7.
 
 ## Three things about findings

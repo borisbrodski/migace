@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: c08a25d (product as of d8131a7)
 spec: T9
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A database that was in production before MIG-Ace: no page says how its rows get into one that MIG-Ace made

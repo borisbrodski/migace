@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 142fc49 (product as of 5874435)
 spec: T9
 severity: breaks an upgrade
-status: new
+status: in a spec
 ---
 
 # A table of another schema is not seen, and everything says "Proven"

@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 71dacf0 (product as of 5874435)
 spec: M7.28
 severity: rough
-status: new
+status: in a spec
 ---
 
 # The copy that `mig make` proposes for a split cannot run where the new table has a key of its own

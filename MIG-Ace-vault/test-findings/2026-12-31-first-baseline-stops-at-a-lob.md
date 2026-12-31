@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 142fc49 (product as of 5874435)
 spec: T9
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # `mig baseline` stops at a mandatory `@Lob`, and no entry can give the value

@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: bd93ee9 (product as of 5874435)
 spec: T9
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # "Write `concurrently` yourself there": an index in native SQL cannot be built that way

@@ -4,7 +4,7 @@ date: 2026-12-29
 commit: 300cd0b
 spec: T2
 severity: breaks an upgrade
-status: in a spec
+status: corrected
 ---
 
 # The trigger refresh_order_total() sums integers and overflows on the largest prices

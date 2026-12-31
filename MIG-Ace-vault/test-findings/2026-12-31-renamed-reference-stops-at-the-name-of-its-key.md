@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 0ae3e54 (product as of 5874435)
 spec: T7
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # A renamed reference stops in `finish` at a constraint that does not exist, because Hibernate names its key anew

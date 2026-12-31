@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: a79fb45 (product as of 5874435)
 spec: T7
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # "Add a value to an enum: the old version keeps working" is not so with Hibernate

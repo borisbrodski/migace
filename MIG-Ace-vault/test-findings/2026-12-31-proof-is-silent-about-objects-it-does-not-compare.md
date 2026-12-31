@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 142fc49 (product as of 5874435)
 spec: T9
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # The proof says nothing about an exclusion constraint, a policy, a rule, a cast and others that it does not compare

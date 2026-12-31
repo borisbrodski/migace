@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 0ae3e54 (product as of 5874435)
 spec: T7
 severity: disturbs a running application
-status: new
+status: in a spec
 ---
 
 # A new mandatory column in a rolling upgrade: "the new version works", and it fails at every row that the old one writes

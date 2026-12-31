@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 142fc49 (product as of 5874435)
 spec: T9
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # A new constant of a named enum: "PostgreSQL can only add labels", and one is only added

@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: a79fb45 (product as of 5874435)
 spec: T7
 severity: disturbs a running application
-status: new
+status: in a spec
 ---
 
 # Another `allocationSize`: the walk is proven, and the old version gets duplicate keys

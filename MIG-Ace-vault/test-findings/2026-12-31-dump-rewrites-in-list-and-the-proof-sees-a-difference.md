@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 142fc49 (product as of 5874435)
 spec: T9
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # After a dump, `varchar in ('A', 'B')` counts as another check: a moved baseline does not pass the proof
