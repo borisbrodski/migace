@@ -6,7 +6,7 @@
 
 ## For the owner
 
-- **1,325 walks with 16,299 steps found two defects and no lost value.** A walk installs a release and then does what chance says: `start`, `finish`, a full run, by the runner or by `psql`, of any release of the tree, also of one that does not fit; a session of a run is ended in the middle; an administrator adds things by hand; the applications of the releases that may run work in between. A model says after each step what must be true.
+- **1,525 walks with 19,053 steps found two defects and no lost value.** A walk installs a release and then does what chance says: `start`, `finish`, a full run, by the runner or by `psql`, of any release of the tree, also of one that does not fit; a session of a run is ended in the middle; an administrator adds things by hand; the applications of the releases that may run work in between. A model says after each step what must be true.
 - **The first defect:** the old script without phases says "up to date" also after a `start` that failed. It is part of [this finding](2026-12-31-old-script-without-phases-says-up-to-date-in-an-upgrade.md). The walks now know it and go around it.
 - **The second defect** came with the second tree: after a full run that is refused as "too old", [the version that serves cannot start any more](2026-12-31-too-old-locks-out-the-version-that-serves.md). The walks leave such a run out now.
 - **After the first `mig archive` no dry run can be made, and `status` says that the upgrade would stop**: [the finding](2026-12-31-no-dry-run-and-no-status-after-an-archive.md). It came out of the comparison below. The walks had met it and only noted the code; now they ask for it.
@@ -38,12 +38,16 @@
 | 17 | 7117 | 60 | 887 | the same, the second tree | all hold; 117 |
 | 15 | 7115 | 60 | 843 | the same, the second tree | all hold; 99 |
 | 18 | 8118 | 25 | 297 | the same, with a primary that is replaced | all hold; 22 |
+| 15 | 8215 | 50 | 659 | the same | all hold; 62 |
+| 16 | 8216 | 50 | 722 | the same | all hold; 74 |
+| 17 | 8217 | 50 | 713 | the same | all hold; 60 |
+| 18 | 8218 | 50 | 660 | the same | all hold; 72 |
 
 Seed 2116 broke at its first try, with 0c224df: that was the new way to the defect above. The numbers are from after the model learned it.
 
 Seed 7118 broke at first as well: my model did not know the script of 2.1.0 again, whose JSON file names no release, because in this tree it is the one from before `mig release`. Seed 7116 broke at the second defect. The numbers are from after both.
 
-**A primary that is replaced** (`--replica yes`, `tests/field/tree/two-servers.mjs`): the server has a streaming replica, and a run can end because the primary dies and the replica takes over behind the same address, as Patroni does it. The replica is asynchronous. In a third of the cases it has everything, in a third it gets nothing more once the run has begun, and in a third nothing of the run at all, also when the run had already said that it was done. What the walk asks afterwards is the same as after a crash: the releases that may run do run, no value from before the run is lost, and the same command brings the upgrade to its end. In the first 25 walks the primary was replaced 19 times, and 385 kB of its log were lost with it.
+**A primary that is replaced** (`--replica yes`, `tests/field/tree/two-servers.mjs`): the server has a streaming replica, and a run can end because the primary dies and the replica takes over behind the same address, as Patroni does it. The replica is asynchronous. In a third of the cases it has everything, in a third it gets nothing more once the run has begun, and in a third nothing of the run at all, also when the run had already said that it was done. What the walk asks afterwards is the same as after a crash: the releases that may run do run, no value from before the run is lost, and the same command brings the upgrade to its end. In 225 walks the primary was replaced 241 times and more than 6 MB of its log were lost with it. In the first 25 of them it was replaced 19 times, and 385 kB of its log were lost with it.
 
 ## The properties
 

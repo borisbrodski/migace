@@ -34,3 +34,28 @@ So AC-08 and AC-09 hold in every play, and AC-10 but for a run that failed.
 | A table gets another name | no copy: `alter table … rename`, with a `todo` to decide | 300 of 300 |
 
 **In none of the shapes is a value lost without a word.** The build waits at every `todo`, and a proposal that does not fit stops the proof.
+
+## The first hour of a Hibernate project, product as of 5874435
+
+The review asked for it in [the note for the next session](../test-specs/next-session.md). `tests/field/first-hour/first-hour.mjs`: 28 kinds of entities as people write them (`Kinds.java`), each in a project of its own and in two releases. Hibernate 7.4.18 writes the schema; the baseline, `mig make`, `mig test` and the releases go by the pages; then the runner upgrades a database on PostgreSQL 18 in Podman, and the application starts with `ddl-auto=validate`, writes a row of every entity and reads all. At the end the database is compared with a fresh install of the same release.
+
+| Kind, and the change of the second release | Plain | With rolling upgrades |
+|---|---|---|
+| `@Embedded`, a second one; elements in a list, a set and a map; inheritance with a table for each class, joined or apart; a composite key with a reference to it; identity columns; `@MapsId` | ok | ok, both versions at work between the phases |
+| Keys from a table (`GenerationType.TABLE`), new in the release | the row that Hibernate inserts is missing; it works without | the same |
+| `@Version`, time stamps, names in quotes with capitals and spaces, 15 types of columns, soft delete, a second table, a base class that gets columns, `@Check`, `@Comment`, indexes and unique constraints without a name | ok, after a value for each `todo` | not proven at the first try, see below |
+| `@ManyToMany`, and a list with `@JoinColumn` | ok | the walk fails at the new reference: [known](2026-12-31-new-reference-column-has-no-way-through-the-proof.md) |
+| An enum as text; inheritance in one table | the first baseline [stops](2026-12-31-first-baseline-stops-at-an-enum.md), and a dump in its place [is not taken for the same](2026-12-31-dump-rewrites-in-list-and-the-proof-sees-a-difference.md); behind that ok | [the old version fails when it reads the new value](2026-12-31-new-enum-value-stops-the-old-version.md) |
+| An enum as a number | ok | the same |
+| An enum of the database | [the `todo` gives a wrong reason](2026-12-31-new-label-of-an-enum-is-called-a-conversion.md); with the right line ok | the same as above |
+| An enum of the database, new in the release | [two casts are missing](2026-12-31-proof-is-silent-about-objects-it-does-not-compare.md) | the same |
+| `@Lob` | [the first baseline stops](2026-12-31-first-baseline-stops-at-a-lob.md) | ok behind that |
+| `allocationSize` | ok | [duplicate keys, or the old version does not start](2026-12-31-changed-increment-of-a-sequence-is-proven.md) |
+| `@Table(schema = …)`, for one entity or for all | [proven, and the column is missing](2026-12-31-table-of-another-schema-is-proven-unseen.md) | the same |
+| `hibernate.default_schema` | stops at the first command | not reached |
+
+**Without rolling upgrades MIG-Ace carries what Hibernate writes well.** Behind the first baseline, no upgrade failed, no application stopped at a table of its own schema, and `mig make` had nothing left to write after its first run.
+
+**With rolling upgrades every mandatory column costs several rounds.** The driver does what the message says, "add phase: finish to it", and comes to one of two next errors: the part stands before others of the phase `start`, or the part that makes the column mandatory fails in `finish`, because the old version has written rows behind the part that fills them. Both follow from what `mig make` writes ([known](2026-12-31-make-does-not-write-phase-finish.md), M7.34-AC-07). The second one is worth a case of its own there: the fill has to come once more in `finish`.
+
+A dump of a real database as the first baseline works, apart from the lists of a `varchar`.
