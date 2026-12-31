@@ -163,9 +163,13 @@ describe('A lock that another session holds', () => {
         const lock = await lockedBy(database, 'customer');
         const script = await scriptWith(COLUMN);
 
-        const running = run(database, script, { ...QUICK, lock_attempts: '20' });
+        const said: string[] = [];
+        const running = run(database, script, { ...QUICK, lock_attempts: '20' }, said);
         // M7.32-AC-08: the step says that it waits when it has waited for a second, whatever the limit of one try is.
-        await sleep(1500);
+        // The lock is held until it has said so, however long a slow computer takes to get there.
+        while (!said.some(notice => notice.includes('waiting for a lock'))) {
+            await sleep(20);
+        }
         await lock.release();
         const notices = await running;
 

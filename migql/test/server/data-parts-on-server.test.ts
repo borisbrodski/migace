@@ -80,13 +80,17 @@ describe('A batch on a real server', () => {
         const holder: pg.Client = await connect(database);
         await holder.query("set application_name = 'bookshop-report'");
         await holder.query('begin; select * from orders where id = 25 for update');
-        const running = run(database, await touch('batch: 10 by id'), { lock_timeout: '200ms', lock_pause: '100ms', lock_attempts: '200' });
+        const said: string[] = [];
+        const running = run(database, await touch('batch: 10 by id'), { lock_timeout: '200ms', lock_pause: '100ms', lock_attempts: '200' }, said);
 
         // The lock is given up when the run has waited for it and has given up once, however long a slow computer takes to get there.
         await waitedForALockAndGaveUp(database);
         // M7.32-AC-08: who holds the lock is said after the first second of waiting, not with the first try of a portion,
-        // which gives way after half of the time in which PostgreSQL looks for a deadlock (M7.32-AC-06).
-        await sleep(1500);
+        // which gives way after half of the time in which PostgreSQL looks for a deadlock (M7.32-AC-06). The lock is held
+        // until the run has said so.
+        while (!said.some(notice => notice.includes('waiting for a lock'))) {
+            await sleep(20);
+        }
         await holder.query('commit');
         const notices = await running;
 
@@ -103,7 +107,7 @@ describe('A batch on a real server', () => {
         ]);
         // The tries of the portion that gave way are in the ledger, each shorter than the lock limit of the run would be, with a pause that grows.
         const tries = await rows(database, "select error_message from mig_part_run where state = 'no lock' order by id");
-        expect(tries.length).toBeGreaterThanOrEqual(3);
+        expect(tries.length).toBeGreaterThanOrEqual(2);
         expect(tries[0].error_message).toMatch(/^no lock within 500ms, attempt 1 of 200\. Locked by another session: /);
         expect(await rows(database, 'select touched, count(*)::integer as orders from orders group by touched')).toEqual([{ touched: 1, orders: 30 }]);
         expect((await rows(database, "select state from mig_part_run order by id")).map(row => row.state).at(-1)).toBe('done');
