@@ -54,6 +54,18 @@
             "file": "cli/src/ha.ts",
             "text": "for (const head of ha.files.filter(file => !built.has(file.release) && file.fingerprint !== undefined)) {",
             "replacement": "for (const head of ha.range.filter(file => !built.has(file.release))) {"
+        },
+        {
+            "name": "compile: says nothing about the release of its script",
+            "file": "cli/src/compile-command.ts",
+            "text": "...(release === undefined ? [] : [`  This is the script of the release ${release}.`]),",
+            "replacement": ""
+        },
+        {
+            "name": "compile: every script is called the script of a release",
+            "file": "cli/src/compile-command.ts",
+            "text": "...(release === undefined ? [] : [`  This is the script of the release ${release}.`]),",
+            "replacement": "`  This is the script of the release ${release}.`,"
         }
     ]
 }

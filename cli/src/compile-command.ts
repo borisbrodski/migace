@@ -33,12 +33,14 @@ export function compileCommand(databases: DatabaseProvider): Command {
             compiled.notes.forEach(note => invocation.environment.stderr.write(`${note}\n`));
             const output = invocation.options.get('output') as string | undefined;
             const script = writeScript(plan);
-            const { file, fingerprint } = writeScriptFiles(script, project, invocation, plan);
+            const { file, fingerprint, release } = writeScriptFiles(script, project, invocation, plan);
             const parts = plan.snippets.reduce((sum, snippet) => sum + snippet.parts.length, 0);
             invocation.environment.stdout.write([
                 `wrote ${shownPath(output ? invocation.environment.cwd : project.settings.folder, file)}`,
                 `  ${count(plan.snippets.length, 'snippet')}, ${count(parts, 'part')}, ${count(plan.objects.length, 'replaceable object')}`,
                 `  fingerprint ${fingerprint}`,
+                // The script of a release is the one that this command writes at the commit of the release.
+                ...(release === undefined ? [] : [`  This is the script of the release ${release}.`]),
                 '',
             ].join('\n'));
             return EXIT.done;
@@ -53,13 +55,14 @@ export const OUTPUT: Option = { name: 'output', value: 'file', description: `The
  * Writes a script and, next to it, its fingerprint file: to the file of `--output`, or else into the build folder of
  * the project. `plan` is the plan that the script was written from.
  */
-export function writeScriptFiles(script: string, project: Project, invocation: Invocation, plan: Plan): { file: string, fingerprint: string } {
+export function writeScriptFiles(script: string, project: Project, invocation: Invocation, plan: Plan): { file: string, fingerprint: string, release?: string } {
     const ha = plan.ha;
     const output = invocation.options.get(OUTPUT.name) as string | undefined;
     const file = output ? path.resolve(invocation.environment.cwd, output) : path.join(project.settings.folder, DEFAULT_SCRIPT);
     const fingerprint = fingerprintOf(script)!;
     // What the script is: its release, the revision and the time of its build. The fingerprint leaves this block out.
     const about = aboutOf(project, invocation, fingerprint);
+    const release = releaseWith(project, fingerprint);
     writeFile(file, describeScript(script, about));
     const schema = schemaReference(project.settings.folder, path.dirname(file), 'fingerprint');
     if (schema !== undefined) {
@@ -67,8 +70,8 @@ export function writeScriptFiles(script: string, project: Project, invocation: I
     }
     writeFile(fingerprintFileOf(file),
         fingerprintFile(fingerprint, path.basename(file), project.settings.get<string>('ledger.prefix'), ha && compatibleReleases(ha), project.settings.get<string | undefined>('name'), schema,
-            releaseWith(project, fingerprint), { revision: about.revision, built: about.built }));
-    return { file, fingerprint };
+            release, { revision: about.revision, built: about.built }));
+    return { file, fingerprint, ...(release === undefined ? {} : { release }) };
 }
 
 /** The file that gives the fingerprint of a script to an application: the name of the script with `.json` in place of `.sql`. */

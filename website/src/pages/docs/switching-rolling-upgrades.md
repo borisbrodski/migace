@@ -281,6 +281,7 @@ $ mig compile
 wrote build/migace/migration-script-pg.sql
   9 snippets, 16 parts, 6 replaceable objects
   fingerprint s1:…
+  This is the script of the release 1.4.0.
 ```
 
 A release now needs its status when it is made: `--ha-relevant` for a release that goes to the shops.

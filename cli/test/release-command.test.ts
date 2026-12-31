@@ -632,6 +632,15 @@ describe('mig release and an intended change', () => {
         const script = read(folder, 'out/script.sql');
         expect(script).toContain(REASON);
         expect(script).toMatch(/^-- @migace release 1\.0\.1$/m);
+        // M7.32-AC-04: and the command says so.
+        expect(compiled.stdout.split('\n').slice(2)).toEqual([`  fingerprint ${ofTheRelease}`, '  This is the script of the release 1.0.1.', '']);
+
+        // A project that has gone on since is at no release, and the command says nothing about one.
+        write(folder, NOTE, note(...ADD_NOTE, '  - more:', '      do: delete from orders where id < -5'));
+        write(folder, NOTE, read(folder, NOTE).replace(`uid: ${NOTE_UID}\n`, `uid: ${NOTE_UID}\nchanged: One more part\n`));
+        const later = await run(['compile', '--output', 'out/script.sql'], folder);
+        expect(later.stdout).not.toContain('This is the script');
+        expect(later.stdout.split('\n')).toHaveLength(4);
     });
 
     // M7.32-AC-04: mig release builds the script once more from the files that it has just written.

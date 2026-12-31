@@ -76,7 +76,9 @@ Tests: two in `cli/test/release-command.test.ts`. Deliberate breaks: `tools/brea
 
 Tests: three more in `cli/test/release-command.test.ts`. Deliberate breaks: the same file of breaks, nine in all, all noticed. Two older entries followed the changed lines.
 
-**Not built yet:** the second half of AC-04, the word of `mig compile` about a project in which nothing differs from its newest release file, and the error where snippets and `schema/` are those of the release and the fingerprint is not; AC-05, the four cases with the fingerprint before and after, and the sentence on the page of the commands.
+**The word of `mig compile` is built:** where the fingerprint of its script is that of a release file, the command ends with the line `This is the script of the release <version>.`; the page of switching rolling upgrades shows it. **The error is not built and is question 179:** a release file holds neither the tables of `schema/` nor the version of MIG-Ace, so the command cannot know that nothing differs, and every new version of MIG-Ace would make the error wrong at every tag.
+
+**Not built yet:** AC-05, the four cases with the fingerprint before and after, and the sentence on the page of the commands.
 
 ## AC-24 The first query answers only for a database at rest
 
