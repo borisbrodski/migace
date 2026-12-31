@@ -14,6 +14,7 @@ public class Starts {
             System.out.println("starts");
         } catch (RuntimeException refused) {
             System.out.println("does not start: " + refused.getMessage());
+            System.exit(1);
         }
     }
 }

@@ -1,6 +1,7 @@
 // walks.mjs — random walks through the tree of releases, against a small model of an installation (T8, section 3, point 5).
 //
 //   RELEASES=<tree>/releases node walks.mjs [--seed <n>] [--walks <n>] [--steps <n>] [--postgresql 15|16|17|18] [--path <fast-check path>]
+//   --replica yes: a primary with a replica, and one more way in which a run ends: the primary dies and the replica takes over.
 //   KNOWN_TOO=yes judges the known finding about 1.0.0 as well: a play of the tool against itself, which has to find it.
 //
 // A walk is a list of steps: start, finish and whole runs of any release, by the runner or by psql, some of them ended in
@@ -10,12 +11,13 @@
 import fc from 'fast-check';
 import * as fs from 'node:fs';
 import pg from 'pg';
+import { TwoServers } from './two-servers.mjs';
 import { parseArgs } from 'node:util';
 import { Server, catalog, leftovers, migrate, scriptOf } from '../search/play.mjs';
 import { SPAN, compatible, difference, lostValues, modelFor, said, startCheck, config } from './checks.mjs';
 import { Client } from './client.mjs';
 
-const { values: given } = parseArgs({ options: { seed: { type: 'string' }, walks: { type: 'string' }, steps: { type: 'string' }, postgresql: { type: 'string' }, path: { type: 'string' } } });
+const { values: given } = parseArgs({ options: { seed: { type: 'string' }, walks: { type: 'string' }, steps: { type: 'string' }, postgresql: { type: 'string' }, path: { type: 'string' }, replica: { type: 'string' } } });
 const RELEASES = fs.readdirSync(process.env.RELEASES).sort();
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 /** The snippets that a release has: its script names every one. */
@@ -108,7 +110,7 @@ function promise(model, release, phase, by) {
 }
 
 /** The ways in which a run ends in the middle: the server ends its session, its program is killed, the server crashes and comes back. */
-const HOW = { cut: 'cut', kill: 'killed', crash: 'server crashed' };
+const HOW = { cut: 'cut', kill: 'killed', crash: 'server crashed', failover: 'primary replaced' };
 
 class Run {
     constructor(release, phase, by, cut, how = 'cut') { Object.assign(this, { release, phase, by, cut, how }); }
@@ -121,19 +123,26 @@ class Run {
         let over = false;
         let child;
         const going = migrate(server, database, { upgrade: this.release, phase: this.phase, by: this.by }, one => { child = one; }).then(answer => { over = true; return answer; });
-        let met = 0;
+        let met = 0, lost = false;
+        // A third of the times the replica gets all that the primary has, a third nothing more once the session of the run is there, and a third nothing of the run at all.
+        if (this.how === 'failover') { await server.together(); if (this.cut % 3 === 2) { await server.fallBehind(); } }
         if (this.cut !== undefined) {
             // From the moment when the session is there.
             // (asked by the open connection: a psql in the container is slower than many a run)
             for (let i = 0; i < 2000 && !over; i++) { if (await shop.running() > 0) { break; } await wait(5); }
+            const behind = this.how === 'failover' && this.cut % 3 === 1 ? server.fallBehind() : undefined;
             await wait(this.cut);
-            if (!over && this.how === 'crash') { met = 1; await server.crash(); }
+            await behind;
+            if (this.how === 'failover') { met = over ? 0 : 1; await server.failover(); lost = true; }
+            else if (!over && this.how === 'crash') { met = 1; await server.crash(); }
             else if (!over && this.how === 'kill') { met = 1; child.kill('SIGKILL'); await gone(server, database); }
             else if (!over) { met = await shop.running('pg_terminate_backend(pid)'); }
         }
         const answer = await going, words = said(answer.out).split('\n').slice(-3).join(' / ').slice(0, 700);
         shop.story.push(`${this} -> ${answer.code}${met > 0 ? ` (${HOW[this.how]})` : ''}`);
-        if (answer.code !== 0 && met > 0) {
+        // A run that said "done" can be lost with the primary, wholly or in part: only the database knows.
+        if (lost && answer.code === 0 && before === await shop.state()) { return this.after(model, shop); }
+        if ((answer.code !== 0 && met > 0) || (lost && promised !== 'refused')) {
             const truth = await shop.truth();
             // It can have been refused before the cut, and it can have come to its end.
             const refused = promised === 'refused' && before === await shop.state();
@@ -240,16 +249,16 @@ const steps = [
     fc.tuple(release, phase, by).map(([one, which, who]) => new Run(one, which, who)),
     fc.tuple(fc.nat(59), by).map(([aim, who]) => new Next(aim, who)),
     fc.tuple(fc.nat(59), by).map(([aim, who]) => new Next(aim, who)),
-    fc.tuple(fc.nat(59), by, fc.integer({ min: 0, max: 90 }), fc.constantFrom('cut', 'kill', 'crash')).map(([aim, who, cut, how]) => new Next(aim, who, cut, how)),
+    fc.tuple(fc.nat(59), by, fc.integer({ min: 0, max: 90 }), fc.constantFrom(...(given.replica ? ['cut', 'kill', 'crash', 'failover', 'failover', 'failover'] : ['cut', 'kill', 'crash']))).map(([aim, who, cut, how]) => new Next(aim, who, cut, how)),
     fc.tuple(phase, by).map(([which, who]) => new Same(which, who)),
     release.map(one => new Ask(one)),
     fc.constantFrom('index', 'table', 'block', 'unblock').map(kind => new Hand(kind)),
 ];
 
 const seed = Number(given.seed ?? Date.now() % 1e9), version = Number(given.postgresql ?? 18);
-const server = new Server(version, `walks-${process.pid}`);
+const server = new (given.replica ? TwoServers : Server)(version, `walks-${process.pid}`);
 let number = 0, taken = 0;
-const ended = { cut: 0, killed: 0, 'server crashed': 0 };
+const ended = { cut: 0, killed: 0, 'server crashed': 0, 'primary replaced': 0 };
 await server.up();
 try {
     const result = await fc.check(fc.asyncProperty(fc.oneof(release, fc.constantFrom(RELEASES[0], RELEASES[1])), fc.commands(steps, { maxCommands: Number(given.steps ?? 20), size: 'max' }), async (first, commands) => {
@@ -272,5 +281,6 @@ try {
     }), { seed, numRuns: Number(given.walks ?? 10), ...(given.path ? { path: given.path } : {}), maxSkipsPerRun: 1000, interruptAfterTimeLimit: Number(process.env.LIMIT_S ?? 3600) * 1000, markInterruptAsFailure: false });
     console.log(result.failed ? `BROKEN, PostgreSQL ${version}, seed ${seed}, path ${result.counterexamplePath}\n${fc.stringify(result.counterexample)}\n${String(result.errorInstance?.message ?? result.error).slice(0, 1500)}` : `ok: PostgreSQL ${version}, seed ${seed}, ${result.numRuns} walks`);
     console.log(`${number} walks and ${taken} steps played; runs ended in the middle: ${Object.entries(ended).map(([word, n]) => `${word} ${n}`).join(', ')}`);
+    if (given.replica) { console.log(`the primary was replaced ${server.failovers} times, and ${Math.round(server.lost / 1024)} kB of its log were lost with it`); }
     process.exitCode = result.failed ? 1 : 0;
 } finally { await server.down(); }
