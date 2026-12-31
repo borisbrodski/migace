@@ -286,6 +286,13 @@ describe('A session that is used again', () => {
 
 // M4.2-AC-16, M4.2-AC-17
 describe('A statement outside a transaction on a real server', () => {
+    /**
+     * What a run said, without the line about the transactions that are open when a statement outside a transaction
+     * starts: a process of the server itself, such as one that collects statistics, can have one open at that moment.
+     * Seen on Windows.
+     */
+    const said = (notices: string[]) => notices.filter(notice => !notice.includes('this statement runs outside a transaction and waits for every transaction'));
+
     const INDEX = { '20260302-0900-a': ['parts:', '  - index:', '      do: create index concurrently ix_customer_name on customer (name)'] };
 
     // M4.4-AC-18, M7.28-AC-02: the statement waits once, with the patience of all the tries. Without a limit of tries it would wait for the writer without an end.
@@ -306,7 +313,7 @@ describe('A statement outside a transaction on a real server', () => {
         expect(await rows(database, 'select outcome from mig_run')).toEqual([{ outcome: 'gave up at a lock' }]);
         expect((await runner.query("select current_setting('lock_timeout') as limit")).rows).toEqual([{ limit: '1min' }]);
         await writer.query('commit');
-        expect(await run(database, script)).toEqual(['20260302-0900-a, part index: done', 'Done: 1 step ran.']);
+        expect(said(await run(database, script))).toEqual(['20260302-0900-a, part index: done', 'Done: 1 step ran.']);
         expect(await rows(database, "select indisvalid from pg_index where indexrelid = 'ix_customer_name'::regclass")).toEqual([{ indisvalid: true }]);
     });
 
@@ -317,7 +324,7 @@ describe('A statement outside a transaction on a real server', () => {
         await expect(client.query('create index concurrently ix_inside on customer (name)')).rejects.toThrow('CREATE INDEX CONCURRENTLY cannot run inside a transaction block');
         await client.query('rollback');
 
-        expect(await run(database, await scriptWith(INDEX))).toEqual(['20260302-0900-a, part index: done', 'Done: 1 step ran.']);
+        expect(said(await run(database, await scriptWith(INDEX)))).toEqual(['20260302-0900-a, part index: done', 'Done: 1 step ran.']);
         expect(await rows(database, "select indisvalid from pg_index where indexrelid = 'ix_customer_name'::regclass")).toEqual([{ indisvalid: true }]);
     });
 
