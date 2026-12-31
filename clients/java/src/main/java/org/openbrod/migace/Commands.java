@@ -35,6 +35,7 @@ final class Commands {
         {"--url <jdbc url>", "the address of the database, in place of the one of the connection"},
         {"--user <user>", "the user, in place of the one of the connection"},
         {"--schema <schema>", "the schema, in place of the one of the connection; default: the schema of the session"},
+        {"--pooler-in-session-mode", "the connection goes through a pooler that keeps a client in one session; without it a connection through a pooler is refused"},
     };
 
     private static final String[][] CHANGE_OPTIONS = {
@@ -330,6 +331,7 @@ final class Commands {
         }
         call.password = passwordOf(settings, host);
         call.always = given.options.containsKey("always");
+        call.poolerInSessionMode = given.options.containsKey("pooler-in-session-mode");
         call.strictSetup = given.options.containsKey("strict-setup");
         call.clusterCheck = !given.options.containsKey("no-cluster-check");
         if (given.options.containsKey("namespaces")) {
@@ -403,7 +405,7 @@ final class Commands {
     private static int dryRun(Main.Call call, Path script, Main.Host host) {
         Main.Secrets secrets = new Main.Secrets(call.url);
         try (java.sql.Connection connection = Main.connect(call, secrets)) {
-            Status.dryRun(connection, new String(Files.readAllBytes(script), java.nio.charset.StandardCharsets.UTF_8), call.parameters).forEach(host.out::println);
+            Status.dryRun(connection, new String(Files.readAllBytes(script), java.nio.charset.StandardCharsets.UTF_8), call.parameters, call.poolerInSessionMode).forEach(host.out::println);
             return 0;
         } catch (java.io.IOException e) {
             host.err.println("The script file \"" + script + "\" cannot be read: " + e.getMessage());

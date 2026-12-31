@@ -117,7 +117,7 @@ An option wins over the environment, and the environment over the file. A comman
 
 ## What the database is at
 
-`status` changes nothing. It says what your database is at, and what the script of the folder would do:
+`status` changes nothing. It says what your database is at, and what the script of the folder would do. Give it the address of the server itself, as every command but `check`: it sets its session to read only while it looks, and through a pooler that could stay in a session of the application. The runner refuses a connection through a pooler; see [Which address a migration takes](/docs/host/which-address/).
 
 <!-- from the run of the download -->
 ```text

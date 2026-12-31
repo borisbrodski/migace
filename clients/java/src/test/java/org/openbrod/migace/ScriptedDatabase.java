@@ -105,9 +105,19 @@ final class ScriptedDatabase {
         });
     }
 
+    /** What the driver of PostgreSQL says besides JDBC: the number of the process that it was told when the connection began. */
+    public interface TellsItsProcess {
+        int getBackendPID();
+    }
+
+    /** The process number that the driver was told. Without one the connection is that of a driver which does not say. */
+    Integer told;
+
     Connection connection() {
-        return (Connection) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {Connection.class}, (proxy, method, args) -> {
+        Class<?>[] speaks = told == null ? new Class<?>[] {Connection.class} : new Class<?>[] {Connection.class, TellsItsProcess.class};
+        return (Connection) Proxy.newProxyInstance(getClass().getClassLoader(), speaks, (proxy, method, args) -> {
             switch (method.getName()) {
+                case "getBackendPID": return told;
                 case "getAutoCommit": return autoCommit;
                 case "setAutoCommit": autoCommit = (Boolean) args[0]; log.add("autocommit " + autoCommit); return null;
                 case "createStatement": return statement();

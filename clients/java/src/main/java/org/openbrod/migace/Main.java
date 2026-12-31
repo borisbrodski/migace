@@ -37,6 +37,7 @@ public final class Main {
         "  --schema <schema>       the schema of the migration; default: the schema of the session",
         "  --param <name>=<value>  another parameter of the run; may be given several times",
         "  --always                sends the script also when the database holds its fingerprint already",
+        "  --pooler-in-session-mode  the connection goes through a pooler that keeps a client in one session; without it a connection through a pooler is refused",
         "  --install               allows the run to install the schema into an empty database; without it a run on an empty database stops",
         "  --decide-again          asks the conditions of the parts that a run of this script left out once more, and runs those that have become true;",
         "                          sends the script also when the database holds its fingerprint already",
@@ -112,6 +113,8 @@ public final class Main {
         String scriptFile;
         final Map<String, String> parameters = new LinkedHashMap<>();
         boolean always;
+        /** The word of the caller that the pooler of the connection keeps a client in one session. */
+        boolean poolerInSessionMode;
         boolean check;
         boolean wait;
         Long waitTimeout;
@@ -172,6 +175,7 @@ public final class Main {
         String scriptFile = null;
         Map<String, String> parameters = new LinkedHashMap<>();
         boolean always = false;
+        boolean poolerInSessionMode = false;
         boolean check = false;
         boolean wait = false;
         Long waitTimeout = null;
@@ -214,6 +218,8 @@ public final class Main {
                 strictSetup = true;
             } else if (argument.equals("--always")) {
                 always = true;
+            } else if (argument.equals("--pooler-in-session-mode")) {
+                poolerInSessionMode = true;
             } else if (argument.equals("--install")) {
                 parameters.put("install", "yes");
             } else if (argument.equals("--decide-again")) {
@@ -264,6 +270,7 @@ public final class Main {
         call.scriptFile = scriptFile;
         call.parameters.putAll(parameters);
         call.always = always;
+        call.poolerInSessionMode = poolerInSessionMode;
         call.check = check;
         call.wait = wait;
         call.waitTimeout = waitTimeout;
@@ -407,6 +414,9 @@ public final class Main {
             if (packed) {
                 try (Connection connection = connect(call, secrets)) {
                     StartMigration start = MigAce.forSchema(connection, schema).onNotice(out::println).veto(veto).environment(environment::get).asAJob();
+                    if (call.poolerInSessionMode) {
+                        start.poolerInSessionMode();
+                    }
                     if (waitForRun != null) {
                         start.waitForRun(waitForRun);
                     }
@@ -428,6 +438,9 @@ public final class Main {
             }
             if (always) {
                 migration.always();
+            }
+            if (call.poolerInSessionMode) {
+                migration.poolerInSessionMode();
             }
             migration.veto(veto);
             try (Connection connection = connect(call, secrets)) {

@@ -36,6 +36,14 @@ public class MigrationFailedException extends RuntimeException {
     /** The code of the error with which a script ends on a database that has been further than it. */
     static final String FURTHER = "MA005";
 
+    /**
+     * True if the connection goes through a pooler, by the sign of the process numbers. Nothing was sent. A command of
+     * MIG-Ace takes a direct connection to PostgreSQL; only the check at the start of an application goes through any pooler.
+     */
+    public boolean throughAPooler() {
+        return DirectConnection.THROUGH_A_POOLER.equals(sqlState);
+    }
+
     /** True if the text was no script that this library can read. Nothing was sent to the database then. */
     public boolean isRefused() {
         return refused;

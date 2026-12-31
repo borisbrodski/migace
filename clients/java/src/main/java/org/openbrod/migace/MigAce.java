@@ -35,6 +35,7 @@ public final class MigAce {
     private String fingerprintFile;
     private String scriptName;
     private boolean always;
+    private boolean poolerInSessionMode;
     private Veto veto;
 
     private MigAce(String script) {
@@ -125,6 +126,15 @@ public final class MigAce {
         return this;
     }
 
+    /**
+     * The word of the caller that the pooler of this connection is in session mode: it keeps a client in one session
+     * of the server for as long as it is connected, which is safe. Without it a connection through a pooler is refused.
+     */
+    public MigAce poolerInSessionMode() {
+        this.poolerInSessionMode = true;
+        return this;
+    }
+
     /** Sends the script also to a database that has run it. */
     public MigAce always() {
         this.always = true;
@@ -173,6 +183,10 @@ public final class MigAce {
             try {
                 MigrationFailedException first = null;
                 Map<String, String> variables = new java.util.HashMap<>();
+                // Before the first parameter: behind a pooler in transaction mode even that would stay in a session of the pool.
+                if (!poolerInSessionMode) {
+                    DirectConnection.refuseAPooler(connection);
+                }
                 try {
                     for (Map.Entry<String, String> parameter : parameters.entrySet()) {
                         send(connection, "select set_config('migace." + parameter.getKey() + "', '" + parameter.getValue().replace("'", "''") + "', false)", null);

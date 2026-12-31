@@ -114,9 +114,12 @@ final class Status {
      * Sends a script as a dry run on a connection and gives what it said. The script changes nothing then, and its
      * session is read-only while it looks.
      */
-    static List<String> dryRun(Connection connection, String script, java.util.Map<String, String> parameters) {
+    static List<String> dryRun(Connection connection, String script, java.util.Map<String, String> parameters, boolean poolerInSessionMode) {
         List<String> said = new ArrayList<>();
         MigAce dry = MigAce.script(script).onNotice(said::add);
+        if (poolerInSessionMode) {
+            dry.poolerInSessionMode();
+        }
         parameters.forEach((name, value) -> {
             if (!name.equals("dry_run")) {
                 dry.parameter(name, value);
@@ -162,7 +165,7 @@ final class Status {
                     }
                     try {
                         parts = new ArrayList<>();
-                        List<String> said = dryRun(connection, text, parameters);
+                        List<String> said = dryRun(connection, text, parameters, call.poolerInSessionMode);
                         for (String[] part : partsOf(said)) {
                             parts.add(new Part(part[0], part[1], part[2], part[3], part.length > 4 ? part[4] : null));
                         }

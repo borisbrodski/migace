@@ -36,6 +36,7 @@ public final class StartMigration {
     private MigAce.Veto veto;
     private java.util.function.Function<String, String> environment = System::getenv;
     private boolean instance = true;
+    private boolean poolerInSessionMode;
     /** How long a start waits for a run of another process that has not ended: without a limit, unless the caller sets one. */
     private java.time.Duration patience;
     private java.util.function.LongSupplier clock = System::currentTimeMillis;
@@ -78,6 +79,15 @@ public final class StartMigration {
     }
 
     /** The caller is the runner as a program, a Job of a deployment, and no instance of the application: its pod carries no marks. */
+    /**
+     * The word of the caller that the pooler of the connection is in session mode: it keeps a client in one session of
+     * the server, which is safe. Without it a migration through a pooler is refused, and only the check goes through.
+     */
+    public StartMigration poolerInSessionMode() {
+        this.poolerInSessionMode = true;
+        return this;
+    }
+
     StartMigration asAJob() {
         this.instance = false;
         return this;
@@ -182,6 +192,9 @@ public final class StartMigration {
             readFromTheClassPath();
         }
         MigAce migration = MigAce.script(script).fingerprintFile(fingerprintFile, scriptName);
+        if (poolerInSessionMode) {
+            migration.poolerInSessionMode();
+        }
         if (schema != null) {
             migration.parameter("schema", schema);
         }

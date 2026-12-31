@@ -105,6 +105,58 @@ class MainCommandsTest {
         assertFalse((printed() + errors()).contains(SECRET));
     }
 
+    /** The connection of the tests goes through a pooler: the driver was told another process than the server names. */
+    private void throughAPooler() {
+        driver.database.told = 1234567;
+        ScriptedDatabase.Answer served = new ScriptedDatabase.Answer();
+        served.rows.add(Collections.<Object>singletonList(4711));
+        driver.database.answersTo.put("select pg_backend_pid()", served);
+    }
+
+    // M7.30-AC-03, M7.32-AC-15
+    @Test
+    void migrateThroughAPoolerIsRefusedBeforeAnythingIsSentAndTheOptionForSessionModeLetsItGoOn() {
+        throughAPooler();
+
+        int code = run("migrate", "--connection", "production", "--yes");
+
+        assertEquals(1, code, printed());
+        assertTrue(errors().contains("This connection goes through a pooler: the server serves it with the process 4711, and the pooler named 1234567 when the connection began."), errors());
+        assertEquals(Collections.singletonList("select pg_backend_pid()"), driver.database.sent);
+
+        driver.database.sent.clear();
+        assertEquals(0, run("migrate", "--connection", "production", "--yes", "--pooler-in-session-mode"), errors());
+        assertEquals(Arrays.asList("select set_config('migace.schema', 'shop', false)", "select set_config('migace.parameters', 'schema', false)", "select 1"), driver.database.sent);
+    }
+
+    // M7.32-AC-15: a dry run sets the session read-only, and behind a pooler an application would get that session.
+    @Test
+    void aDryRunAndStatusThroughAPoolerAreRefusedLikeARun() {
+        throughAPooler();
+
+        assertEquals(1, run("migrate", "--connection", "production", "--dry-run"), printed());
+        assertEquals(1, run("status", "--connection", "production"), printed());
+
+        assertTrue(errors().contains("This connection goes through a pooler"), errors());
+        assertFalse(String.join("\n", driver.database.sent).contains("set_config"), driver.database.sent.toString());
+        assertFalse(driver.database.sent.contains("select 1"));
+    }
+
+    // M7.32-AC-15: the check of an application sets nothing, and goes through any pooler.
+    @Test
+    void checkGoesThroughAPooler() throws Exception {
+        throughAPooler();
+        String fingerprint = "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12";
+        write("migration-script-pg.json", "{", "  \"fingerprint\": \"" + fingerprint + "\",", "  \"script\": \"migration-script-pg.sql\",", "  \"ledger-prefix\": \"mig_\",", "  \"format\": 3", "}");
+        ScriptedDatabase.Answer meta = new ScriptedDatabase.Answer();
+        meta.rows.add(Arrays.<Object>asList("fingerprint", fingerprint));
+        meta.rows.add(Arrays.<Object>asList("run", "done"));
+        driver.database.answers.add(meta);
+
+        assertEquals(0, run("check", "--connection", "production"), errors() + printed());
+        assertFalse(driver.database.sent.contains("select pg_backend_pid()"));
+    }
+
     // M9.6-AC-09
     @Test
     void aCommandThatChangesSaysFirstWhichDatabaseOfWhichConnectionItWillChange() {

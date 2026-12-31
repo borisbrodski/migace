@@ -42,6 +42,39 @@ class StartMigrationTest {
 
     private static final ScriptedDatabase.Answer ANY = new ScriptedDatabase.Answer();
 
+    /** A connection through a pooler: the driver was told another process than the server names. */
+    private static ScriptedDatabase throughAPooler(ScriptedDatabase database) {
+        database.told = 1234567;
+        ScriptedDatabase.Answer served = new ScriptedDatabase.Answer();
+        served.rows.add(java.util.Collections.<Object>singletonList(4711));
+        database.answersTo.put("select pg_backend_pid()", served);
+        database.autoCommit = true;
+        return database;
+    }
+
+    // M7.30-AC-03, M7.32-AC-15
+    @Test
+    void theStartOfAnApplicationDoesNotMigrateThroughAPoolerAndSetsNothingInItsSessions() {
+        ScriptedDatabase database = throughAPooler(answering());
+
+        MigrationFailedException failure = org.junit.jupiter.api.Assertions.assertThrows(MigrationFailedException.class,
+            () -> MigAce.forSchema(database.connection(), "shop").migrateIfRequired());
+
+        org.junit.jupiter.api.Assertions.assertTrue(failure.throughAPooler(), failure.getMessage());
+        org.junit.jupiter.api.Assertions.assertFalse(String.join("\n", database.sent).contains("set_config"), database.sent.toString());
+    }
+
+    // M7.30-AC-03
+    @Test
+    void withTheWordThatThePoolerIsInSessionModeTheStartMigratesThroughIt() {
+        ScriptedDatabase database = throughAPooler(answering(ANY, ANY, row(BUILT), ANY, rows("fingerprint", BUILT, "run", "done")));
+
+        MigAce.forSchema(database.connection(), "shop").poolerInSessionMode().migrateIfRequired();
+
+        org.junit.jupiter.api.Assertions.assertFalse(database.sent.contains("select pg_backend_pid()"));
+        org.junit.jupiter.api.Assertions.assertTrue(String.join("\n", database.sent).contains("set_config('migace.schema', 'shop', false)"), database.sent.toString());
+    }
+
     // Found by the workflow on 24 December 2026: two applications start at the same time. The one that migrated checks the
     // schema in the moment in which the run of the other one, which has nothing to do, is marked as running, and failed its start.
     @Test

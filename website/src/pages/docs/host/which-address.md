@@ -18,6 +18,8 @@ So the address of a migration leads to the primary, the one server that takes wr
 
 The application itself is not bound by this. It may connect through a pooler or to a proxy as before. Its check at the start is one question, and that is safe everywhere.
 
+The same address is for every other command: `status` and a dry run change no table, but they set their session to read only while they look. Through a pooler in transaction mode that setting can stay in a session which the pooler then hands to the application, and the application cannot write. So a question through the pool of the application can harm the application. Only `check` goes through any pooler.
+
 ## Your setup
 
 | What you have | The address of the migration |
@@ -25,7 +27,7 @@ The application itself is not bound by this. It may connect through a pooler or 
 | One server | That server. |
 | A primary with replicas, and a manager of failover such as Patroni or repmgr | The address that always leads to the primary: the one of the manager for writes, or the port for writes of the load balancer before it. Not an address that can also lead to a replica. |
 | An operator for PostgreSQL in Kubernetes | The service for writes. Most operators name it `<cluster>-rw`; the service `-ro` and the one for any server, often `-r`, are the wrong ones. |
-| A pooler in session mode | Fine. A client keeps its session of the database for as long as it is connected. |
+| A pooler in session mode | Fine. A client keeps its session of the database for as long as it is connected. The runner cannot see the mode of a pooler, so you tell it: `--pooler-in-session-mode`. |
 | A pooler in transaction mode, such as PgBouncer with `pool_mode = transaction` | Not through it. It gives every transaction a session that it has free, and others use the same sessions. Take the address of the server behind it, or a second entry of the pooler in session mode. |
 | A pooler in statement mode | Not through it, for the same reason. |
 | A proxy that sends statements to several servers, such as Pgpool-II with load balancing | Not through it, or through an entry that sends everything to the primary. A statement of the run that lands on a replica is refused there. |
@@ -56,6 +58,17 @@ Before a run takes its lock, it looks whether its own session holds that lock al
 ```text
 Another run of a migration script works in this same session of the database: the session held the lock of a run before this run asked for it. That happens behind a pooler in transaction mode, which gives every transaction a session that others use too. This run changed nothing. Connect to the server itself, or through a pooler in session mode, and start the run again.
 ```
+
+### A connection through a pooler
+
+The runner and the library look before they send anything. When a connection begins, the server names the process that serves it, and a pooler names one of its own making. Where the two differ, the command ends:
+
+<!-- a message of MIG-Ace -->
+```text
+This connection goes through a pooler: the server serves it with the process …, and the pooler named … when the connection began. A command of MIG-Ace takes a direct connection to PostgreSQL, because a pooler can give each of its statements another session of the server, and the settings of a run would stay in a session that an application gets. Nothing was sent. Take the address of the server itself; in Kubernetes that is the init container with the address of the database. Where the data source of the application leads through a pooler, give the migration a connection of its own with migrateThrough(direct). A pooler in session mode keeps a client in one session and is safe: say so with --pooler-in-session-mode, or poolerInSessionMode().
+```
+
+PgBouncer, PgCat and Odyssey are found this way, every time. Pgpool-II is not: it passes the number of the server on. It keeps a client in one session, so it counts as a direct connection, and a statement that its load balancing sends to a replica is refused there, as the next sections show. `psql` does not look either: it does not give a script the number it was told. A run with `psql` has the questions below and no more.
 
 ### A statement that lands in another session
 
