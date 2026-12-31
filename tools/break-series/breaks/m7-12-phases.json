@@ -333,15 +333,15 @@
     {
       "name": "copy: without the sweep at its end",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "                `    update ${name(table)} set ${b} = ${a} where ${b} is distinct from ${a};`,\n",
-      "replacement": "",
+      "text": "                '            else',\n                '                -- What the portions did not reach, such as the rows of a partition.',\n                `                update ${name(table)} set ${b} = ${a} where ${b} is distinct from ${a};`,\n",
+      "replacement": "                '            else',\n",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {
       "name": "copy: the portions copy nothing",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "and ctid < format('(%s,0)', v_from + ${COPY_BLOCKS})::tid and ${b} is distinct from ${a};`,",
-      "replacement": "and ctid < format('(%s,0)', v_from + ${COPY_BLOCKS})::tid and false;`,",
+      "text": "and ctid < format('(%s,0)', v_from + v_size)::tid and ${b} is distinct from ${a};`,",
+      "replacement": "and ctid < format('(%s,0)', v_from + v_size)::tid and false;`,",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {

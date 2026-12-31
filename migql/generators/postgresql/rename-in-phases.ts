@@ -31,6 +31,7 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
     const alter = `alter table ${name(table)}`;
     const [a, b] = [name(from), name(to)];
     const what = `column-rename ${table}.${from} to ${to}`.replace(/%/g, '%%');
+    const copyLabel = `the copy of ${table}.${from} to ${to}`.replace(/%/g, '%%');
     const attribute = (column: string) => `(select a.attnum from pg_attribute a where a.attrelid = ${relation} and a.attname = ${text(column)} and a.attnum > 0 and not a.attisdropped)`;
     const mandatory = `(select a.attnotnull from pg_attribute a where a.attrelid = ${relation} and a.attname = ${text(from)} and a.attnum > 0 and not a.attisdropped)`;
     /** The collation of a column where it is not that of its type, as the words that a definition of the column takes. */
@@ -171,15 +172,54 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
                 'declare',
                 `    v_blocks bigint := pg_relation_size(${relation}) / current_setting('block_size')::bigint;`,
                 '    v_from bigint := 0;',
+                '    -- A portion holds rows that the application may ask for while it holds a row of the portion. It waits for a row',
+                '    -- for half of the time after which PostgreSQL looks for a deadlock, then gives way and tries again after a pause.',
+                "    v_wait text := greatest((extract(epoch from current_setting('deadlock_timeout')::interval) * 500)::integer, 1) || 'ms';",
+                `    v_pause interval := coalesce(nullif(current_setting('migace.lock_pause', true), ''), ${text(LOCK_PAUSE)})::interval;`,
+                "    v_tries integer := coalesce(nullif(current_setting('migace.lock_attempts', true), ''), '0')::integer;",
+                '    v_try integer := 0;',
+                `    v_size bigint := ${COPY_BLOCKS};`,
+                '    v_since timestamptz;',
+                '    v_said timestamptz;',
+                '    v_all boolean := false;',
                 'begin',
-                '    while v_from <= v_blocks loop',
-                `        update ${name(table)} set ${b} = ${a}`,
-                `        where ctid >= format('(%s,0)', v_from)::tid and ctid < format('(%s,0)', v_from + ${COPY_BLOCKS})::tid and ${b} is distinct from ${a};`,
+                '    loop',
+                '        begin',
+                "            perform set_config('lock_timeout', v_wait, true);",
+                '            if v_from <= v_blocks then',
+                `                update ${name(table)} set ${b} = ${a}`,
+                `                where ctid >= format('(%s,0)', v_from)::tid and ctid < format('(%s,0)', v_from + v_size)::tid and ${b} is distinct from ${a};`,
+                '                v_from := v_from + v_size;',
+                `                v_size := least(v_size * 2, ${COPY_BLOCKS});`,
+                '            else',
+                '                -- What the portions did not reach, such as the rows of a partition.',
+                `                update ${name(table)} set ${b} = ${a} where ${b} is distinct from ${a};`,
+                '                v_all := true;',
+                '            end if;',
+                '            v_try := 0;',
+                '        exception when lock_not_available then',
+                '            v_try := v_try + 1;',
+                '            -- A smaller portion holds fewer rows for a shorter time, and meets the application less.',
+                '            v_size := greatest(v_size / 2, 1);',
+                '            if v_try = 1 then',
+                '                v_since := clock_timestamp();',
+                '                v_said := null;',
+                '            end if;',
+                '        end;',
                 '        commit;',
-                `        v_from := v_from + ${COPY_BLOCKS};`,
+                '        exit when v_all;',
+                '        if v_try > 0 then',
+                '            if v_try = v_tries then',
+                `                raise exception using errcode = '55P03', message = format(${text(`${copyLabel} got no lock of a row in %s tries. Nothing is wrong with the database: start the same run again when the table is free.`)}, v_tries);`,
+                '            end if;',
+                "            if (v_said is null and clock_timestamp() - v_since >= interval '1 second') or clock_timestamp() - v_said >= interval '1 minute' then",
+                '                v_said := clock_timestamp();',
+                `                raise notice ${text(`${copyLabel}: another session holds a row of the portion. The copy gives way and tries again, for %s so far.`)},`,
+                "                    date_trunc('second', clock_timestamp() - v_since + interval '1 second');",
+                '            end if;',
+                "            perform pg_sleep(extract(epoch from least(interval '50 milliseconds' * power(2, least(v_try, 20) - 1), v_pause)));",
+                '        end if;',
                 '    end loop;',
-                '    -- What the portions did not reach, such as the rows of a partition.',
-                `    update ${name(table)} set ${b} = ${a} where ${b} is distinct from ${a};`,
                 'end',
             ]).sql,
         },
@@ -451,6 +491,9 @@ export function renameColumnAsDescribed(table: string, from: string, to: string,
 
 /** An index that computes something from the column, in an expression or in its condition. The catalog keeps both as trees that name the number of the column. */
 const computesWith = (column: string) => `(coalesce(i.indexprs::text, '') || coalesce(i.indpred::text, '')) like '%:varattno ' || ${column} || ' %'`;
+
+/** The pause of a run between two tries for a lock, where the session does not say another one: the default of the script. */
+const LOCK_PAUSE = '5s';
 
 /** The number of blocks of the table that one portion of the copy reads: half a megabyte with blocks of 8 kB, some thousands of rows. A row of a portion is locked until the portion ends. */
 const COPY_BLOCKS = 64;

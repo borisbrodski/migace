@@ -164,11 +164,12 @@ describe('A lock that another session holds', () => {
         const script = await scriptWith(COLUMN);
 
         const running = run(database, script, { ...QUICK, lock_attempts: '20' });
-        await sleep(900);
+        // M7.32-AC-08: the step says that it waits when it has waited for a second, whatever the limit of one try is.
+        await sleep(1500);
         await lock.release();
         const notices = await running;
 
-        // M7.19-AC-09: one line when the waiting starts, with the table, the session that holds the lock and since when.
+        // M7.19-AC-09: one line, with the table, the session that holds the lock and since when.
         expect(notices[0]).toMatch(/^20260302-0900-a, part column: waiting for a lock\. Held by another session: customer: process \d+, user \w+, application bookshop-report, AccessExclusiveLock since \d{4}-\d\d-\d\d [^.]*\.\d+[+-]\d\d\. Each try takes at most 300ms; tries: 20\.$/);
         // The next line comes after a minute, not with every try.
         expect(notices.filter(notice => notice.includes('waiting for a lock'))).toHaveLength(1);

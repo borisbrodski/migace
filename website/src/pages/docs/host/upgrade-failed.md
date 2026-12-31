@@ -58,9 +58,10 @@ You then have two ways.
 A run can also stop although no step failed. Then nothing has to be repaired, and the database is not counted as one where an upgrade failed.
 
 - **Another session holds a table.** A step that needs a table waits for it. It never makes the application wait behind it: it asks for the table for a few seconds, gives up, pauses and asks again. It says so when it starts to wait, with the session that holds the table, and then once a minute. By default it does this for as long as it takes. If you gave the run a limit, `--param lock_attempts=<number>`, it ends when the limit is reached and says `Nothing is wrong with the database: start the same run again when the table is free.`
+- **The application holds rows that a step needs.** A step that changes rows in portions gives way to the application: a portion waits for a row for half of the time after which PostgreSQL looks for a deadlock, half a second by default, lets its own rows go and comes back smaller. Where PostgreSQL ends a statement of the run because it and the application waited for each other (a deadlock), the step is tried again like one that got no table. Neither is a failure, and neither says anything about your rows.
 - **The run ended without a word.** The connection to the database was lost, or the process of the runner was stopped. The step that was in work is rolled back by the database.
 
-In both cases, run a script again: the same one, or the one of a later release, with the application running as always. It goes on at the step that stopped. After a run that ended without a word it says so in its first line.
+In these cases, where the run has ended, run a script again: the same one, or the one of a later release, with the application running as always. It goes on at the step that stopped. After a run that ended without a word it says so in its first line.
 
 The rest of this page is for the other case: a step failed, you leave that release out and take a later one.
 

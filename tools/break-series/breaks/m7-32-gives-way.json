@@ -1,0 +1,71 @@
+{
+    "command": "cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts test/server/gives-way-on-server test/server/data-parts-on-server",
+    "breaks": [
+        {
+            "name": "batch: a portion waits with the lock limit of the run",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "                perform set_config('lock_timeout', pg_temp.migace_portion_wait(), true);\n",
+            "replacement": ""
+        },
+        {
+            "name": "batch: a portion that gave way pauses as long as a step",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "'55P03', pg_temp.migace_portion_wait(), pg_temp.migace_portion_pause(v_attempt)) then",
+            "replacement": "'55P03', pg_temp.migace_portion_wait()) then"
+        },
+        {
+            "name": "batch: a portion waits as long as PostgreSQL takes to look for a deadlock",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "* 500)::integer, 1) || 'ms'\n$migace$`,",
+            "replacement": "* 1000)::integer, 1) || 'ms'\n$migace$`,"
+        },
+        {
+            "name": "step: a deadlock is a failure of the part",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "when lock_not_available or deadlock_detected then\n                if not pg_temp.migace_lock_attempt(",
+            "replacement": "when lock_not_available then\n                if not pg_temp.migace_lock_attempt("
+        },
+        {
+            "name": "step: a deadlock is recorded as a lock limit",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "v_started, v_attempt, v_attempts, sqlstate) then",
+            "replacement": "v_started, v_attempt, v_attempts) then"
+        },
+        {
+            "name": "no lock: the message of a deadlock is the one of a lock limit",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "v_what text := case when p_code = '40P01' then",
+            "replacement": "v_what text := case when false then"
+        },
+        {
+            "name": "copy: a portion waits with the lock limit of the session",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "                \"            perform set_config('lock_timeout', v_wait, true);\",\n",
+            "replacement": ""
+        },
+        {
+            "name": "copy: no limit of tries",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "'            if v_try = v_tries then',",
+            "replacement": "'            if false then',"
+        },
+        {
+            "name": "copy: says that it gives way with the first try",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "(v_said is null and clock_timestamp() - v_since >= interval '1 second')",
+            "replacement": "(v_said is null)"
+        },
+        {
+            "name": "batch: a portion that gave way comes back as large",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "                    v_size := greatest(v_size / 2, 1);\n",
+            "replacement": ""
+        },
+        {
+            "name": "batch: a portion stays small after one that got through",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        v_size := least(v_size * 2, p_size);\n",
+            "replacement": ""
+        }
+    ]
+}

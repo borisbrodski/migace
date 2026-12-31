@@ -84,16 +84,27 @@ describe('A batch on a real server', () => {
 
         // The lock is given up when the run has waited for it and has given up once, however long a slow computer takes to get there.
         await waitedForALockAndGaveUp(database);
+        // M7.32-AC-08: who holds the lock is said after the first second of waiting, not with the first try of a portion,
+        // which gives way after half of the time in which PostgreSQL looks for a deadlock (M7.32-AC-06).
+        await sleep(1500);
         await holder.query('commit');
         const notices = await running;
 
-        expect(notices.filter(notice => notice.includes('portion'))).toEqual([
-            '20260302-0900-a, part touch: portion 1, 10 rows so far', '20260302-0900-a, part touch: portion 2, 20 rows so far',
-            '20260302-0900-a, part touch: portion 3, 30 rows so far',
-        ]);
+        // The portion with the row that is held gives way and comes back smaller (M7.32-AC-06): the rows before that row go
+        // through in small portions while the lock is held, so the rest takes more than one.
+        const portions = notices.filter(notice => notice.includes('portion'));
+        expect(portions.slice(0, 2)).toEqual(['20260302-0900-a, part touch: portion 1, 10 rows so far', '20260302-0900-a, part touch: portion 2, 20 rows so far']);
+        expect(portions.length).toBeGreaterThan(3);
+        expect(portions.at(-1)).toMatch(/^20260302-0900-a, part touch: portion \d+, 30 rows so far$/);
         // M7.19-AC-09: the step says that it waits when the waiting starts. Who holds the lock is asked after the try gave up: in
         // this test the lock is held for a moment only, so it can be gone by then, and the line says "unknown". Seen on Windows.
-        expect(notices.some(notice => notice.startsWith('20260302-0900-a, part touch: waiting for a lock. Held by another session: '))).toBe(true);
+        expect(notices.filter(notice => notice.includes('waiting for a lock'))).toEqual([
+            expect.stringMatching(/^20260302-0900-a, part touch: waiting for a lock\. Held by another session: .*\. Each try takes at most 500ms; tries: 200\.$/),
+        ]);
+        // The tries of the portion that gave way are in the ledger, each shorter than the lock limit of the run would be, with a pause that grows.
+        const tries = await rows(database, "select error_message from mig_part_run where state = 'no lock' order by id");
+        expect(tries.length).toBeGreaterThanOrEqual(3);
+        expect(tries[0].error_message).toMatch(/^no lock within 500ms, attempt 1 of 200\. Locked by another session: /);
         expect(await rows(database, 'select touched, count(*)::integer as orders from orders group by touched')).toEqual([{ touched: 1, orders: 30 }]);
         expect((await rows(database, "select state from mig_part_run order by id")).map(row => row.state).at(-1)).toBe('done');
     });

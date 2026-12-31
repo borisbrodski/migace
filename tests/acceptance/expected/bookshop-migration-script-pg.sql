@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:03d52e6df427dfae847aab3d1bb2631f885a7f23c65d460e674c270769bd0b82
+-- @migace fingerprint s1:1a5d253c68514d309389264eadea6358a1daab02f573858488c58e9e1179254b
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -821,6 +821,14 @@ begin
 end
 $migace$
 ;
+create or replace function pg_temp.migace_portion_wait() returns text language sql as $migace$
+    select greatest((extract(epoch from current_setting('deadlock_timeout')::interval) * 500)::integer, 1) || 'ms'
+$migace$
+;
+create or replace function pg_temp.migace_portion_pause(p_attempt integer) returns interval language sql as $migace$
+    select least(interval '50 milliseconds' * power(2, least(p_attempt, 20) - 1), pg_temp.migace_setting('lock_pause', '5s')::interval)
+$migace$
+;
 do $migace_in_schema$
 begin
     execute replace($migace_body$create or replace procedure pg_temp.migace_batch(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_head text, p_tail text, p_table text, p_column text, p_key text, p_size integer,
@@ -829,6 +837,7 @@ declare
     v_started timestamptz := clock_timestamp();
     v_attempts integer := pg_temp.migace_setting('lock_attempts', '0')::integer;
     v_attempt integer;
+    v_size integer := p_size;
     v_type text;
     v_from text;
     v_to text;
@@ -872,8 +881,11 @@ begin
         loop
             v_attempt := v_attempt + 1;
             begin
+                -- A portion holds rows that the application may ask for while it holds a row of the portion. It gives
+                -- way before PostgreSQL looks for a deadlock and ends one of the two, so it is never the one that is ended.
+                perform set_config('lock_timeout', pg_temp.migace_portion_wait(), true);
                 execute format('select max(k)::text from (select %s as k from %s where %s order by %s limit %s) as portion', p_column, p_table,
-                    case when v_from is null then 'true' else format('%s > %L::%s', p_column, v_from, v_type) end, p_column, p_size) into v_to;
+                    case when v_from is null then 'true' else format('%s > %L::%s', p_column, v_from, v_type) end, p_column, v_size) into v_to;
                 if v_to is not null then
                     execute p_head || case when v_from is null then '' else format('%s > %L::%s and ', p_key, v_from, v_type) end
                         || format('%s <= %L::%s', p_key, v_to, v_type) || p_tail;
@@ -884,9 +896,12 @@ begin
                 exit;
             exception
                 when lock_not_available then
-                    if not pg_temp.migace_lock_attempt(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, v_started, v_attempt, v_attempts) then
+                    if not pg_temp.migace_lock_attempt(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, v_started, v_attempt, v_attempts,
+                        '55P03', pg_temp.migace_portion_wait(), pg_temp.migace_portion_pause(v_attempt)) then
                         return;
                     end if;
+                    -- A smaller portion holds fewer rows for a shorter time, and meets the application less.
+                    v_size := greatest(v_size / 2, 1);
                 when others then
                     get stacked diagnostics v_code = returned_sqlstate, v_message = message_text, v_detail = pg_exception_detail, v_context = pg_exception_context;
                     perform pg_temp.migace_fail(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, v_started, v_code, v_message, v_detail, v_context);
@@ -899,6 +914,7 @@ begin
         raise notice '%, part %: portion %, % so far', p_snippet, p_part, v_portions, pg_temp.migace_count(v_total, 'row');
         commit;
         v_from := v_to;
+        v_size := least(v_size * 2, p_size);
     end loop;
     begin
         v_untrue := pg_temp.migace_first_untrue(p_after);
@@ -925,29 +941,39 @@ create or replace function pg_temp.migace_count(p_number bigint, p_thing text) r
     select p_number || ' ' || p_thing || case when p_number = 1 then '' else 's' end
 $migace$
 ;
-create or replace function pg_temp.migace_no_lock(p_label text, p_attempt integer, p_attempts integer, out o_message text, out o_detail text, out o_give_up boolean)
+create or replace function pg_temp.migace_no_lock(p_label text, p_attempt integer, p_attempts integer, p_code text default '55P03', p_within text default null,
+    out o_message text, out o_detail text, out o_give_up boolean)
     language plpgsql as $migace$
 declare
     v_locked text;
     v_waited interval;
+    v_within text := coalesce(p_within, current_setting('lock_timeout'));
+    v_what text := case when p_code = '40P01' then 'ended by PostgreSQL in a deadlock with another session' else 'no lock within ' || v_within end;
 begin
     o_detail := pg_temp.migace_blockers();
     select string_agg(distinct split_part(blocker, ':', 1), ', ') into v_locked from unnest(string_to_array(o_detail, '; ')) as blocker;
     o_give_up := p_attempt = p_attempts;
     if o_give_up then
-        o_message := format('no lock within %s in %s. Locked by another session: %s. Nothing is wrong with the database: start the same run again when the table is free.',
-            current_setting('lock_timeout'), case when p_attempts = 1 then '1 try' else p_attempts || ' tries' end, coalesce(v_locked, 'unknown'));
+        o_message := format('%s in %s. Locked by another session: %s. Nothing is wrong with the database: start the same run again when the table is free.',
+            v_what, case when p_attempts = 1 then '1 try' else p_attempts || ' tries' end, coalesce(v_locked, 'unknown'));
         return;
     end if;
-    o_message := format('no lock within %s, attempt %s %s. Locked by another session: %s',
-        current_setting('lock_timeout'), p_attempt, case when p_attempts = 0 then 'without a limit' else 'of ' || p_attempts end, coalesce(v_locked, 'unknown'));
+    o_message := format('%s, attempt %s %s. Locked by another session: %s',
+        v_what, p_attempt, case when p_attempts = 0 then 'without a limit' else 'of ' || p_attempts end, coalesce(v_locked, 'unknown'));
     if p_attempt = 1 then
-        perform set_config('migace.lock_since', clock_timestamp()::text, false), set_config('migace.lock_said', clock_timestamp()::text, false);
-        raise notice '%: waiting for a lock. Held by another session: %. Each try takes at most %; tries: %.', p_label, coalesce(o_detail, 'unknown'),
-            current_setting('lock_timeout'), case when p_attempts = 0 then 'without a limit' else p_attempts::text end;
+        -- The waiting began with the first try, which has just ended.
+        perform set_config('migace.lock_since', (clock_timestamp() - v_within::interval)::text, false), set_config('migace.lock_said', '', false);
+    end if;
+    v_waited := clock_timestamp() - current_setting('migace.lock_since')::timestamptz;
+    -- Said after the first second, and then as often as lock_report says: a portion gives way many times in a second.
+    if current_setting('migace.lock_said') = '' then
+        if v_waited >= interval '1 second' then
+            perform set_config('migace.lock_said', clock_timestamp()::text, false);
+            raise notice '%: waiting for a lock. Held by another session: %. Each try takes at most %; tries: %.', p_label, coalesce(o_detail, 'unknown'),
+                v_within, case when p_attempts = 0 then 'without a limit' else p_attempts::text end;
+        end if;
     elsif clock_timestamp() - current_setting('migace.lock_said')::timestamptz >= pg_temp.migace_setting('lock_report', '1min')::interval then
         perform set_config('migace.lock_said', clock_timestamp()::text, false);
-        v_waited := clock_timestamp() - current_setting('migace.lock_since')::timestamptz;
         raise notice '%: still waiting for a lock, for %. Held by another session: %.', p_label,
             case when v_waited < interval '2 minutes' then pg_temp.migace_count(extract(epoch from v_waited)::bigint, 'second')
                 else pg_temp.migace_count((extract(epoch from v_waited) / 60)::bigint, 'minute') end, coalesce(o_detail, 'unknown');
@@ -970,7 +996,8 @@ begin
 end
 $migace$
 ;
-create or replace function pg_temp.migace_lock_attempt(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_started timestamptz, p_attempt integer, p_attempts integer)
+create or replace function pg_temp.migace_lock_attempt(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_started timestamptz, p_attempt integer, p_attempts integer,
+    p_code text default '55P03', p_within text default null, p_pause interval default null)
     returns boolean language plpgsql as $migace$
 declare
     v_detail text;
@@ -979,14 +1006,15 @@ declare
 begin
     -- A statement that waits for a lock makes everybody behind it wait too. It gives up after lock_timeout and tries
     -- again: without an end by default, because waiting is no failure. With a limit of tries the run ends there.
-    select o_message, o_detail, o_give_up into v_message, v_detail, v_give_up from pg_temp.migace_no_lock(format('%s, part %s', p_snippet, p_part), p_attempt, p_attempts);
+    select o_message, o_detail, o_give_up into v_message, v_detail, v_give_up
+    from pg_temp.migace_no_lock(format('%s, part %s', p_snippet, p_part), p_attempt, p_attempts, p_code, p_within);
     if v_give_up then
         perform pg_temp.migace_give_up(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, p_started, v_message, v_detail);
         return false;
     end if;
-    perform pg_temp.migace_end_try('no lock', '55P03', v_message, v_detail, null);
+    perform pg_temp.migace_end_try('no lock', p_code, v_message, v_detail, null);
     perform pg_temp.migace_log('no lock', p_snippet, p_part, p_step, v_message || coalesce('. ' || v_detail, ''));
-    perform pg_sleep(extract(epoch from pg_temp.migace_setting('lock_pause', '5s')::interval));
+    perform pg_sleep(extract(epoch from least(coalesce(p_pause, interval '1 day'), pg_temp.migace_setting('lock_pause', '5s')::interval)));
     perform pg_temp.migace_log('attempt', p_snippet, p_part, p_step,
         format('attempt %s %s', p_attempt + 1, case when p_attempts = 0 then 'without a limit' else 'of ' || p_attempts end));
     perform pg_temp.migace_start_try(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql);
@@ -1054,8 +1082,8 @@ begin
             perform pg_temp.migace_log('done', p_snippet, p_part, p_step, null);
             exit;
         exception
-            when lock_not_available then
-                if not pg_temp.migace_lock_attempt(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, v_started, v_attempt, v_attempts) then
+            when lock_not_available or deadlock_detected then
+                if not pg_temp.migace_lock_attempt(p_uid, p_snippet, p_part, p_checksum, p_step, p_steps, p_sql, v_started, v_attempt, v_attempts, sqlstate) then
                     return;
                 end if;
             when others then
@@ -1564,13 +1592,14 @@ begin
             perform pg_temp.migace_log('object ' || v_action, 'objects', v_label, null, null);
             exit;
         exception
-            when lock_not_available then
-                select o_message, o_detail, o_give_up into v_message, v_detail, v_give_up from pg_temp.migace_no_lock(v_label, v_attempt, v_attempts);
+            when lock_not_available or deadlock_detected then
+                v_code := sqlstate;
+                select o_message, o_detail, o_give_up into v_message, v_detail, v_give_up from pg_temp.migace_no_lock(v_label, v_attempt, v_attempts, v_code);
                 if v_give_up then
                     perform pg_temp.migace_give_up('@objects', 'objects', v_label, p_checksum, 1, 1, p_sql, v_started, v_message, v_detail);
                     return;
                 end if;
-                perform pg_temp.migace_record('@objects', 'objects', v_label, p_checksum, 1, 1, 'no lock', p_sql, v_started, '55P03', v_message, v_detail, null);
+                perform pg_temp.migace_record('@objects', 'objects', v_label, p_checksum, 1, 1, 'no lock', p_sql, v_started, v_code, v_message, v_detail, null);
                 perform pg_temp.migace_log('no lock', 'objects', v_label, null, v_message || coalesce('. ' || v_detail, ''));
                 perform pg_sleep(extract(epoch from pg_temp.migace_setting('lock_pause', '5s')::interval));
                 v_started := clock_timestamp();

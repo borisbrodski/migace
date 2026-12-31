@@ -47,6 +47,8 @@ Done: 1 step ran.
 
 A start that is not allowed stops before its first step: on a database of a release that this script does not know as one to start from, and on a database where an earlier upgrade failed. The message names the reason.
 
+**What the application has to expect.** Where `start` changes many rows, it changes them in portions, and each portion holds its rows for a moment. A statement of the application on such a row waits for the portion, which is short. And where the application holds a row that a portion needs, the portion gives way: it waits half of the time after which PostgreSQL looks for a deadlock, which is half a second unless your server says otherwise, lets its rows go, pauses, and comes back with a smaller portion. So the application loses no transaction to the upgrade, and the upgrade does not fail by the application. Under heavy load a `start` takes longer, and says so once it has waited for a second.
+
 ## Between the two steps
 
 The database now carries both versions. The check that each version makes at its own start passes for both. Here with the files of the new release:
