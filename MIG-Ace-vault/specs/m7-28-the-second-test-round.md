@@ -1,6 +1,6 @@
 ---
 type: spec
-status: in work
+status: done
 ---
 
 # M7.28 The second test round

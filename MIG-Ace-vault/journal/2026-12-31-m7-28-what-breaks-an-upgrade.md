@@ -106,5 +106,5 @@ The lint; the fast stage (4,260 tests of the packages, 438 of the tools, 14 of t
 
 ## The workflow
 
-Run 52895440280 of `c0b5d4a`, the commit of part one, is green on Linux, Windows and macOS.
+Run 52895440280 of `c0b5d4a`, the commit of part one, is green on Linux, Windows and macOS. Run 52961804762 of `d8131a7`, which has the last commit of the milestone (`a5770e2`, AC-07), is green on the three systems too: the milestone is done. Question 174, whether the bookshop keeps both functions, stays open and changes no criterion.
 
