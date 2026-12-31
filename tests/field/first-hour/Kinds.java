@@ -175,3 +175,8 @@ class TwoSchemas1 {
 class TwoSchemas2 {
     @Entity(name = "Book") @Table(name = "book") public static class Book { @Id @GeneratedValue(strategy = GenerationType.IDENTITY) Long id; @Column(nullable = false) String title; }
     @Entity(name = "Change") @Table(name = "change", schema = "audit") public static class Change { @Id @GeneratedValue(strategy = GenerationType.IDENTITY) Long id; @Column(nullable = false) String what; String author; } }
+
+class SequenceDown1 {
+    @Entity(name = "Invoice") @Table(name = "invoice") public static class Invoice { @Id @GeneratedValue(generator = "inv") @SequenceGenerator(name = "inv", sequenceName = "invoice_no", allocationSize = 50) Long id; @Column(nullable = false) long cents; } }
+class SequenceDown2 {
+    @Entity(name = "Invoice") @Table(name = "invoice") public static class Invoice { @Id @GeneratedValue(generator = "inv") @SequenceGenerator(name = "inv", sequenceName = "invoice_no", allocationSize = 1) Long id; @Column(nullable = false) long cents; } }

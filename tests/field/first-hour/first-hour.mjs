@@ -37,7 +37,7 @@ async function play(kind) {
     const step = (name, answer, right = answer.code === 0) => { told.push([name, right, answer.out]); return right; };
     const hibernate = version => java('write', `${kind}${version}`, path.join(home, 'schema/101-generated.sql'), ...settings);
     const runner = (command, file, ...more) => run(process.env.RUNNER, [command, ...more, '--url', server.url(database), '--user', 'postgres', ...(schema === 'public' ? [] : ['--schema', schema]), file], { env: { MIGACE_PASSWORD: server.password } });
-    const starts = version => java('start', `${kind}${version}`, server.url(database), ...settings);
+    const starts = (version, ...more) => java('start', `${kind}${version}`, server.url(database), ...settings, ...more);
     const script = release => path.join(home, `${release}.sql`);
 
     if (!step('schema of 1', await hibernate(1))) { return told; }
@@ -88,8 +88,11 @@ async function play(kind) {
     if (!step('mig release 1.1.0', await mig('release', '1.1.0', ...(process.env.HA ? ['--ha-relevant'] : [])))) { return told; }
     await mig('compile', '--output', script('1.1.0'));
     if (process.env.HA) {
-        if (!step('start', await runner('start', script('1.1.0'), '--yes'))) { return told; }
-        step('application 1 goes on after start', await starts(1)); step('application 2 works beside it', await starts(2)); step('and 1 once more', await starts(1));
+        // An instance of 1.0.0 runs from before the phase start until behind the first writes of 1.1.0.
+        const running = starts(1, 'rows=300', 'pause=60'); await new Promise(resolve => setTimeout(resolve, 5000));
+        const started = await runner('start', script('1.1.0'), '--yes'), beside = started.code === 0 ? await starts(2, 'rows=150', 'pause=20') : started;
+        step('1 runs through start', await running); if (!step('start', started)) { return told; } step('2 works beside it', beside);
+        step('a new instance of 1 after start', await starts(1));
         if (!step('finish', await runner('finish', script('1.1.0'), '--yes'))) { return told; }
     } else if (!step('upgrade to 1.1.0', await runner('migrate', script('1.1.0'), '--yes'))) { return told; }
     // The same release on a new database: what the upgrade has not brought. Casts and rows apart, which catalog() does not know.

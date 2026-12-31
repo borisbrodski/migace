@@ -12,7 +12,7 @@ import org.hibernate.tool.schema.spi.SchemaManagementToolCoordinator;
  *
  *   Schema write <kind> <file> [setting=value …]   the DDL, as GenerateSchema of the Spring sample writes it
  *   Schema start <kind> <url> [setting=value …]    the application starts with ddl-auto=validate, writes one row of every entity
- *                                                  and reads all rows
+ *                                                  and reads all rows; rows=<n> writes n of every entity, each in a transaction, with pause=<ms> behind it
  */
 public final class Schema {
     static List<Class<?>> entities(String kind) throws Exception {
@@ -43,13 +43,16 @@ public final class Schema {
 
     static void start(String kind, String url, Map<String, String> more) throws Exception {
         var c = new Configuration().setProperty("hibernate.connection.url", url).setProperty("hibernate.connection.username", "postgres").setProperty("hibernate.connection.password", System.getenv("MIGACE_PASSWORD")).setProperty("hibernate.hbm2ddl.auto", "validate");
+        int rows = Integer.parseInt(more.getOrDefault("rows", "1")); more.remove("rows"); long pause = Long.parseLong(more.getOrDefault("pause", "0")); more.remove("pause");
         more.forEach(c::setProperty);
         entities(kind).forEach(c::addAnnotatedClass);
         try (EntityManagerFactory f = c.buildSessionFactory(); EntityManager m = f.createEntityManager()) {
-            m.getTransaction().begin();
             int written = 0, read = 0;
-            for (Class<?> each : entities(kind)) { if (each.isAnnotationPresent(Entity.class) && !Modifier.isAbstract(each.getModifiers())) { m.persist(filled(each, m, 0)); written++; } }
-            m.getTransaction().commit(); m.clear();
+            for (int i = 0; i < rows; i++) {
+                m.getTransaction().begin();
+                for (Class<?> each : entities(kind)) { if (each.isAnnotationPresent(Entity.class) && !Modifier.isAbstract(each.getModifiers())) { m.persist(filled(each, m, 0)); written++; } }
+                m.getTransaction().commit(); m.clear(); Thread.sleep(pause);
+            }
             for (Class<?> each : entities(kind)) { if (each.isAnnotationPresent(Entity.class)) { read += m.createQuery("from " + f.getMetamodel().entity(each).getName(), Object.class).getResultList().size(); } }
             System.out.println("started, wrote " + written + ", read " + read);
         }
