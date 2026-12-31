@@ -5,7 +5,7 @@ date: 2026-12-31
 
 # M8.7 Branches in an editor: the first plays
 
-By the coder. Spec: [M8.7](../specs/m8-7-branches-and-several-projects.md), AC-01. **Played so far: a branch that is switched, with the language server alone.** Not played yet: the same in VS Code, and several projects in one window. Nothing is built.
+By the coder. Spec: [M8.7](../specs/m8-7-branches-and-several-projects.md), AC-01. **Played so far: a branch that is switched, with the language server alone and in VS Code.** Not played yet: several projects in one window. Nothing of the product is built; one play is a test of the editor now.
 
 ## How it was played
 
@@ -38,6 +38,21 @@ A language server runs in the process of the play, with an editor at its other e
 - **A conflict in a snippet** is not a criterion. The three errors are true and say little. A finding that names the conflict would be one line of help; it is a proposal, not a defect.
 - **One unsaved edit that breaks a snippet** leaves the snippets behind it unchecked, with a note that names the snippet and its error. That is as designed, and worth knowing when a branch is switched with such an edit open.
 
+## The same in VS Code
+
+A real VS Code 1.151.1 with the extension, its workspace the same repository, and `git checkout` run beside it: nothing is reported by the play, only by VS Code itself. Two runs.
+
+| Play | What VS Code shows, and after how long |
+|---|---|
+| The snippet is opened and only looked at | The error about the table comes after 8.0 s and 9.1 s: five seconds of looking before the names start, then the build. |
+| `git checkout feature` | The error is gone after 0.9 s and 1.3 s. Completion offers `shelf`. |
+| `git checkout main` | The error is back after 0.9 s and 1.0 s. |
+| An open snippet that exists on `feature` only; `git checkout main` | The tab stays, with the file marked as deleted by VS Code. Its findings are gone. The status bar says "names are not checked", and gives no reason. |
+
+**VS Code reports a checkout by itself,** through the watcher that the language server registers, and the switch is right within the two seconds of AC-02 on this computer. The status bar showed the same text before, during and after every switch.
+
+The first of these plays is a test now, the suite `branches` of `editors/vscode/test/e2e/`: it holds that the finding goes and comes back with the branch and that completion follows, each within a minute, and prints the times. `MIGACE_E2E_ONLY=branches npm run test:e2e` in `editors/vscode/` runs it alone.
+
 ## Next
 
-The same plays in VS Code (`npm run test:vscode` drives a real one), to see what its watcher reports after a checkout and what the status shows; then several projects in one window. After that the language server: the status during a new check, the note of a snippet that is gone, and the storm.
+Several projects in one window, in VS Code. Then the language server: the status during a new check, the note of a snippet that is gone, and the storm.

@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Api } from '../../../src/extension.js';
 import { holdsTheLimit } from '../../../../../tools/testing/time.js';
+import { gitEnvironment, runGit } from '../../../../../tools/testing/git.js';
 
 const EXTENSION = 'openbrod.migace';
 /** The folder that VS Code has open: a copy of the bookshop, or a project that has nothing of MIG-Ace. */
@@ -503,7 +504,93 @@ IN_THE_BOOKSHOP.push(['a mistake in the project file shows in the project file w
     await without(uri, 'ledger.prefix');
 }]);
 
-const SUITES: Record<string, Test[]> = { bookshop: IN_THE_BOOKSHOP, other: IN_ANOTHER_PROJECT, sample: IN_A_SAMPLE };
+/**
+ * M8.7: the workspace is a git repository with two branches. The branch feature has a table more in schema/ and the
+ * snippet that creates it. Both branches have the snippet shelf-floor, whose table exists on feature alone.
+ */
+const SHELF_FLOOR = 'migrations/20261207-0900-shelf-floor.migql.yaml';
+const SHELF = 'migrations/20261206-0900-shelf.migql.yaml';
+const NO_SHELF = 'The table shelf does not exist when this part runs';
+
+function repositoryWithTwoBranches(): (...args: string[]) => string {
+    // The home of git is a folder beside the workspace, in the folder of the run, which the run removes.
+    const env = gitEnvironment(path.join(workspace, '..', 'git-home'));
+    const git = (...args: string[]) => runGit(workspace, env, ...args);
+    const snippet = (name: string, uid: string, statement: string) => ['migration: ' + name, 'uid: ' + uid, 'parts:', '  - part-1:', '      do: ' + statement, ''].join('\n');
+    git('init', '-q', '-b', 'main');
+    fs.writeFileSync(file(SHELF_FLOOR), snippet('20261207-0900-shelf-floor', '01JG0000000000000000000010', 'alter table shelf add column floor integer'));
+    git('add', '-A');
+    git('commit', '-q', '-m', 'main');
+    git('checkout', '-q', '-b', 'feature');
+    fs.appendFileSync(file('schema/101-generated.sql'), '\ncreate table shelf (\n  id bigint not null,\n  floor integer,\n  primary key (id)\n);\n');
+    fs.writeFileSync(file(SHELF), snippet('20261206-0900-shelf', '01JG0000000000000000000011', 'create table shelf (id bigint not null, constraint shelf_pkey primary key (id))')
+        + 'testdata:\n  - table: shelf\n    fill: all\n  - table: shelf\n    fill: required\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'feature');
+    git('checkout', '-q', 'main');
+    return git;
+}
+
+/** The milliseconds until a check holds, or nothing when it does not within the seconds. */
+async function millisecondsUntil(check: () => boolean, seconds: number): Promise<number | undefined> {
+    const began = Date.now();
+    while (Date.now() - began < seconds * 1000) {
+        if (check()) {
+            return Date.now() - began;
+        }
+        await sleep(25);
+    }
+    return undefined;
+}
+
+const IN_A_REPOSITORY: Test[] = [
+    // M8.7-AC-01, M8.7-AC-12: a play that became a test. It holds what holds today, and prints what it measured.
+    ['a branch is switched with git while a snippet is open: the findings and the completion follow the branch, by what VS Code itself reports', async () => {
+        const git = repositoryWithTwoBranches();
+        const uri = vscode.Uri.file(file(SHELF_FLOOR));
+        const wrong = () => vscode.languages.getDiagnostics(uri).some(each => each.message.includes(NO_SHELF));
+        const tables = async () => ((await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', uri, new vscode.Position(4, 22))).items
+            .map(item => (typeof item.label === 'string' ? item.label : item.label.label)));
+        await open(file(SHELF_FLOOR));
+        // The names of a snippet that is only looked at start after five seconds.
+        const first = await millisecondsUntil(wrong, 60);
+        console.log('MEASURED in VS Code, on main: the finding about the table that does not exist ' + (first === undefined ? 'did not come within 60 s' : 'came ' + first + ' ms after the file was opened') + '; status: ' + api().status().text);
+        assert.notEqual(first, undefined);
+        assert.equal((await tables()).includes('shelf'), false);
+
+        git('checkout', '-q', 'feature');
+        const right = await millisecondsUntil(() => !wrong(), 60);
+        console.log('MEASURED in VS Code, git checkout feature: the finding ' + (right === undefined ? 'is STILL THERE after 60 s' : 'is gone after ' + right + ' ms') + '; status: ' + api().status().text);
+        assert.notEqual(right, undefined, 'The finding of the branch before goes when the branch is switched.');
+        const offered = await millisecondsUntil(() => false, 0.2).then(() => tables());
+        console.log('MEASURED in VS Code, on feature: completion offers shelf: ' + offered.includes('shelf'));
+        assert.equal(offered.includes('shelf'), true);
+
+        git('checkout', '-q', 'main');
+        const back = await millisecondsUntil(wrong, 60);
+        console.log('MEASURED in VS Code, git checkout main: the finding ' + (back === undefined ? 'is NOT BACK after 60 s' : 'is back after ' + back + ' ms') + '; status: ' + api().status().text);
+        assert.notEqual(back, undefined, 'The finding of this branch comes back.');
+    }],
+    // M8.7-AC-01
+    ['a snippet that is open and does not exist on the other branch: what VS Code shows after the switch', async () => {
+        const env = gitEnvironment(path.join(workspace, '..', 'git-home'));
+        const git = (...args: string[]) => runGit(workspace, env, ...args);
+        git('checkout', '-q', 'feature');
+        const uri = vscode.Uri.file(file(SHELF));
+        await open(file(SHELF));
+        await sleep(8_000);
+        console.log('MEASURED in VS Code, on feature, the snippet shelf open for 8 s: findings ' + JSON.stringify(vscode.languages.getDiagnostics(uri).map(each => each.message.split('\n')[0])) + '; status: ' + api().status().text);
+
+        git('checkout', '-q', 'main');
+        await sleep(8_000);
+        const tabs = vscode.window.tabGroups.all.flatMap(group => group.tabs).map(tab => tab.label);
+        console.log('MEASURED in VS Code, 8 s after git checkout main, where the file is gone: the file exists on the disk: ' + fs.existsSync(file(SHELF)) + '; tabs: ' + JSON.stringify(tabs)
+            + '; findings: ' + JSON.stringify(vscode.languages.getDiagnostics(uri).map(each => each.message.split('\n')[0])) + '; status: ' + api().status().text);
+        assert.equal(fs.existsSync(file(SHELF)), false);
+    }],
+];
+
+const SUITES: Record<string, Test[]> = { bookshop: IN_THE_BOOKSHOP, other: IN_ANOTHER_PROJECT, sample: IN_A_SAMPLE, branches: IN_A_REPOSITORY };
 
 /** VS Code calls this in its extension host. A failure ends the run of the tests with an error. */
 export async function run(): Promise<void> {

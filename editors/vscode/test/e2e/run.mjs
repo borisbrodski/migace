@@ -33,6 +33,9 @@ for (const [file, text] of Object.entries({
     fs.mkdirSync(path.dirname(path.join(rolling, file)), { recursive: true });
     fs.writeFileSync(path.join(rolling, file), text);
 }
+// A copy of the bookshop that its suite makes a git repository with two branches.
+const branches = path.join(temporary, 'branches');
+fs.cpSync(path.join(root, 'examples/bookshop'), branches, { recursive: true });
 const other = path.join(temporary, 'other');
 fs.mkdirSync(path.join(other, 'deploy'), { recursive: true });
 fs.writeFileSync(path.join(other, 'deploy/values.yaml'), 'replicas: 3\nimage: registry.example.org/bookshop:1.3.0\n');
@@ -78,7 +81,9 @@ async function sampleWithThePackedExtension() {
     return sample;
 }
 
-const SUITES = vsix ? [['sample', await sampleWithThePackedExtension()]] : [['bookshop', bookshop], ['other', other]];
+// MIGACE_E2E_ONLY names one suite, for a developer who works on it.
+const SUITES = (vsix ? [['sample', await sampleWithThePackedExtension()]] : [['bookshop', bookshop], ['other', other], ['branches', branches]])
+    .filter(([suite]) => !process.env.MIGACE_E2E_ONLY || suite === process.env.MIGACE_E2E_ONLY);
 const version = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8')).version;
 let code = 0;
 try {
