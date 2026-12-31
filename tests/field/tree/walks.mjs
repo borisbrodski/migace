@@ -189,6 +189,8 @@ class Ask {
         const dry = await migrate(shop.server, shop.database, { upgrade: this.release, dry: true });
         shop.story.push(`${this} -> ${answer.ok}, ${dry.code}`);
         must(before === await shop.state(), 'a question changed the database');
+        // 2026-12-31-no-dry-run-and-no-status-after-an-archive.md
+        must(!/read-only transaction/.test(dry.out) || (this.release === '3.4.0' && !process.env.KNOWN_TOO), `the dry run of ${this.release} cannot be made: ${said(dry.out).slice(0, 300)}`);
         if (!model.doubt) { must(answer.ok === serving(model).includes(this.release), `the start check of ${this.release} says ${answer.ok}: ${answer.words}`); }
         else if (serving(model).includes(this.release) && model.doubt.phase === 'start') { must(answer.ok, `after a ${model.doubt.phase} that did not end, ${this.release} cannot start: ${answer.words}`); }
     }
