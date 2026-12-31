@@ -2,13 +2,14 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:fe570e9a88029ad1ded1d3016d7cb9515a7385e0b00cc8d8279c1e8cde57d314
+-- @migace fingerprint s1:54efd8d641cab8248191638d188dd2d7f613065228ad437ea486960b55f02846
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format('select value from %1$I.%2$I where key = %3$L and not exists (select 1 from %1$I.%2$I where key = %4$L and value <> %5$L)', run_schema, 'mig_meta', 'fingerprint', 'run', 'done'), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
 do $migace$
 begin
     if pg_is_in_recovery() then
+        -- refusal: a replica
         raise exception 'This server only reads: it is a replica, and a migration needs the primary, the server that takes writes. Nothing was changed and nothing was locked. Connect to the primary and start the run again. Its address is often the service whose name ends in -rw, or the port of the primary where a proxy has two.';
     end if;
 end
@@ -29,6 +30,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -63,19 +65,23 @@ begin
     from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) <> '';
     select string_agg(format('"%s"', name), ', ') into v_unknown from unnest(v_named) as name where name <> all (array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'replace_objects', 'install', 'dry_run', 'decide_again']::text[]);
     if v_unknown is not null then
+        -- refusal: a parameter that is not known
         raise exception 'The parameter % is unknown. The parameters of this script are: schema, extra_schemas, lock_timeout, lock_attempts, lock_pause, lock_report, statement_timeout, replace_objects, install, dry_run, decide_again.', v_unknown;
     end if;
     select array_agg(name order by position) into v_unnamed from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'replace_objects', 'install', 'dry_run', 'decide_again']::text[]) with ordinality as known (name, position)
     where coalesce(current_setting('migace.' || name, true), '') <> '' and name <> all (v_named);
     if cardinality(v_unnamed) = 1 then
+        -- refusal: a setting that migace.parameters does not name
         raise exception 'The setting migace.% has a value, and migace.parameters does not name it. A run takes the parameters that migace.parameters names, separated by commas: add % there, or take the value away. With psql both are given the same way, such as PGOPTIONS="-c migace.parameters=install -c migace.install=yes".', v_unnamed[1], v_unnamed[1];
     elsif v_unnamed is not null then
+        -- refusal: a setting that migace.parameters does not name
         raise exception 'The settings % have a value, and migace.parameters does not name them. A run takes the parameters that migace.parameters names, separated by commas: add % there, or take the values away. With psql both are given the same way, such as PGOPTIONS="-c migace.parameters=install -c migace.install=yes".',
             (select string_agg('migace.' || name, case when position = cardinality(v_unnamed) then ' and ' else ', ' end order by position) from unnest(v_unnamed) with ordinality as each (name, position)),
             (select string_agg(name, case when position = cardinality(v_unnamed) then ' and ' else ', ' end order by position) from unnest(v_unnamed) with ordinality as each (name, position));
     end if;
     select name into v_empty from unnest(v_named) as name where coalesce(current_setting('migace.' || name, true), '') = '' limit 1;
     if v_empty is not null then
+        -- refusal: a parameter without a value
         raise exception 'The parameter % is named in migace.parameters, and the setting migace.% has no value. Give it one, or take the name out of migace.parameters.', v_empty, v_empty;
     end if;
 end
@@ -87,9 +93,11 @@ declare
     v_again text := coalesce(current_setting('migace.decide_again', true), '');
 begin
     if v_given not in ('', 'yes', 'no') then
+        -- refusal: a value that a parameter does not take
         raise exception 'The parameter dry_run is "%". It takes yes or no.', v_given;
     end if;
     if v_again not in ('', 'yes', 'no') then
+        -- refusal: a value that a parameter does not take
         raise exception 'The parameter decide_again is "%". It takes yes or no.', v_again;
     end if;
     perform set_config('migace.again', case when v_again = 'yes' then 'yes' else '' end, false);
@@ -99,6 +107,7 @@ begin
     end if;
     raise notice 'A dry run: it says what a run of this script would do here, and changes nothing.';
     if not has_database_privilege(current_database(), 'TEMPORARY') then
+        -- refusal: a dry run without the right for temporary objects
         raise exception 'A dry run cannot be made with the user %: it has no right for temporary objects in the database %, and a dry run makes temporary functions for its session, as every run does. The owner of the database gives the right with: grant temporary on database % to %', current_user, current_database(), quote_ident(current_database()), quote_ident(current_user);
     end if;
 end
@@ -126,6 +135,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 \if :migace_guard
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -140,6 +150,7 @@ begin
     -- that goes on refuses, and then it says so and ends.
     if current_setting('migace.dry') = 'yes' then
         if not pg_try_advisory_lock_shared((1296648001::bigint << 32) | quote_ident(current_setting('migace.run_schema'))::regnamespace::oid::bigint) then
+            -- refusal: a dry run while a run goes on
             perform set_config('migace.failed', format('A run of the migration script is going on in the schema %s. A dry run waits for nothing: start it again when that run has ended.', current_setting('migace.run_schema')), false);
         else
             perform set_config('migace.lock_taken', 'yes', false);
@@ -150,6 +161,7 @@ begin
     -- does, and PostgreSQL would give the lock to it a second time. The lock stays with the run that took it.
     if exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid() and l.database = (select oid from pg_database where datname = current_database())
             and l.classid = 1296648001 and l.objid = quote_ident(current_setting('migace.run_schema'))::regnamespace::oid and l.objsubid = 1) then
+        -- refusal: a session that a pooler shares
         perform set_config('migace.failed', 'Another run of a migration script works in this same session of the database: the session held the lock of a run before this run asked for it. That happens behind a pooler in transaction mode, which gives every transaction a session that others use too. This run changed nothing. Connect to the server itself, or through a pooler in session mode, and start the run again.', false);
         return;
     end if;
@@ -240,6 +252,7 @@ begin
             || ', which this script does not have. That happens when a later build than this one migrated the database, or when a release of another branch was installed that was not merged into this one. Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.';
     end if;
     if v_message is not null then
+        -- refusal: an older script
         perform set_config('migace.failed', v_message, false), set_config('migace.further', 'yes', false);
     end if;
 end
@@ -266,6 +279,7 @@ begin
     select string_agg(name, ', ' order by position) into v_missing from unnest(null::text[]) with ordinality as extensions (name, position)
     where not exists (select 1 from pg_extension e where e.extname = name);
     if v_missing is not null then
+        -- refusal: an extension that the database does not have
         perform set_config('migace.failed', format('The schema needs the extension %s, which this database does not have. ' ||
             'A user who may create extensions creates it once; then run again. This run changes nothing.', v_missing), false);
         return;
@@ -273,6 +287,7 @@ begin
     if to_regclass(quote_ident(current_setting('migace.run_schema')) || '.mig_meta') is not null then
         select value::integer into v_format from @migace_schema@.mig_meta where key = 'format';
         if v_format > 5 then
+            -- refusal: a ledger of a newer format
             perform set_config('migace.failed', format('The ledger of this database has the format %s. This script knows the format %s and changes nothing. Use the script of a newer version.', v_format, 5), false);
             return;
         end if;
@@ -280,6 +295,7 @@ begin
         -- holds what only its phase finish takes away, such as the old column of a rename and the trigger of MIG-Ace.
         select value into v_phase from @migace_schema@.mig_meta where key = 'phase';
         if v_phase like 'started %' or v_phase like 'finishing %' then
+            -- refusal: a script without phases in the middle of a rolling upgrade
             perform set_config('migace.failed', format('This database is in the middle of a rolling upgrade: it is started at %s, and the phase finish of that script has not run. ' ||
                 'This script has no phases, because the project has no ha.enabled, and it changes nothing here. ' ||
                 'Run the phase finish of that script first, which is the script of the project with ha.enabled; then run this one.', split_part(v_phase, ' ', 2)), false);
@@ -288,6 +304,7 @@ begin
         -- A dry run reads the ledger as it is. A run would bring it to the format of this script first.
         if current_setting('migace.dry') = 'yes' and v_format < 5 then
             perform set_config('migace.dry_stop', 'yes', false);
+            -- refusal: a dry run on a ledger of an older format
             perform set_config('migace.failed', format('Dry run: the ledger of this database has the format %s, and a run of this script brings it to the format 5 first. What the run would do after that, a dry run cannot say from the ledger as it is. Nothing was changed.', v_format), false);
             return;
         end if;
@@ -339,6 +356,7 @@ begin
                 and not exists (select 1 from pg_depend d where d.classid = 'pg_type'::regclass and d.objid = y.oid and d.deptype = 'e')
         ) as objects;
         if v_objects is not null then
+            -- refusal: a schema with objects and no ledger
             perform set_config('migace.failed', format('This schema has objects and no ledger of MIG-Ace: %s%s. ' ||
                 'Adopting such a database is not available yet. This run changes nothing.',
                 array_to_string(v_objects[1:10], ', '), case when cardinality(v_objects) > 10 then format(' and %s more', cardinality(v_objects) - 10) else '' end), false);
@@ -347,6 +365,7 @@ begin
         -- An empty schema is installed only when the caller allows it. An upgrade that is pointed at a wrong, empty
         -- database must not quietly build a new schema, on which the application would start without its data.
         if coalesce(current_setting('migace.install', true), '') <> 'yes' then
+            -- refusal: an empty schema without install
             perform set_config('migace.failed', format('The schema %s of the database %s is empty: it has no ledger of MIG-Ace and no table. ' ||
                 'This run does not install a new schema there, and changes nothing. ' ||
                 'If this is the database that the application is to start on, allow the install: the parameter install=yes, which a runner takes as --install and the Java API as installIfEmpty().',
@@ -355,6 +374,7 @@ begin
         end if;
         if current_setting('migace.dry') = 'yes' then
             perform set_config('migace.dry_stop', 'yes', false);
+            -- refusal: a dry run of an install
             perform set_config('migace.failed', format('Dry run: the schema %s is empty, and this run may install. It would run the 11 statements of schema/, create 6 views, functions, procedures and triggers, and record every snippet as included: no part would run. Nothing was changed.', current_setting('migace.run_schema')), false);
             return;
         end if;
@@ -1129,6 +1149,7 @@ begin
         case when cardinality(v_unknown) = 1 then 'the part "' || v_unknown[1] || '"' else 'the parts "' || array_to_string(v_unknown, '", "') || '"' end,
         case when cardinality(v_pending) = 1 then 'the part ' || v_pending[1] else 'the parts ' || array_to_string(v_pending, ', ') end,
         array_to_string(v_unknown, ', '));
+    -- refusal: a part that cannot be placed
     perform set_config('migace.failed', v_message, false);
     perform pg_temp.migace_log('failed', p_snippet, null, null, v_message);
     raise notice '%: FAILED: %', p_snippet, v_message;
@@ -2030,6 +2051,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260302-0900-customer-loyalty, part add-column"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2058,6 +2080,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260302-0900-customer-loyalty, part fill-existing"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2086,6 +2109,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260302-0900-customer-loyalty, part make-mandatory"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2159,6 +2183,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260309-1400-review-table, part create-table"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2203,6 +2228,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260309-1400-review-table, part fk-book"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2231,6 +2257,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260309-1400-review-table, part fk-customer"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2259,6 +2286,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260309-1400-review-table, part index-book"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2293,6 +2321,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260401-0830-orders-customer-index, part index"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2329,6 +2358,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260518-1000-order-status, part create-status-table"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2369,6 +2399,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260518-1000-order-status, part add-statuses"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2406,6 +2437,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260518-1000-order-status, part add-status-id"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2434,6 +2466,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260518-1000-order-status, part link-status"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2463,6 +2496,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260518-1000-order-status, part default-unknown"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2491,6 +2525,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260518-1000-order-status, part status-fk"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2532,6 +2567,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260518-1000-order-status, part status-mandatory"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2605,6 +2641,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260525-1100-orders-ship-by, part add-column"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2633,6 +2670,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260525-1100-orders-ship-by, part fill-ship-by"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2668,6 +2706,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260601-0900-book-price-check, part price-not-negative"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2715,6 +2754,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260608-1500-book-title-search, part title-lower-index"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2748,6 +2788,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260615-0900-order-total-bigint, part widen-total"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2782,6 +2823,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260622-0900-repair-order-status, part relink"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$
@@ -2816,6 +2858,7 @@ select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_p
 -- @migace label="20260907-1000-customer-email, part rename-mail"
 do $migace$
 begin
+    -- refusal: another session
     raise exception 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.';
 end
 $migace$

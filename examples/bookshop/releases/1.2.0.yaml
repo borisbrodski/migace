@@ -3,7 +3,7 @@
 format: 2
 release: 1.2.0
 date: 2026-06-17
-fingerprint: s1:c5d99504c3e198df4b54a13a141a42e9d426056607fb6bfe7bb7dfee9ee591a7
+fingerprint: s1:58da8a4493829e35ef8d9c6cecde2a03da8dfdfff483783f3988a2cb77fcf5e3
 based-on: [ 1.1.0 ]
 checksums:
   01JFM8W1Y3A5C7E9G1J3L5N7Q9: { name: 20260401-0830-orders-customer-index, parts: { index: v1:09382d5a6d84 } }

@@ -41,7 +41,7 @@ export const BREAKS = [
     ['a done step is looked up by its present name only', "r.part = any(array[p_part] || p_former) and r.step = p_step and r.state = 'done' and r.id > coalesce(v_other, 0)", "r.part = p_part and r.step = p_step and r.state = 'done' and r.id > coalesce(v_other, 0)"],
     ['a part that cannot be placed never stops the run', '    if v_pending is null then', '    if true then'],
     // M4.6
-    ['a schema with objects and no ledger is installed over', "        if v_objects is not null then\n            perform set_config('migace.failed', format('This schema has objects", "        if false then\n            perform set_config('migace.failed', format('This schema has objects"],
+    ['a schema with objects and no ledger is installed over', "        if v_objects is not null then\n            -- refusal: a schema with objects and no ledger\n            perform set_config('migace.failed', format('This schema has objects", "        if false then\n            -- refusal: a schema with objects and no ledger\n            perform set_config('migace.failed', format('This schema has objects"],
     ['a missing extension does not stop the run', '    if v_missing is not null then', '    if false then'],
     ['an install runs the snippets', "    if (p_uid = '${INSTALL}') <> (current_setting('migace.mode') = 'install') then", "    if p_uid = '${INSTALL}' and current_setting('migace.mode') <> 'install' then"],
     ['a snippet of an install is not recorded as included', "        when current_setting('migace.mode') = 'install' then 'included'", "        when false then 'included'"],

@@ -5,7 +5,7 @@ date: 2026-12-31
 
 # M7.32 A refusal changes nothing
 
-By the coder. Spec: [M7.32](../specs/m7-32-the-third-test-round-what-breaks-and-what-disturbs.md). **AC-01 is built.** AC-02, the list of every refusal and the test on a server that plays each, is the next step and is not built. This note grows with the spec.
+By the coder. Spec: [M7.32](../specs/m7-32-the-third-test-round-what-breaks-and-what-disturbs.md). **AC-01 is built, and of AC-02 the list.** The test on a server that plays every refusal of the list is the next step. This note grows with the spec.
 
 ## AC-01 A run that is refused because the database is too old
 
@@ -23,3 +23,21 @@ A script refuses a database in two places. Before the row of its run exists it e
 - Deliberate breaks: `tools/break-series/breaks/m7-32-a-refusal-changes-nothing.json`, six, all noticed. Four entries of older lists had lost their text and are repaired.
 
 Run here: the fast stage, the scenarios of a release with a mistake in both stages, and the whole server stage as a dry run on PostgreSQL 14 (152 and 68 tests).
+
+## AC-02, the first half: the list
+
+`REFUSALS` in `databases/postgresql/src/script.ts` names every way in which a script ends without trying a part or an object, twenty-one of them, each with a sentence. The script has the line `-- refusal: <name>` before the statement of each. Two tests in `migql/test/script/archive.test.ts` hold the two together:
+
+- every name in a script is one of the list, and every name of the list is in a script, with and without phases;
+- a statement that ends a run and has no name is a failure of a part or of an object, and the test has these as a fixed list of sixteen. **A refusal that somebody adds without a name changes that list, and the test fails.**
+
+What the list found by being written:
+
+- **Four of the twenty-one are ends of a dry run,** not refusals of a run: a run is going on, the user may not make temporary objects, the ledger has an older format, the schema is empty and the run would install. They end the script before a part, so they are on the list, and the test on a server has to hold for them what it holds for the others.
+- **A part that cannot be placed** (the ledger has a part of a snippet that the script does not know) still ends as a failed run. It can come behind parts of other snippets of the same run, so its run is not always one that changed nothing. It is on the list so that the test on a server decides it with a play.
+- **The three refusals behind the start of a run** (too old, a phase that is not allowed, an upgrade that failed and was not repaired) are the ones that AC-01 changed. All others end before the row of the run exists.
+
+Three more deliberate breaks, for the list, are in the file of AC-01; all noticed. The lines with the names split seven older break entries in two, which are repaired.
+
+**Not built yet:** the test on a server that plays each refusal by the runner and by `psql`, on a database at a release with and without phases, and holds the dump, the meta table, the start check and the next allowed step.
+

@@ -88,8 +88,8 @@
     {
       "name": "script: a missing archived snippet does not stop the run",
       "file": "databases/postgresql/src/script.ts",
-      "text": "        || 'Install an older version of the application first, %s, and upgrade the database with it. Then install this version again.', v_missing, p_first);\n    perform pg_temp.migace_refuse(v_message);",
-      "replacement": "        || 'Install an older version of the application first, %s, and upgrade the database with it. Then install this version again.', v_missing, p_first);\n    raise notice 'FAILED: %', v_message;"
+      "text": "        || 'Install an older version of the application first, %s, and upgrade the database with it. Then install this version again.', v_missing, p_first);\n    -- refusal: a database that is too old\n    perform pg_temp.migace_refuse(v_message);",
+      "replacement": "        || 'Install an older version of the application first, %s, and upgrade the database with it. Then install this version again.', v_missing, p_first);\n    -- refusal: a database that is too old\n    raise notice 'FAILED: %', v_message;"
     },
     {
       "name": "script: the failure is not in the log",

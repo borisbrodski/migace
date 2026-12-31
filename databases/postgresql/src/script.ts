@@ -425,6 +425,7 @@ begin
     end if;
     v_message := format('This database is older than the oldest version that this version of the application can upgrade: its ledger does not have the snippet %s, which is archived. '
         || 'Install an older version of the application first, %s, and upgrade the database with it. Then install this version again.', v_missing, p_first);
+    -- refusal: a database that is too old
     perform pg_temp.migace_refuse(v_message);
 end
 $migace$`),
@@ -637,6 +638,7 @@ function sessionCheck(label?: string): Section[] {
         { kind: 'guard', sql: "select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text" },
         { kind: 'statement', label, sql: `do $migace$
 begin
+    -- refusal: another session
     raise exception '${ANOTHER_SESSION}';
 end
 $migace$` },
@@ -656,6 +658,36 @@ const OTHER_SESSION_OUTCOME = 'another session';
  * leaves no row at all.
  */
 export const REFUSED_OUTCOME = 'refused';
+
+/**
+ * M7.32-AC-02: every way in which a script ends without trying a part or an object, each with what it is. The script
+ * has the line `-- refusal: <name>` before the statement of each. A refusal changes nothing in the schema and nothing
+ * in the meta table; a test on a server plays every one of them and holds that. A refusal that is added without a
+ * line here fails a test of the script.
+ */
+export const REFUSALS = {
+    'another session': 'A statement of the run reached another session than the one in which the run began: a pooler or a proxy stands between.',
+    'a replica': 'The server only reads.',
+    'a session that a pooler shares': 'The session holds the lock of a run before the run asked for it.',
+    'a parameter that is not known': 'The caller gave a parameter that the script does not have.',
+    'a setting that migace.parameters does not name': 'A setting of MIG-Ace has a value, and the list of the parameters does not name it.',
+    'a parameter without a value': 'The list of the parameters names a parameter that has no value.',
+    'a value that a parameter does not take': 'A parameter that takes yes or no, or a phase, has another value.',
+    'a dry run without the right for temporary objects': 'A dry run makes temporary functions, and the user may not.',
+    'a dry run while a run goes on': 'A dry run waits for nothing.',
+    'a dry run on a ledger of an older format': 'A dry run says that a run would bring the ledger to the format of the script first.',
+    'a dry run of an install': 'A dry run on an empty schema says what an install would do.',
+    'an older script': 'The database has been further than this script.',
+    'an extension that the database does not have': 'The schema needs an extension that an administrator creates.',
+    'a ledger of a newer format': 'A newer version of MIG-Ace has written the ledger.',
+    'a script without phases in the middle of a rolling upgrade': 'The database is started at a release and not finished.',
+    'a schema with objects and no ledger': 'The schema is not one of MIG-Ace.',
+    'an empty schema without install': 'A run installs only with the permission of its caller.',
+    'a database that is too old': 'The ledger lacks a snippet that the script has archived.',
+    'a phase that is not allowed': 'The phase start or finish does not fit the state of the upgrade.',
+    'an upgrade that failed and was not repaired': 'No rolling upgrade starts from what a failed run left.',
+    'a part that cannot be placed': 'The ledger has a part of a snippet that the script does not know, and a part of it has not run.',
+} as const;
 
 /** A number of seconds in words, as an expression of SQL: whole seconds below a minute, whole minutes from there on. */
 function countedTime(seconds: string): string {
@@ -784,6 +816,7 @@ begin
             || ', which this script does not have. That happens when a later build than this one migrated the database, or when a release of another branch was installed that was not merged into this one. ${NO_WAY_BACK}';
     end if;
     if v_message is not null then
+        -- refusal: an older script
         perform set_config('migace.failed', v_message, false), set_config('migace.further', 'yes', false);
     end if;
 end
@@ -811,6 +844,7 @@ function start(plan: Plan): Section[] {
         statement(`do $migace$
 begin
     if pg_is_in_recovery() then
+        -- refusal: a replica
         raise exception '${REPLICA}';
     end if;
 end
@@ -862,19 +896,23 @@ begin
     from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) <> '';
     select string_agg(format('"%s"', name), ', ') into v_unknown from unnest(v_named) as name where name <> all (${list(parameters)});
     if v_unknown is not null then
+        -- refusal: a parameter that is not known
         raise exception 'The parameter % is unknown. The parameters of this script are: ${parameters.join(', ')}.', v_unknown;
     end if;
     select array_agg(name order by position) into v_unnamed from unnest(${list(parameters)}) with ordinality as known (name, position)
     where coalesce(current_setting('migace.' || name, true), '') <> '' and name <> all (v_named);
     if cardinality(v_unnamed) = 1 then
+        -- refusal: a setting that migace.parameters does not name
         raise exception 'The setting migace.% has a value, and migace.parameters does not name it. A run takes the parameters that migace.parameters names, separated by commas: add % there, or take the value away. With psql both are given the same way, such as PGOPTIONS="-c migace.parameters=install -c migace.install=yes".', v_unnamed[1], v_unnamed[1];
     elsif v_unnamed is not null then
+        -- refusal: a setting that migace.parameters does not name
         raise exception 'The settings % have a value, and migace.parameters does not name them. A run takes the parameters that migace.parameters names, separated by commas: add % there, or take the values away. With psql both are given the same way, such as PGOPTIONS="-c migace.parameters=install -c migace.install=yes".',
             (select string_agg('migace.' || name, case when position = cardinality(v_unnamed) then ' and ' else ', ' end order by position) from unnest(v_unnamed) with ordinality as each (name, position)),
             (select string_agg(name, case when position = cardinality(v_unnamed) then ' and ' else ', ' end order by position) from unnest(v_unnamed) with ordinality as each (name, position));
     end if;
     select name into v_empty from unnest(v_named) as name where coalesce(current_setting('migace.' || name, true), '') = '' limit 1;
     if v_empty is not null then
+        -- refusal: a parameter without a value
         raise exception 'The parameter % is named in migace.parameters, and the setting migace.% has no value. Give it one, or take the name out of migace.parameters.', v_empty, v_empty;
     end if;
 end
@@ -886,9 +924,11 @@ declare
     v_again text := coalesce(current_setting('migace.${DECIDE_AGAIN_PARAMETER}', true), '');
 begin
     if v_given not in ('', 'yes', 'no') then
+        -- refusal: a value that a parameter does not take
         raise exception 'The parameter ${DRY_RUN_PARAMETER} is "%". It takes yes or no.', v_given;
     end if;
     if v_again not in ('', 'yes', 'no') then
+        -- refusal: a value that a parameter does not take
         raise exception 'The parameter ${DECIDE_AGAIN_PARAMETER} is "%". It takes yes or no.', v_again;
     end if;
     perform set_config('migace.again', case when v_again = 'yes' then 'yes' else '' end, false);
@@ -898,6 +938,7 @@ begin
     end if;
     raise notice '${DRY_FIRST_LINE}';
     if not has_database_privilege(current_database(), 'TEMPORARY') then
+        -- refusal: a dry run without the right for temporary objects
         raise exception 'A dry run cannot be made with the user %: it has no right for temporary objects in the database %, and a dry run makes temporary functions for its session, as every run does. The owner of the database gives the right with: grant temporary on database % to %', current_user, current_database(), quote_ident(current_database()), quote_ident(current_user);
     end if;
 end
@@ -910,6 +951,7 @@ declare
         then coalesce(nullif(current_setting('migace.${PHASE_PARAMETER}', true), ''), 'all') else 'all' end;
 begin
     if v_phase not in ('start', 'finish', 'all') then
+        -- refusal: a value that a parameter does not take
         raise exception 'The parameter ${PHASE_PARAMETER} is "%". It takes start, finish or all.', v_phase;
     end if;
     perform set_config('migace.${PHASE_PARAMETER}', v_phase, false), set_config('migace.part_phase', 'start', false), set_config('migace.phase_done', '', false),
@@ -943,6 +985,7 @@ begin
     -- that goes on refuses, and then it says so and ends.
     if ${DRY} then
         if not pg_try_advisory_lock_shared(${LOCK_KEY}) then
+            -- refusal: a dry run while a run goes on
             perform set_config('migace.failed', format('A run of the migration script is going on in the schema %s. A dry run waits for nothing: start it again when that run has ended.', ${RUN_SCHEMA}), false);
         else
             perform set_config('migace.lock_taken', 'yes', false);
@@ -953,6 +996,7 @@ begin
     -- does, and PostgreSQL would give the lock to it a second time. The lock stays with the run that took it.
     if exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid() and l.database = (select oid from pg_database where datname = current_database())
             and l.classid = 1296648001 and l.objid = quote_ident(${RUN_SCHEMA})::regnamespace::oid and l.objsubid = 1) then
+        -- refusal: a session that a pooler shares
         perform set_config('migace.failed', '${SHARED_SESSION}', false);
         return;
     end if;
@@ -999,6 +1043,7 @@ begin
     select string_agg(name, ', ' order by position) into v_missing from unnest(${list(plan.extensions)}) with ordinality as extensions (name, position)
     where not exists (select 1 from pg_extension e where e.extname = name);
     if v_missing is not null then
+        -- refusal: an extension that the database does not have
         perform set_config('migace.failed', format('The schema needs the extension %s, which this database does not have. ' ||
             'A user who may create extensions creates it once; then run again. This run changes nothing.', v_missing), false);
         return;
@@ -1006,6 +1051,7 @@ begin
     if ${ledger} is not null then
         select value::integer into v_format from ${t('meta')} where key = 'format';
         if v_format > ${LEDGER_FORMAT} then
+            -- refusal: a ledger of a newer format
             perform set_config('migace.failed', format('The ledger of this database has the format %s. This script knows the format %s and changes nothing. Use the script of a newer version.', v_format, ${LEDGER_FORMAT}), false);
             return;
         end if;
@@ -1013,6 +1059,7 @@ ${ha ? '' : `        -- A project can switch rolling upgrades off. A database th
         -- holds what only its phase finish takes away, such as the old column of a rename and the trigger of MIG-Ace.
         select value into v_phase from ${t('meta')} where key = 'phase';
         if v_phase like 'started %' or v_phase like 'finishing %' then
+            -- refusal: a script without phases in the middle of a rolling upgrade
             perform set_config('migace.failed', format('This database is in the middle of a rolling upgrade: it is started at %s, and the phase finish of that script has not run. ' ||
                 'This script has no phases, because the project has no ha.enabled, and it changes nothing here. ' ||
                 'Run the phase finish of that script first, which is the script of the project with ha.enabled; then run this one.', split_part(v_phase, ' ', 2)), false);
@@ -1021,6 +1068,7 @@ ${ha ? '' : `        -- A project can switch rolling upgrades off. A database th
 `}        -- A dry run reads the ledger as it is. A run would bring it to the format of this script first.
         if ${DRY} and v_format < ${LEDGER_FORMAT} then
             perform set_config('migace.dry_stop', 'yes', false);
+            -- refusal: a dry run on a ledger of an older format
             perform set_config('migace.failed', format('Dry run: the ledger of this database has the format %s, and a run of this script brings it to the format ${LEDGER_FORMAT} first. What the run would do after that, a dry run cannot say from the ledger as it is. Nothing was changed.', v_format), false);
             return;
         end if;
@@ -1072,6 +1120,7 @@ ${ha ? '' : `        -- A project can switch rolling upgrades off. A database th
                 and not exists (select 1 from pg_depend d where d.classid = 'pg_type'::regclass and d.objid = y.oid and d.deptype = 'e')
         ) as objects;
         if v_objects is not null then
+            -- refusal: a schema with objects and no ledger
             perform set_config('migace.failed', format('This schema has objects and no ledger of MIG-Ace: %s%s. ' ||
                 'Adopting such a database is not available yet. This run changes nothing.',
                 array_to_string(v_objects[1:10], ', '), case when cardinality(v_objects) > 10 then format(' and %s more', cardinality(v_objects) - 10) else '' end), false);
@@ -1080,6 +1129,7 @@ ${ha ? '' : `        -- A project can switch rolling upgrades off. A database th
         -- An empty schema is installed only when the caller allows it. An upgrade that is pointed at a wrong, empty
         -- database must not quietly build a new schema, on which the application would start without its data.
         if coalesce(current_setting('migace.install', true), '') <> 'yes' then
+            -- refusal: an empty schema without install
             perform set_config('migace.failed', format('The schema %s of the database %s is empty: it has no ledger of MIG-Ace and no table. ' ||
                 'This run does not install a new schema there, and changes nothing. ' ||
                 'If this is the database that the application is to start on, allow the install: the parameter install=yes, which a runner takes as --install and the Java API as installIfEmpty().',
@@ -1088,6 +1138,7 @@ ${ha ? '' : `        -- A project can switch rolling upgrades off. A database th
         end if;
         if ${DRY} then
             perform set_config('migace.dry_stop', 'yes', false);
+            -- refusal: a dry run of an install
             perform set_config('migace.failed', format('Dry run: the schema %s is empty, and this run may install. It would run the ${dryInstall(plan)}, and record every snippet as included: no part would run. Nothing was changed.', ${RUN_SCHEMA}), false);
             return;
         end if;
@@ -1846,6 +1897,7 @@ begin
         case when cardinality(v_unknown) = 1 then 'the part "' || v_unknown[1] || '"' else 'the parts "' || array_to_string(v_unknown, '", "') || '"' end,
         case when cardinality(v_pending) = 1 then 'the part ' || v_pending[1] else 'the parts ' || array_to_string(v_pending, ', ') end,
         array_to_string(v_unknown, ', '));
+    -- refusal: a part that cannot be placed
     perform set_config('migace.failed', v_message, false);
     perform pg_temp.migace_log('failed', p_snippet, null, null, v_message);
     raise notice '%: FAILED: %', p_snippet, v_message;
@@ -2573,6 +2625,7 @@ begin
             || ' UTC, in a run of the script ' || coalesce((${literal(JSON.stringify(namesOfCompatible(ha)))}::jsonb ->> v_broken.fingerprint) || ' (' || v_broken.fingerprint || ')', v_broken.fingerprint)
             || '. A rolling upgrade does not start from what that run left. The instances of the application that run now are not touched and go on. '
             || 'To upgrade this database, stop the application and run this script without a phase.';
+        -- refusal: an upgrade that failed and was not repaired
         perform pg_temp.migace_refuse(v_message);
         return;
     end if;
@@ -2613,6 +2666,7 @@ begin
     else
         v_message := v_where || ' The phase finish of this script, ' || v_script || ', runs after its phase start, and start has not run here.';
     end if;
+    -- refusal: a phase that is not allowed
     perform pg_temp.migace_refuse(v_message);
 end
 $migace$`;

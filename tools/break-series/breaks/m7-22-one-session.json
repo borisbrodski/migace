@@ -4,20 +4,20 @@
         {
             "name": "replica: the run does not ask whether the server only reads",
             "file": "databases/postgresql/src/script.ts",
-            "text": "    if pg_is_in_recovery() then\n        raise exception '${REPLICA}';",
-            "replacement": "    if false then\n        raise exception '${REPLICA}';"
+            "text": "    if pg_is_in_recovery() then\n        -- refusal: a replica\n        raise exception '${REPLICA}';",
+            "replacement": "    if false then\n        -- refusal: a replica\n        raise exception '${REPLICA}';"
         },
         {
             "name": "shared session: a lock that the session holds already is taken again",
             "file": "databases/postgresql/src/script.ts",
-            "text": "and l.classid = 1296648001 and l.objid = quote_ident(${RUN_SCHEMA})::regnamespace::oid and l.objsubid = 1) then\n        perform set_config('migace.failed', '${SHARED_SESSION}', false);",
-            "replacement": "and l.classid = 1296648001 and l.objid = 0 and l.objsubid = 1) then\n        perform set_config('migace.failed', '${SHARED_SESSION}', false);"
+            "text": "and l.classid = 1296648001 and l.objid = quote_ident(${RUN_SCHEMA})::regnamespace::oid and l.objsubid = 1) then\n        -- refusal: a session that a pooler shares\n        perform set_config('migace.failed', '${SHARED_SESSION}', false);",
+            "replacement": "and l.classid = 1296648001 and l.objid = 0 and l.objsubid = 1) then\n        -- refusal: a session that a pooler shares\n        perform set_config('migace.failed', '${SHARED_SESSION}', false);"
         },
         {
             "name": "shared session: the lock of a run in any schema counts",
             "file": "databases/postgresql/src/script.ts",
-            "text": "and l.classid = 1296648001 and l.objid = quote_ident(${RUN_SCHEMA})::regnamespace::oid and l.objsubid = 1) then\n        perform set_config('migace.failed', '${SHARED_SESSION}', false);",
-            "replacement": "and l.classid = 1296648001 and l.objsubid = 1) then\n        perform set_config('migace.failed', '${SHARED_SESSION}', false);"
+            "text": "and l.classid = 1296648001 and l.objid = quote_ident(${RUN_SCHEMA})::regnamespace::oid and l.objsubid = 1) then\n        -- refusal: a session that a pooler shares\n        perform set_config('migace.failed', '${SHARED_SESSION}', false);",
+            "replacement": "and l.classid = 1296648001 and l.objsubid = 1) then\n        -- refusal: a session that a pooler shares\n        perform set_config('migace.failed', '${SHARED_SESSION}', false);"
         },
         {
             "name": "shared session: the last statements give back a lock that the run did not take",

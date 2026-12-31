@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { describeScript, fingerprintOf, FURTHER_CODE, type ScriptFailed, writeScript } from '@openbrod/migace-postgresql';
+import { describeScript, fingerprintOf, FURTHER_CODE, REFUSALS, type ScriptFailed, writeScript } from '@openbrod/migace-postgresql';
 import { folderWith, projectWith } from '../plan/project-folder.js';
 import { createScriptDatabase, planOf, scriptWith } from './support.js';
 import type { CompileOptions } from '../../generators/postgresql/plan.js';
@@ -403,3 +403,52 @@ describe('A script on a database that has been further than it', () => {
         expect(await run(await scriptWith(FIRST), { schema: schema() })).toEqual(['20260301-0900-first, part p: already done', 'Nothing to do.']);
     });
 });
+
+// M7.32-AC-02: every way in which a script ends without trying a part or an object is on one list.
+describe('The refusals of a script', () => {
+    /** Every statement of a script that ends a run, with the name of the refusal on the line before it. */
+    const stopsOf = (script: string) => {
+        const lines = script.split('\n');
+        return lines.flatMap((line, index) => (/raise exception|set_config\('migace\.failed', (?!'')|perform pg_temp\.migace_refuse\(/.test(line)
+            ? [{ statement: line.trim(), refusal: /^\s*-- refusal: (.+)$/.exec(lines[index - 1])?.[1] }] : []));
+    };
+    const richest = async () => {
+        const withPhases = await planOf(projectWith(NEW), { ha: true });
+        const without = await planOf(projectWith(NEW));
+        const archived = [{ uid: 'UID1', name: '20250301-0900-old' }];
+        return [writeScript({ ...withPhases, archived }), writeScript({ ...without, archived })];
+    };
+
+    test('are each named in the script, at the statement that refuses, and every name is one of the list', async () => {
+        const named = (await richest()).flatMap(stopsOf).flatMap(stop => stop.refusal ?? []);
+
+        expect([...new Set(named)].sort()).toEqual(Object.keys(REFUSALS).sort());
+    });
+
+    test('a statement that ends a run without a name of the list is a failure of a part or of an object, and of these there is a fixed number: a new refusal without a line in the list is found here', async () => {
+        const [withPhases] = await richest();
+        const unnamed = stopsOf(withPhases).filter(stop => stop.refusal === undefined).map(stop => stop.statement.replace(/\s+/g, ' ').slice(0, 74));
+
+        const CANNOT_GO = "raise exception using message = v_message || ': ' || replace(v_detail, E'\\";
+        expect(unnamed).toEqual([
+            // The function of a refusal itself.
+            "perform set_config('migace.failed', p_message, false), set_config('migace.",
+            // A part that fails, and a part that gives up at a lock.
+            "perform set_config('migace.failed', format('%s, part %s: %s', p_snippet, p",
+            "raise exception using message = 'verify-before is not true: ' || p_before_",
+            "raise exception using errcode = 'MA004',",
+            "raise exception using message = 'verify-after is not true: ' || p_after_te",
+            "perform set_config('migace.failed', format('%s, part %s: %s', p_snippet, p",
+            "raise exception using message = p_stop, errcode = 'MA001';",
+            "raise exception using errcode = 'MA003', message = format('changed %s; exp",
+            "raise exception using message = 'verify-after is not true: ' || p_after_te",
+            // What stands in the way of a change of a column, of a table or of a view cannot be taken away.
+            "raise exception 'The materialized view % uses %. It holds data and is not ",
+            CANNOT_GO, CANNOT_GO, CANNOT_GO, CANNOT_GO,
+            // The end of the script, which gives the runner the message of the refusal or of the failure.
+            "raise exception using message = current_setting('migace.failed'), errcode ",
+            "raise exception '%', current_setting('migace.failed');",
+        ]);
+    });
+});
+

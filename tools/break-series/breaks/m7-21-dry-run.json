@@ -70,8 +70,8 @@
     {
       "name": "dry run: an empty schema gets its ledger",
       "file": "databases/postgresql/src/script.ts",
-      "text": "        if ${DRY} then\n            perform set_config('migace.dry_stop', 'yes', false);\n            perform set_config('migace.failed', format('Dry run: the schema %s is empty",
-      "replacement": "        if false then\n            perform set_config('migace.dry_stop', 'yes', false);\n            perform set_config('migace.failed', format('Dry run: the schema %s is empty"
+      "text": "        if ${DRY} then\n            perform set_config('migace.dry_stop', 'yes', false);\n            -- refusal: a dry run of an install\n            perform set_config('migace.failed', format('Dry run: the schema %s is empty",
+      "replacement": "        if false then\n            perform set_config('migace.dry_stop', 'yes', false);\n            -- refusal: a dry run of an install\n            perform set_config('migace.failed', format('Dry run: the schema %s is empty"
     },
     {
       "name": "dry run: the ledger is brought to the format of the script",
