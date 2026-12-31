@@ -25,7 +25,7 @@ The script refuses, and changes nothing, which is right:
 ERROR: This schema has objects and no ledger of MIG-Ace: table inventory. Adopting such a database is not available yet. This run changes nothing.
 ```
 
-It says what does not work and not what does. `first-run.md`, the page for developers, shows `--adopt 1.0.0` with its output as if it worked; that it does not is on the page `status.md` alone. `host/first-install.md` proposes a schema of its own, which is the answer to another question. I found no page with the import.
+It says what does not work and not what does. `first-run.md`, the page for developers, shows `--adopt 1.0.0` with its output as if it worked. `status.md` calls it designed, and `host/first-install.md` says: "Taking it over is planned and not built." There the text ends. I found no page with the import.
 
 So I tried it, `pg_dump --data-only` into a database that the script installed:
 
