@@ -109,7 +109,9 @@ parts:
 testdata:
   - table: customer
     fill: required` } });
-    commit({ id: 'email-not-null', at: '20260422-1200', title: 'customer.email is not null', after: text => text.replace(/\?(?=\s*[}\n])/, "''"), edits: [[TABLES, '  email         varchar(255),', "  email         varchar(255)  not null default '',"]] });
+    commit({ id: 'email-not-null', at: '20260422-1200', title: 'customer.email is not null', after: text => text.replace('email = ? where', "email = '' where")
+        // mig make writes the default behind the mandatory rule; the rule has to wait for finish, and start parts come first.
+        .replace(/( {2}- customer-set-not-null-email:\n(?: {6}.*\n)+)\n( {2}- customer-set-default-email:\n(?: {6}.*\n)+)/, '$2\n$1'), edits: [[TABLES, '  email         varchar(255),', "  email         varchar(255)  not null default '',"]] });
     release('3.0.0');
 
     merge('2.2.0', { again: [
@@ -120,6 +122,9 @@ testdata:
     commit({ id: 'publisher', at: '20260525-0900', title: 'the table publisher and book.publisher_id', edits: [
         [TABLES, 'create table customer (', 'create table publisher (\n  id   bigint       not null,\n  name varchar(100) not null,\n  constraint uq_publisher_name unique (name),\n  primary key (id)\n);\n\ncreate table customer ('],
         [TABLES, '  supplier_id bigint references supplier,', '  supplier_id bigint references supplier,\n  publisher_id bigint references publisher,']] });
+    // The second reference of book cannot be proven from 1.x: the rows of a released snippet stand in the way, see
+    // 2026-12-31-new-reference-column-has-no-way-through-the-proof.md. The only way out is to give those upgrades up.
+    mig(['ha-baseline', '2.0.0']); said.push('ha-base  3.x  the HA baseline is 2.0.0 now');
     release('3.1.0');
 
     merge('2.3.0', { again: [

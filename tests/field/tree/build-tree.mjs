@@ -53,22 +53,26 @@ function restamp(files, stamp) {
     });
 }
 
-/** Gives the generated rows of every snippet that no release has yet a real reference, where the foreign key waits for finish. */
+/** Gives the generated rows of the snippets that no release has a real reference, where a foreign key waits for finish. */
 function nameRows() {
     const files = snippets().map(each => `migrations/${each}`), released = git('ls-files', 'releases').split('\n').filter(Boolean).map(read).join('\n');
-    const keys = files.flatMap(file => [...read(file).matchAll(/phase: finish\n(?: {6}doc: .*\n)? {6}constraint-add-foreign-key: \{ name: \w+, table: (\w+), columns: (\w+), references: (\w+)/g)].map(each => ({ table: each[1], column: each[2], to: each[3] })));
+    const keys = files.flatMap(file => [...read(file).matchAll(/phase: finish\n(?: {6}doc: .*\n)? {6}constraint-add-foreign-key: \{ name: \w+, table: (\w+), columns: (\w+), references: (\w+)/g)].map(each => ({ table: each[1], column: each[2], to: each[3], since: file })));
     let changed = 0;
     for (const file of files) {
         const text = read(file), at = text.indexOf('testdata:\n');
         if (at < 0 || released.includes(/^uid: (\S+)/m.exec(text)[1])) { continue; }
-        let rows = text.slice(at + 'testdata:\n'.length), needs = new Set();
-        for (const table of new Set(keys.map(each => each.table))) {
-            const mine = keys.filter(each => each.table === table);
-            rows = rows.replace(new RegExp(`(  - table: ${table}\\n    fill: all\\n)(?!    row:)`, 'g'), (_, entry) => { mine.forEach(each => needs.add(each.to)); return `${entry}    row: { ${mine.map(each => `${each.column}: the_${each.to}.id`).join(', ')} }\n`; });
-        }
+        const needs = new Set();
+        const entries = text.slice(at + 'testdata:\n'.length).split(/(?=^ {2}- table: )/m).map(entry => {
+            const table = /table: (\w+)/.exec(entry)?.[1], mine = keys.filter(key => key.table === table && !entry.includes(`${key.column}:`) && key.since <= file);
+            if (!/fill: all/.test(entry) || mine.length === 0) { return entry; }
+            mine.forEach(key => needs.add(key.to));
+            const values = mine.map(key => `${key.column}: the_${key.to}.id`).join(', ');
+            return /row: \{/.test(entry) ? entry.replace('row: { ', `row: { ${values}, `) : entry.replace('fill: all\n', `fill: all\n    row: { ${values} }\n`);
+        });
         if (needs.size === 0) { continue; }
-        write(file, `${text.slice(0, at)}testdata:\n${[...needs].map(each => `  - table: ${each}\n    as: the_${each}\n    fill: all\n`).join('')}${rows}`);
-        notes.push(`named rows by hand in ${file}: a foreign key waits for finish`); changed++;
+        write(file, `${text.slice(0, at)}testdata:\n${[...needs].map(each => `  - table: ${each}\n    as: the_${each}\n    fill: all\n`).join('')}${entries.join('')}`);
+        notes.push(`named rows by hand in ${file}: a foreign key waits for finish`);
+        changed++;
     }
     return changed;
 }
@@ -104,7 +108,7 @@ function commit({ id, at, title, edits = [], hand, after }) {
             for (const todo of text.match(/^ {6}todo: .*$/gm) ?? []) { notes.push(`todo in ${file}: ${todo.trim()}`); }
             text = text.replace(/^ {6}todo: .*\n/gm, '');
             write(file, after ? after(text, file) : text);
-            if (/: \?|\?\s*\}/.test(read(file))) { throw new Error(`${file} asks for a value, and the story has none`); }
+            if (/^ {6}(?!doc).*[=:,] \?/m.test(read(file))) { throw new Error(`${file} asks for a value, and the story has none`); }
         }
     }
     for (const [name, text] of Object.entries(hand ?? {})) {

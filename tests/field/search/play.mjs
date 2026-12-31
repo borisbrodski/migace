@@ -87,7 +87,8 @@ export class Server {
     }
 }
 
-export const scriptOf = release => path.join(RELEASES, release, 'migace/migration-script-pg.sql');
+/** The script of a release: releases2.sh puts it into a folder migace/, the tree directly into the folder of the release. */
+export const scriptOf = release => ['migace/migration-script-pg.sql', 'migration-script-pg.sql'].map(each => path.join(RELEASES, release, each)).find(each => fs.existsSync(each));
 
 /** Everything of a schema that a user can see, one line for each thing; the ledger and the marks of the player are left out. */
 export async function catalog(server, database) {
