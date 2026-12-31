@@ -64,8 +64,8 @@
     {
       "name": "script: no section for archived snippets",
       "file": "databases/postgresql/src/script.ts",
-      "text": "    if (archived.length === 0) {\n        return [];\n    }\n    const t = ",
-      "replacement": "    if (archived.length >= 0) {\n        return [];\n    }\n    const t = "
+      "text": "    if (archived.length === 0) {\n        return [];\n    }\n    // Which version",
+      "replacement": "    if (archived.length >= 0) {\n        return [];\n    }\n    // Which version"
     },
     {
       "name": "script: an install does not record the archived",

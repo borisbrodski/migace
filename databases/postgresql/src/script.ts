@@ -392,10 +392,23 @@ function archivedSections(plan: Plan): Section[] {
     if (archived.length === 0) {
         return [];
     }
-    const t = (name: string) => `${SCHEMA}.${plan.ledgerPrefix}${name}`;
     // Which version to install first: the release at which the baseline stands, where the release files say it.
     const oldest = plan.oldestReleases ?? [];
     const first = oldest.length === 0 ? 'one that still has this snippet' : `the release ${oldest.join(' or ')}`;
+    return [
+        statement(`select pg_temp.migace_archived(${list(archived.map(each => each.uid))}, ${list(archived.map(each => each.name))}, ${literal(first)})`),
+    ];
+}
+
+/**
+ * The function of the section of the archived snippets. It is made with the other functions of the script, before the
+ * session of a dry run becomes read-only; a plan without archived snippets has none.
+ */
+function archivedFunctions(plan: Plan): Section[] {
+    if ((plan.archived ?? []).length === 0) {
+        return [];
+    }
+    const t = (name: string) => `${SCHEMA}.${plan.ledgerPrefix}${name}`;
     return [
         inSchema(`create or replace function pg_temp.migace_archived(p_uids text[], p_names text[], p_first text) returns void language plpgsql as $migace$
 declare
@@ -423,7 +436,6 @@ begin
     perform pg_temp.migace_refuse(v_message);
 end
 $migace$`),
-        statement(`select pg_temp.migace_archived(${list(archived.map(each => each.uid))}, ${list(archived.map(each => each.name))}, ${literal(first)})`),
     ];
 }
 
@@ -1187,6 +1199,7 @@ ${ha ? '' : `        -- A project can switch rolling upgrades off. A database th
 end
 $migace$`),
         ...functions(t, plan.ha, reasonOfChange(plan.snippets)).map(sql => sql.includes(SCHEMA) ? inSchema(sql) : statement(sql)),
+        ...archivedFunctions(plan),
         // The functions exist: from here on a dry run can write nothing, whatever a mistake of this script would try.
         // PostgreSQL refuses every write of a read-only session; reading, settings of the session and the lock stay possible.
         statement(`select set_config('default_transaction_read_only', 'on', false) where ${DRY}`),

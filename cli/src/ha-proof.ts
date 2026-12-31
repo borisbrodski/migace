@@ -145,6 +145,7 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     const undescribed = new Map<string, NonNullable<PlanPart['renameWithoutDescription']>>(input.plan.snippets.flatMap(snippet => snippet.parts.flatMap(part =>
         (part.renameWithoutDescription ? [[`${snippet.name}, part ${part.name}`, part.renameWithoutDescription] as const] : []))));
     const lost: Array<{ part: string, missing: MissingDescription }> = [];
+    const dryStart = await proof.dryRun(database, script, 'start', input.project);
     const start = await runPhase(database, script, schema, prefix, 'start', async part => {
         if (!part.includes(', part ')) {
             return;
@@ -166,6 +167,9 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     });
     if (start.failure) {
         return proof.stopped(label, 'start', start.failure, baseline.name, where);
+    }
+    if (!await proof.agrees(label, dryStart, false)) {
+        return false;
     }
     if (lost.length > 0) {
         return proof.step(label, 'start: a rename does not describe its new column', false, lost.flatMap(({ part, missing }) => [
@@ -194,9 +198,13 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
         return false;
     }
 
+    const dryFinish = await proof.dryRun(database, script, 'finish', input.project);
     const finish = await runPhase(database, script, schema, prefix, 'finish');
     if (finish.failure) {
         return proof.stopped(label, 'finish', finish.failure, baseline.name, where);
+    }
+    if (!await proof.agrees(label, dryFinish, false)) {
+        return false;
     }
     const nothingMissedAtFinish = await nothingTakenAway(input, database, 'finish', name, label);
     const second = await applied(database, schema, prefix);

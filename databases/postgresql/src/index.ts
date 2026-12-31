@@ -6,7 +6,7 @@ export { LOCKS_OF_A_TRANSACTION, PGLITE } from './pglite-database.js';
 export { workerDatabases, type WorkerDatabases } from './worker-databases.js';
 export { readNames, readObjects } from './names.js';
 export { doneParts, openForNames, runParts, statesOfParts, type DatabaseInAThread, type Failure, type MissingName, type PartsRun, type PartToRun, type StatesOfParts, type StepToRun } from './part-states.js';
-export { applied, buildSchema, copyLine, hasLedger, loadStatements, psqlCommand, readModel, readNotCompared, runOn, runPhase, secondRun, StatementFailed, takenAway, withoutRestrict, type RunResult, type SecondRun, type SqlStatement, type TakenAway } from './proof.js';
+export { applied, buildSchema, copyLine, dryRunBefore, hasLedger, loadStatements, psqlCommand, readModel, readNotCompared, runOn, runPhase, secondRun, StatementFailed, takenAway, withoutRestrict, type DryRunBefore, type RunResult, type SecondRun, type SqlStatement, type TakenAway } from './proof.js';
 export { startTemporaryServer, type Connection, type Replica, type TemporaryServer, type TemporaryServerOptions } from './temporary-server.js';
 export { computedColumns, RowRefused, rowWriter, type RowRequest, type RowWriter } from './test-rows.js';
 export { insertTestRows, type RefusedRow, runWithTestData, type TestDataResult } from './test-data-run.js';

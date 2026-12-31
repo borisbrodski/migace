@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import type { Database, Plan, PlanPart } from '@openbrod/migace-core';
 import { PGLITE } from '../src/pglite-database.js';
-import { applied, takenAway, buildSchema, copyLine, hasLedger, loadStatements, psqlCommand, readModel, runOn, secondRun, StatementFailed, withoutRestrict } from '../src/proof.js';
+import { applied, takenAway, buildSchema, copyLine, dryRunBefore, hasLedger, loadStatements, psqlCommand, readModel, runOn, secondRun, StatementFailed, withoutRestrict } from '../src/proof.js';
 import { writeScript } from '../src/script.js';
 
 const opened: Database[] = [];
@@ -191,3 +191,114 @@ describe('A second run', () => {
         expect(second.steps).toEqual(['20260302-0900-a, part more: done']);
     });
 });
+
+// M7.32-AC-12: the proof plays the dry run of a script before the run, and holds the two against each other.
+describe('The dry run before a run of the proof', () => {
+    const NOTE = part('note', 'alter table orders add column note text');
+    const MORE = part('more', 'alter table orders add column more text');
+    /** A part with a condition on the rows of the table. */
+    const paid = (sql: string): PlanPart => ({ ...part('paid', sql), when: { sql: 'exists (select 1 from orders where total > 100)', text: 'orders has a row with a total over 100' } });
+
+    test('says which parts would run and changes nothing, and the run that follows agrees with it', async () => {
+        const target = await baseline();
+        await runOn(target, script([NOTE]), 'public');
+        const upgrade = script([NOTE, MORE]);
+        const columns = () => target.query("select column_name from information_schema.columns where table_name = 'orders' order by 1");
+        const before = await columns();
+
+        const dry = await dryRunBefore(target, upgrade, 'public', 'mig_');
+
+        expect(dry.wouldRun).toEqual(['20260302-0900-a, part more']);
+        expect(await columns()).toEqual(before);
+        expect(await target.query('select count(*)::integer as runs from mig_run')).toEqual([{ runs: 2 }]);
+        await runOn(target, upgrade, 'public');
+        expect(await dry.problems()).toEqual([]);
+    });
+
+    test('a part that ran and that the dry run did not announce is a problem, and so is one that it announced and that did not run', async () => {
+        const target = await baseline();
+        const dry = await dryRunBefore(target, script([NOTE]), 'public', 'mig_');
+
+        await runOn(target, script([MORE]), 'public');
+
+        expect(await dry.problems()).toEqual([
+            '20260302-0900-a, part more ran, and the dry run before did not say that it would',
+            'the dry run said that 20260302-0900-a, part note would run, and it did not',
+        ]);
+    });
+
+    test('a dry run during which the schema changes is a problem', async () => {
+        const target = await baseline();
+        // A database that changes the schema when the dry run is sent: what a defect of the script would look like, if PostgreSQL let it write.
+        let sneaked = false;
+        const leaking: Database = {
+            ...target,
+            query: (sql, values) => target.query(sql, values),
+            send: async (sql, onNotice) => {
+                if (!sneaked && sql.includes('migace_fingerprint')) {
+                    sneaked = true;
+                    // A change that the catalog records at the column alone.
+                    await target.send('alter table orders alter column total set default 0');
+                }
+                return target.send(sql, onNotice);
+            },
+        };
+        const upgrade = script([NOTE]);
+
+        const dry = await dryRunBefore(leaking, upgrade, 'public', 'mig_');
+        await runOn(target, upgrade, 'public');
+
+        expect(sneaked).toBe(true);
+        expect(await dry.problems()).toEqual(['the dry run before the run changed the database']);
+    });
+
+    test('a dry run that fails is a problem, with the message of the script', async () => {
+        const target = await baseline();
+        await target.send("update mig_meta set value = '99' where key = 'format'");
+
+        const dry = await dryRunBefore(target, script([NOTE]), 'public', 'mig_');
+
+        expect(await dry.problems()).toEqual([expect.stringMatching(/^the dry run before the run failed: the script: The ledger of this database has the format 99\./)]);
+    });
+
+    test('a ledger of an older format has no dry run to hold: the script says that it cannot tell, and that is no problem', async () => {
+        const target = await baseline();
+        await target.send("update mig_meta set value = '4' where key = 'format'");
+        const upgrade = script([NOTE]);
+
+        const dry = await dryRunBefore(target, upgrade, 'public', 'mig_');
+        await runOn(target, upgrade, 'public');
+
+        expect(dry.wouldRun).toEqual([]);
+        expect(await dry.problems()).toEqual([]);
+    });
+
+    test('a part that the dry run would leave out as the database is, and that ran, is a problem unless rows were inserted on the way', async () => {
+        const target = await baseline();
+        const upgrade = script([paid('alter table orders add column paid boolean')]);
+        const dry = await dryRunBefore(target, upgrade, 'public', 'mig_');
+        expect(dry).toMatchObject({ wouldRun: [], leftOut: ['20260302-0900-a, part paid'] });
+
+        // A row of the test data arrives before the part, as a walk of the proof inserts it.
+        await target.send('insert into orders values (3, 500)');
+        await runOn(target, upgrade, 'public');
+
+        expect(await dry.problems()).toEqual(['20260302-0900-a, part paid ran, and the dry run before did not say that it would']);
+        expect(await dry.problems({ rowsOnTheWay: true })).toEqual([]);
+    });
+
+    test('with a phase it is the dry run of that phase, which names the parts of that phase only', async () => {
+        const target = await baseline();
+        const plan: Plan = {
+            ledgerPrefix: 'mig_', install: [], objects: [], extensions: [], findings: [], ha: { compatible: ['s1:before'] },
+            snippets: [{ uid: '01JG0000000000000000000001', name: '20260302-0900-a', slug: 'a', parts: [NOTE, { ...MORE, phase: 'finish' }] }],
+        };
+        const phases = writeScript(plan);
+        await target.send("insert into mig_meta (key, value) values ('phase', 'finished s1:before')");
+
+        const dry = await dryRunBefore(target, phases, 'public', 'mig_', { phase: 'start' });
+
+        expect(dry.wouldRun).toEqual(['20260302-0900-a, part note']);
+    });
+});
+

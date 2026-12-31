@@ -1,6 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { dryRunBefore, PGLITE } from '@openbrod/migace-postgresql';
+import { COMMANDS } from '../src/main.js';
+import { testCommand } from '../src/test-command.js';
 import { bookshopCopy, mig } from './support.js';
 
 const RELEASES = ['1.1.0', '1.1.1', '1.2.0', '1.2.1'];
@@ -129,6 +132,52 @@ describe('The proof of a rolling upgrade of the bookshop', () => {
         ]);
         expect(stdout).not.toContain('note: the release file');
         expect(code).toBe(0);
+    });
+
+    // M7.32-AC-12: a walk plays the dry run of each phase before the phase.
+    describe('plays the dry run of the script before each phase of a walk', () => {
+        const commandsWith = (plays: Parameters<typeof testCommand>[1]) => [testCommand(PGLITE, plays), ...COMMANDS.filter(each => each.name !== 'test')];
+
+        test('with the phase of the run, and the walk passes where they agree', async () => {
+            const played: Array<{ phase?: string, wouldRun: string[] }> = [];
+            const watching = commandsWith({
+                dryRunBefore: async (database, script, schema, prefix, more = {}) => {
+                    const dry = await dryRunBefore(database, script, schema, prefix, more);
+                    played.push({ ...(more.phase ? { phase: more.phase } : {}), wouldRun: dry.wouldRun });
+                    return dry;
+                },
+            });
+
+            const { code } = await mig(['test'], { cwd: rollingBookshop(), commands: watching });
+
+            expect(code).toBe(0);
+            // An upgrade without a phase: the dry run has a line of the rename for each phase, and the part is named once.
+            const whole = played.filter(each => each.phase === undefined);
+            expect(whole.filter(each => each.wouldRun.includes('20260907-1000-customer-email, part rename-mail')).length).toBeGreaterThan(0);
+            whole.forEach(each => expect(each.wouldRun).toEqual([...new Set(each.wouldRun)]));
+            // The rename of the bookshop is one part with steps in both phases: each phase has its line of it.
+            expect(played.filter(each => each.phase !== undefined)).toEqual([
+                { phase: 'start', wouldRun: ['20260907-1000-customer-email, part rename-mail'] },
+                { phase: 'finish', wouldRun: ['20260907-1000-customer-email, part rename-mail'] },
+            ]);
+        });
+
+        test.each(['start', 'finish'])('a dry run of the phase %s that differs from the phase fails the walk', async phase => {
+            const wrong = commandsWith({
+                dryRunBefore: async (database, script, schema, prefix, more = {}) => {
+                    const dry = await dryRunBefore(database, script, schema, prefix, more);
+                    return more.phase === phase ? { ...dry, problems: async () => ['the dry run said that a part would run, and it did not'] } : dry;
+                },
+            });
+
+            const { code, stdout } = await mig(['test'], { cwd: rollingBookshop(), commands: wrong });
+
+            expect(code).toBe(1);
+            expect(walk(stdout)).toContain('ha 1.2.1   dry run: differs from the run: FAILED');
+            expect(walk(stdout)).not.toContain('ha 1.2.1   proven from 1.2.1 in 0.0 s: ok');
+            // The phase before the one with the difference is reported as it went.
+            expect(walk(stdout).some(line => line.startsWith('ha 1.2.1   start: 1 snippet, 1 part'))).toBe(phase === 'finish');
+        });
     });
 
     describe('fails when a part of the phase start', () => {

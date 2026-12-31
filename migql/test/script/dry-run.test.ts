@@ -509,3 +509,52 @@ describe('The session of a dry run', () => {
         expect(await run(await scriptWith(FIRST), { schema: schema(), dry_run: 'no' })).toEqual(['20260301-0900-r, part p: done', 'Done: 1 step ran.']);
     });
 });
+
+// M7.32-AC-11: after the first `mig archive` of a project every dry run ended with "cannot execute CREATE FUNCTION in a
+// read-only transaction", because the section of the archived snippets made a function of its own behind that point.
+describe('The functions of a script and the read-only session of a dry run', () => {
+    const READ_ONLY = "select set_config('default_transaction_read_only', 'on', false)";
+    const ARCHIVED = [{ uid: 'UID-OLD', name: '20250301-0900-old' }];
+    /** A plan with every kind of section: archived snippets, an install, objects that are gone and objects of schema/, snippets with a batch and a statement outside a transaction, with phases and without. */
+    const plans = async () => {
+        const snippets = {
+            ...SECOND,
+            '20260303-0900-b': ['parts:', '  - portions:', '      do: update t_a set r = 1', '      batch: 10 by id',
+                '  - index:', '      do: create index concurrently ix_a on t_a (r)'],
+        };
+        const schemaFolder = folderWith({ '10-tables.sql': `${TABLES[0]};\n`, '20-views.sql': 'create view v_a as select id from t_a;\n' });
+        const plain = await planOf(projectWith(snippets), { schemaFolder });
+        const phases = await planOf(projectWith(snippets), { schemaFolder, ha: true, compatible: [] });
+        return [plain, phases].map(plan => ({ ...plan, archived: ARCHIVED, shippedObjects: true }));
+    };
+
+    test('every function and procedure of a script is made before the session of a dry run becomes read-only', async () => {
+        for (const plan of await plans()) {
+            const script = writeScript(plan);
+            const at = script.indexOf(READ_ONLY);
+
+            expect(at).toBeGreaterThan(0);
+            expect(script.indexOf(READ_ONLY, at + 1)).toBe(-1);
+            // The plan has what the test is about: the section of the archived snippets, with its call behind that point.
+            expect(script.indexOf('select pg_temp.migace_archived(')).toBeGreaterThan(at);
+            // A function is made by a statement of its own or inside one that names the schema of the run: found either way.
+            expect(script.slice(at).match(/create (or replace )?(function|procedure) pg_temp\.migace_\w+/g) ?? []).toEqual([]);
+            expect(script.slice(0, at).match(/create (or replace )?(function|procedure) pg_temp\.migace_\w+/g)!.length).toBeGreaterThan(50);
+        }
+    });
+
+    test('a dry run of a script with archived snippets ends without an error and changes nothing', async () => {
+        await bookshop(...TABLES);
+        await run(await scriptWith(FIRST));
+        await exec("insert into mig_snippet (uid, name, state, updated_at) values ('UID-OLD', '20250301-0900-old', 'done', now())");
+        const script = writeScript({ ...await planOf(projectWith(SECOND)), archived: ARCHIVED });
+        const was = await everything();
+
+        const notices = await dry(script);
+
+        expect(notices[0]).toBe(FIRST_LINE);
+        expect(notices.some(notice => notice.includes('would run'))).toBe(true);
+        expect(await everything()).toEqual(was);
+    });
+});
+

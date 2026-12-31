@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { compare, type Database, type DatabaseProvider, differencesText, type Plan, type SchemaModel } from '@openbrod/migace-core';
 import { statementsOf } from '@openbrod/migace-migql';
-import { applied, copyLine, hasLedger, loadStatements, mergeNotCompared, psqlCommand, readModel, readNotCompared, runOn, runWithTestData, secondRun, StatementFailed, withoutRestrict, writeScript, type NotCompared, type RunResult } from '@openbrod/migace-postgresql';
+import { applied, copyLine, dryRunBefore, type DryRunBefore, hasLedger, loadStatements, mergeNotCompared, psqlCommand, readModel, readNotCompared, runOn, runWithTestData, secondRun, StatementFailed, withoutRestrict, writeScript, type NotCompared, type RunResult } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { REVISION } from './script-about.js';
 import { count, expectedSchema, failureText, notComparedLines, OUTPUT, planOf, slashes, writeFile, writeScriptFiles } from './compile-command.js';
@@ -23,7 +23,7 @@ const DUMP_HINT = 'Write the dump with: pg_dump --inserts --no-owner --no-privil
  * `mig test`: the proof loop. It builds the expected schema A, migrates every baseline and compares it with A,
  * runs the script a second time, and installs on an empty database. Every database is one of the provider.
  */
-export function testCommand(databases: DatabaseProvider): Command {
+export function testCommand(databases: DatabaseProvider, plays: ProofPlays = PLAYS): Command {
     return {
         name: 'test',
         summary: 'Proves the migrations of the project: baselines, migration, comparison, install.',
@@ -40,7 +40,7 @@ export function testCommand(databases: DatabaseProvider): Command {
             const project = await projectOf(invocation, databases);
             const paint = painter(project.color);
             const dumps = invocation.options.get('dump') as string | undefined;
-            const proof = new Proof(project, databases, invocation, paint, dumps ? path.resolve(invocation.environment.cwd, dumps) : undefined);
+            const proof = new Proof(project, databases, invocation, paint, dumps ? path.resolve(invocation.environment.cwd, dumps) : undefined, plays);
             const revisions = invocation.options.get('path') as string | undefined;
             if (revisions !== undefined) {
                 return await replay(revisions, project, proof, databases, invocation, paint) ? EXIT.done : EXIT.problem;
@@ -199,6 +199,14 @@ const walksText = (walks: number) => (walks === 1 ? '1 walk of a rolling upgrade
 /** The width of the text of a step in the report, so that the results stand in one column. */
 const TEXT_WIDTH = 48;
 
+/** What a proof plays besides the run itself. A test gives its own. */
+export interface ProofPlays {
+    /** The dry run of a script before the run of an upgrade. */
+    dryRunBefore: typeof dryRunBefore;
+}
+
+const PLAYS: ProofPlays = { dryRunBefore };
+
 /** The steps of one proof and its report: one line per step, the details of a failed step below its line. */
 export class Proof {
     private failedBaselines = 0;
@@ -215,7 +223,7 @@ export class Proof {
     private readonly prefix: string;
 
     constructor(private readonly project: Project, private readonly databases: DatabaseProvider, private readonly invocation: Invocation,
-        private readonly paint: Painter, private readonly dumps: string | undefined) {
+        private readonly paint: Painter, private readonly dumps: string | undefined, private readonly plays: ProofPlays = PLAYS) {
         this.schema = project.settings.get('postgresql.schema');
         this.prefix = project.settings.get('ledger.prefix');
     }
@@ -419,10 +427,15 @@ export class Proof {
         Promise<{ model: SchemaModel, covered: boolean } | undefined> {
         const schema = project.settings.get<string>('postgresql.schema');
         const prefix = project.settings.get<string>('ledger.prefix');
+        // An upgrade is what a host sees a dry run of first. An install on an empty database has none: its dry run is refused.
+        const dry = await hasLedger(database, schema, prefix) ? await this.plays.dryRunBefore(database, script, schema, prefix) : undefined;
         const run = plan ? await runWithTestData(database, script, plan, schema, prefix) : { ...await runOn(database, script, schema, prefix), tables: [], notes: [], coverage: [] };
         const notes = run.notices.filter(notice => /^Left alone, not installed by MIG-Ace|It is not in schema\/ and does not come back/.test(notice)).map(notice => `  note: ${notice}`);
         if (run.failure) {
             return this.stopped(label, texts.verb, run.failure, label, texts.where) || undefined;
+        }
+        if (!await this.agrees(label, dry, plan !== undefined)) {
+            return undefined;
         }
         const done = await applied(database, schema, prefix);
         this.line(label, label === 'install' ? 'installed on an empty database' : `${texts.verb}: ${count(done.snippets, 'snippet')}, ${count(done.parts, 'part')}`, true, [], notes);
@@ -447,6 +460,23 @@ export class Proof {
         }
         this.line(label, `compared: A = ${texts.side}`, true);
         return { model, covered };
+    }
+
+    /**
+     * Holds the dry run that was played before a run against that run. Nothing is said where the two agree. With
+     * `rowsOnTheWay` the run inserted test rows between its parts, so a condition can have got another answer.
+     */
+    async agrees(label: string, dry: DryRunBefore | undefined, rowsOnTheWay: boolean): Promise<boolean> {
+        const problems = dry ? await dry.problems({ rowsOnTheWay }) : [];
+        return problems.length === 0 || this.line(label, 'dry run: differs from the run', false, [
+            ...problems.map((problem, index) => (index === 0 ? problem : `✗ ${problem}`)),
+            '  A host sees the dry run before every upgrade, as `status` and as --dry-run. This is a defect of MIG-Ace. Please report it.',
+        ]);
+    }
+
+    /** The dry run of a script before a phase of a walk, to hold against the phase with `agrees`. */
+    dryRun(database: Database, script: string, phase: 'start' | 'finish', project: Project = this.project): Promise<DryRunBefore> {
+        return this.plays.dryRunBefore(database, script, project.settings.get<string>('postgresql.schema'), project.settings.get<string>('ledger.prefix'), { phase });
     }
 
     /** Runs the script a second time, which must do nothing. */

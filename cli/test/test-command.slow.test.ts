@@ -1,7 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { PGLITE, loadStatements, runOn } from '@openbrod/migace-postgresql';
+import { dryRunBefore, PGLITE, loadStatements, runOn } from '@openbrod/migace-postgresql';
+import { COMMANDS } from '../src/main.js';
+import { testCommand } from '../src/test-command.js';
 import { statementsOf } from '@openbrod/migace-migql';
 import { bookshopCopy, folderWith, mig, temporaryFolder } from './support.js';
 
@@ -12,6 +14,45 @@ const BASELINE = 'baselines/1.0.0/1.0.0.sql';
 
 /** The lines of the report, without the details below a failed step. */
 const steps = (stdout: string) => stdout.split('\n').filter(line => /^\S/.test(line));
+
+// M7.32-AC-12
+describe('mig test plays the dry run of the script before every upgrade', () => {
+    const commandsWith = (plays: Parameters<typeof testCommand>[1]) => [testCommand(PGLITE, plays), ...COMMANDS.filter(each => each.name !== 'test')];
+
+    test('once for each upgrade and never for an install, with the script of the upgrade, and says nothing where the dry run and the run agree', async () => {
+        const played: Array<{ parameters: Record<string, string>, wouldRun: number, tried: number, leftOut: number }> = [];
+        const watching = commandsWith({
+            dryRunBefore: async (database, script, schema, prefix, more = {}) => {
+                const dry = await dryRunBefore(database, script, schema, prefix, more);
+                played.push({ parameters: more, wouldRun: dry.wouldRun.length, tried: dry.tried.length, leftOut: dry.leftOut.length });
+                return dry;
+            },
+        });
+
+        const { code, stdout } = await mig(['test'], { cwd: bookshopCopy(), commands: watching });
+
+        expect(code).toBe(0);
+        expect(stdout).not.toContain('dry run');
+        // The upgrade of the baseline, and the one from the newest release.
+        expect(played).toEqual([{ parameters: {}, wouldRun: 21, tried: 1, leftOut: 0 }, { parameters: {}, wouldRun: 1, tried: 0, leftOut: 0 }]);
+    });
+
+    test('a dry run that differs from the run fails the upgrade, with what differs', async () => {
+        const wrong = commandsWith({
+            dryRunBefore: async () => ({ wouldRun: [], tried: [], leftOut: [], problems: async () => ['the dry run said that 20260302-0900-order-note, part add-note would run, and it did not'] }),
+        });
+
+        const { code, stdout } = await mig(['test'], { cwd: bookshopCopy(), commands: wrong });
+
+        expect(code).toBe(1);
+        expect(stdout).toContain([
+            '1.0.0      dry run: differs from the run                    FAILED',
+            '  ✗ the dry run said that 20260302-0900-order-note, part add-note would run, and it did not',
+            '    A host sees the dry run before every upgrade, as `status` and as --dry-run. This is a defect of MIG-Ace. Please report it.',
+        ].join('\n'));
+        expect(steps(stdout)).not.toContain('1.0.0      compared: A = B                                  ok');
+    });
+});
 
 // M5.2-AC-19, M5.2-AC-20, M5.2-AC-22, M5.2-AC-23, M5.2-AC-27, M5.3-AC-29, M5.3-AC-30
 describe('mig test in the bookshop', () => {

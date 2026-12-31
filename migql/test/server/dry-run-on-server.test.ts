@@ -4,11 +4,12 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { compare, differencesText } from '@openbrod/migace-core';
-import { fingerprintOf, runScript } from '@openbrod/migace-postgresql';
+import { dryRunBefore, fingerprintOf, runScript, writeScript } from '@openbrod/migace-postgresql';
 import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
-import { scriptWith } from '../script/support.js';
+import { projectWith } from '../plan/project-folder.js';
+import { planOf, scriptWith } from '../script/support.js';
 import { hasJdk, programArguments } from './java-program.js';
-import { executeOn, LEDGER, RUN_PARAMETERS, useServer } from './support.js';
+import { executeOn, LEDGER, RUN_PARAMETERS, serverDatabase, useServer } from './support.js';
 import { happensWithin } from '../../../tools/testing/time.js';
 
 const { bookshop, connect, run, rows, model, server } = useServer();
@@ -161,3 +162,52 @@ describe('A dry run on a real server', () => {
         expect({ ...await everything(database), model: undefined }).toEqual({ ...was, model: undefined });
     });
 });
+
+// M7.32-AC-11, M7.32-AC-12: after the first `mig archive` of a project every dry run ended with an error. Here the dry
+// run is played before each run and held against it, as the proof of `mig test` does.
+describe('The dry run of a project with archived snippets, held against the run that follows', () => {
+    const ARCHIVED = [{ uid: 'UID-OLD', name: '20250301-0900-old' }];
+
+    /** A bookshop at the release before, whose ledger has the archived snippet, and the script of the upgrade. */
+    async function archivedProject(ha: boolean): Promise<{ database: string, script: string }> {
+        const before = await scriptWith(BEFORE, ha ? { ha: true } : {});
+        const database = await bookshop();
+        await run(database, before);
+        const admin = await connect(database);
+        await admin.query("insert into mig_snippet (uid, name, state, updated_at) values ('UID-OLD', '20250301-0900-old', 'done', now())");
+        await admin.end();
+        const plan = await planOf(projectWith(UPGRADE), ha ? { ha: true, compatible: [fingerprintOf(before)!] } : {});
+        return { database, script: writeScript({ ...plan, archived: ARCHIVED }) };
+    }
+
+    test('without phases: the dry run ends without an error, changes nothing, and names the parts that then run', async () => {
+        const { database, script } = await archivedProject(false);
+        const client = await connect(database);
+
+        const dry = await dryRunBefore(serverDatabase(client), script, 'public', 'mig_');
+        await run(database, script);
+
+        expect(dry.wouldRun).toEqual(['20261201-0900-book-shelf, part add-shelf', '20261201-0900-book-shelf, part fill-shelf', '20261201-0900-book-shelf, part drop-language']);
+        expect(await dry.problems()).toEqual([]);
+        await client.end();
+    });
+
+    test('with phases: the same for the phase start and for the phase finish', async () => {
+        const { database, script } = await archivedProject(true);
+        const client = await connect(database);
+
+        const start = await dryRunBefore(serverDatabase(client), script, 'public', 'mig_', { phase: 'start' });
+        await run(database, script, { phase: 'start' });
+        // Each dry run is held against the run that follows it, before the next run adds its own records.
+        const ofStart = await start.problems();
+        const finish = await dryRunBefore(serverDatabase(client), script, 'public', 'mig_', { phase: 'finish' });
+        await run(database, script, { phase: 'finish' });
+
+        expect(start.wouldRun).toEqual(['20261201-0900-book-shelf, part add-shelf', '20261201-0900-book-shelf, part fill-shelf']);
+        expect(ofStart).toEqual([]);
+        expect(finish.wouldRun).toEqual(['20261201-0900-book-shelf, part drop-language']);
+        expect(await finish.problems()).toEqual([]);
+        await client.end();
+    });
+});
+

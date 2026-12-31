@@ -1,0 +1,113 @@
+{
+    "command": "cd migql && npx vitest run test/script/dry-run.test.ts && cd ../databases/postgresql && npx vitest run test/proof.test.ts && cd ../../cli && npx vitest run --config vitest.slow.config.ts test/test-command.slow.test.ts test/ha-bookshop.slow.test.ts",
+    "breaks": [
+        {
+            "name": "archive: its function is made when the session of a dry run is read-only",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        ...archivedFunctions(plan),\n        // The functions exist: from here on a dry run can write nothing, whatever a mistake of this script would try.\n        // PostgreSQL refuses every write of a read-only session; reading, settings of the session and the lock stay possible.\n        statement(`select set_config('default_transaction_read_only', 'on', false) where ${DRY}`),\n",
+            "replacement": "        // The functions exist: from here on a dry run can write nothing, whatever a mistake of this script would try.\n        // PostgreSQL refuses every write of a read-only session; reading, settings of the session and the lock stay possible.\n        statement(`select set_config('default_transaction_read_only', 'on', false) where ${DRY}`),\n        ...archivedFunctions(plan),\n"
+        },
+        {
+            "name": "dry: the script is sent as a run",
+            "file": "databases/postgresql/src/proof.ts",
+            "text": "{ ...more, [DRY_RUN_PARAMETER]: 'yes' }",
+            "replacement": "{ ...more }"
+        },
+        {
+            "name": "dry: a dry run that failed is no problem",
+            "file": "databases/postgresql/src/proof.ts",
+            "text": "            if (failure) {\n                return [`the dry run before the run failed",
+            "replacement": "            if (false) {\n                return [`the dry run before the run failed"
+        },
+        {
+            "name": "dry: a dry run that cannot tell is a problem",
+            "file": "databases/postgresql/src/proof.ts",
+            "text": "if (notices.some(notice => notice.includes('Dry run: the ledger of this database has the format '))) {",
+            "replacement": "if (notices.length < 0) {"
+        },
+        {
+            "name": "dry: a change of the database is not seen",
+            "file": "databases/postgresql/src/proof.ts",
+            "text": "...(changed ? ['the dry run before the run changed the database'] : []),",
+            "replacement": ""
+        },
+        {
+            "name": "dry: the columns of the schema are not looked at",
+            "file": "databases/postgresql/src/proof.ts",
+            "text": "from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relnamespace = to_regnamespace($1)) as columns,",
+            "replacement": "from pg_attribute a join pg_class c on c.oid = a.attrelid where false) as columns,"
+        },
+        {
+            "name": "dry: a part that ran without a word is no problem",
+            "file": "databases/postgresql/src/proof.ts",
+            "text": "...ran.filter(each => !announced.has(each)).map(",
+            "replacement": "...ran.filter(() => false).map("
+        },
+        {
+            "name": "dry: a part that was announced and did not run is no problem",
+            "file": "databases/postgresql/src/proof.ts",
+            "text": "...wouldRun.filter(each => !ran.includes(each) && ",
+            "replacement": "...wouldRun.filter(each => false && !ran.includes(each) && "
+        },
+        {
+            "name": "dry: rows on the way excuse nothing",
+            "file": "databases/postgresql/src/proof.ts",
+            "text": "...(options.rowsOnTheWay ? leftOut : [])",
+            "replacement": "...[]"
+        },
+        {
+            "name": "dry: a part that was left out counts as announced",
+            "file": "databases/postgresql/src/proof.ts",
+            "text": "...(options.rowsOnTheWay ? leftOut : [])",
+            "replacement": "...leftOut"
+        },
+        {
+            "name": "dry: a part whose condition is asked later counts as not announced",
+            "file": "databases/postgresql/src/proof.ts",
+            "text": "new Set([...wouldRun, ...tried, ",
+            "replacement": "new Set([...wouldRun, "
+        },
+        {
+            "name": "proof: no dry run before an upgrade",
+            "file": "cli/src/test-command.ts",
+            "text": "const dry = await hasLedger(database, schema, prefix) ? await this.plays.dryRunBefore(",
+            "replacement": "const dry = false ? await this.plays.dryRunBefore("
+        },
+        {
+            "name": "proof: a dry run before an install",
+            "file": "cli/src/test-command.ts",
+            "text": "const dry = await hasLedger(database, schema, prefix) ? await this.plays.dryRunBefore(",
+            "replacement": "const dry = true ? await this.plays.dryRunBefore("
+        },
+        {
+            "name": "proof: a dry run that differs is not reported",
+            "file": "cli/src/test-command.ts",
+            "text": "return problems.length === 0 || this.line(label, 'dry run: differs from the run', false, [",
+            "replacement": "return true || this.line(label, 'dry run: differs from the run', false, ["
+        },
+        {
+            "name": "proof: the dry run of a walk has no phase",
+            "file": "cli/src/test-command.ts",
+            "text": "project.settings.get<string>('ledger.prefix'), { phase });",
+            "replacement": "project.settings.get<string>('ledger.prefix'));"
+        },
+        {
+            "name": "walk: the phase start is not held against its dry run",
+            "file": "cli/src/ha-proof.ts",
+            "text": "    if (!await proof.agrees(label, dryStart, false)) {",
+            "replacement": "    if (!await proof.agrees(label, undefined, false)) {"
+        },
+        {
+            "name": "walk: the phase finish is not held against its dry run",
+            "file": "cli/src/ha-proof.ts",
+            "text": "    if (!await proof.agrees(label, dryFinish, false)) {",
+            "replacement": "    if (!await proof.agrees(label, undefined, false)) {"
+        },
+        {
+            "name": "dry: a part with a line in each phase is named twice",
+            "file": "databases/postgresql/src/proof.ts",
+            "text": "const said = (words: string) => [...new Set(notices.flatMap(notice => {",
+            "replacement": "const said = (words: string) => [...(notices.flatMap(notice => {"
+        }
+    ]
+}

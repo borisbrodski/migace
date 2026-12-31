@@ -1,6 +1,6 @@
 import type { Database, SchemaModel } from '@openbrod/migace-core';
 import { runScript, ScriptFailed } from './runner.js';
-import { DECIDE_AGAIN_PARAMETER } from './script.js';
+import { DECIDE_AGAIN_PARAMETER, DRY_RUN_PARAMETER } from './script.js';
 import { PostgresqlSchemaReader, type NotCompared } from './schema-reader.js';
 
 /**
@@ -160,6 +160,73 @@ export async function failureOf(database: Database, schema: string, prefix: stri
         }
     }
     return { label: 'the script', message: error.message };
+}
+
+/** What the dry run of a script said before a run of the proof, to hold against that run. */
+export interface DryRunBefore {
+    /** The parts that it said would run, or would run again, as `<snippet>, part <part>`. */
+    wouldRun: string[];
+    /** The parts whose condition is asked when they run, because a part before them would run. */
+    tried: string[];
+    /** The parts that it would leave out as the database is. */
+    leftOut: string[];
+    /**
+     * Called after the run that followed: what the dry run got wrong. It must end without an error, change nothing,
+     * and the parts that it said would run are the parts that ran. With `rowsOnTheWay` the run inserted rows between
+     * its parts, so a condition can have another answer than the dry run got: then a part that was left out may run,
+     * and one that would run may be left out by its condition.
+     */
+    problems(options?: { rowsOnTheWay?: boolean }): Promise<string[]>;
+}
+
+/**
+ * Plays the dry run of a script, with the parameters that the run after it will have. A host sees this before every
+ * upgrade, so the proof holds it against what then happens.
+ */
+export async function dryRunBefore(database: Database, script: string, schema: string, prefix: string, more: Record<string, string> = {}): Promise<DryRunBefore> {
+    const table = (name: string) => `${quoted(schema)}.${quoted(`${prefix}${name}`)}`;
+    // Everything a run could change, cheaply: the rows of the ledger, and the version of every row that the catalog has of the schema.
+    const state = async () => JSON.stringify(await database.query(`select
+        (select count(*) from ${table('run')}) as runs, (select count(*) from ${table('part_run')}) as tries, (select count(*) from ${table('log')}) as log,
+        (select md5(coalesce(string_agg(m::text, ',' order by m.key), '')) from ${table('meta')} m) as meta,
+        (select md5(coalesce(string_agg(n::text, ',' order by n.uid), '')) from ${table('snippet')} n) as snippets,
+        (select md5(coalesce(string_agg(c.oid::text || ':' || c.xmin::text, ',' order by c.oid), '')) from pg_class c where c.relnamespace = to_regnamespace($1)) as relations,
+        (select md5(coalesce(string_agg(a.attrelid::text || ':' || a.attnum::text || ':' || a.xmin::text, ',' order by a.attrelid, a.attnum), ''))
+            from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relnamespace = to_regnamespace($1)) as columns,
+        (select md5(coalesce(string_agg(f.oid::text || ':' || f.xmin::text, ',' order by f.oid), '')) from pg_proc f where f.pronamespace = to_regnamespace($1)) as routines`,
+    [quoted(schema)]));
+    const before = await state();
+    const [{ last }] = await database.query(`select coalesce(max(id), 0) as last from ${table('part_run')}`);
+    const { notices, failure } = await runOn(database, script, schema, prefix, { ...more, [DRY_RUN_PARAMETER]: 'yes' });
+    const changed = await state() !== before;
+    // A script with phases says a line for a part in each of its phases, so a part can be named twice: once is enough here.
+    const said = (words: string) => [...new Set(notices.flatMap(notice => {
+        const at = notice.indexOf(`: ${words}`);
+        return at > 0 && notice.includes(', part ') ? [notice.slice(0, at)] : [];
+    }))];
+    const [wouldRun, tried, leftOut] = [said('would run'), said('would be tried'), said('would be left out')];
+    return {
+        wouldRun, tried, leftOut,
+        async problems(options = {}) {
+            // A ledger of an older format: a run brings it to the format of the script first, and a dry run, which
+            // writes nothing, says that it cannot tell what comes after that. There is nothing to hold.
+            if (notices.some(notice => notice.includes('Dry run: the ledger of this database has the format '))) {
+                return [];
+            }
+            if (failure) {
+                return [`the dry run before the run failed: ${failure.label}: ${failure.message}`];
+            }
+            const records = await database.query(`select distinct snippet_name, part, state from ${table('part_run')} where id > $1 and state in ('done', 'skipped') and snippet_uid not like '@%'`, [last]);
+            const labels = (state: string) => records.filter(record => record.state === state).map(record => `${String(record.snippet_name)}, part ${String(record.part)}`).sort();
+            const [ran, skipped] = [labels('done'), labels('skipped')];
+            const announced = new Set([...wouldRun, ...tried, ...(options.rowsOnTheWay ? leftOut : [])]);
+            return [
+                ...(changed ? ['the dry run before the run changed the database'] : []),
+                ...ran.filter(each => !announced.has(each)).map(each => `${each} ran, and the dry run before did not say that it would`),
+                ...wouldRun.filter(each => !ran.includes(each) && !(options.rowsOnTheWay && skipped.includes(each))).map(each => `the dry run said that ${each} would run, and it did not`),
+            ];
+        },
+    };
 }
 
 /** What a second run did: the steps that ran, the replaceable objects that changed. A repeatable script does neither. */
