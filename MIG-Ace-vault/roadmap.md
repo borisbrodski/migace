@@ -60,7 +60,9 @@ A milestone starts when its spec note exists in `specs/`. Order and content are 
 | M8.1 The VS Code extension and the schemas in the project | One extension with the language server, the schemas in `.migace/schemas/`, quick fixes, the simple checks for rolling upgrades. | done; questions 8 and 139 to 141 wait for the owner |
 | M8.2 Names from the state of a part | Tables and columns completed and checked against the exact state that a part meets. | done; questions 142 to 145 wait for the owner |
 | M8.3 IntelliJ IDEA | A plugin that brings the same language server; the way is chosen from a comparison first. | in work: the way is chosen, the LSP API of the platform |
-| M8.4 Eclipse | The language server in Eclipse. | after M8.3 |
+| M8.7 Branches and several projects | The editors when a branch is switched and when several projects are open. | spec written, 31 December |
+| M8.4 Eclipse | The language server in Eclipse. | spec written, 31 December; after M8.3 |
+| M8.6 Neovim | The language server in Neovim. | spec written, 31 December |
 | M8.5 The editor after the answers of 27 December | A `when` in the editor, an older or unrelated snippet without a state, no completion in the settings files. | done |
 | M9.1 npm package | `npm install migace` gives the command `mig`. One version for every artifact. | done |
 | M9.2 Start check for Java | A small Maven artifact: an application verifies the fingerprint at its start, or migrates first. | done |

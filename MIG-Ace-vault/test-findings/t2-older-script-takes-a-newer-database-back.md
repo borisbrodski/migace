@@ -4,7 +4,7 @@ date: 2026-12-30
 commit: 3e3b4e4
 spec: T2
 severity: breaks an upgrade
-status: new
+status: in a spec
 ---
 
 # An older script takes a newer database back, and says nothing

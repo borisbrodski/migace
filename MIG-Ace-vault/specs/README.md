@@ -11,7 +11,20 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 
 ## The order for the next session
 
-**The order for the next session, set by the review on the evening of 30 December after the [second test round](../journal/2026-12-30-the-second-test-round.md):**
+**The order from 31 December, for a long session while the tester works beside you on another computer.** The review is not there in between, so nothing here waits for an answer but the one point that says so.
+
+1. [M7.31](m7-31-an-older-script-and-a-newer-database.md): an older script takes a newer database back. Small, and it damages a database without a word.
+2. [M7.28](m7-28-the-second-test-round.md), part one: AC-01 to AC-03.
+3. [M7.30](m7-30-a-migration-does-not-go-through-a-pooler.md): its trial (AC-02) decides by its own numbers whether AC-03 is built; do not wait for the review.
+4. M7.28, parts two to four: AC-04 to AC-10.
+5. [M7.29](m7-29-the-schema-a-database-should-have.md), AC-01 and AC-02 only: the measurement and the proposal of the format, in the journal. **Then stop with M7.29** and go on below; the rest is built when the review has read the proposal.
+6. [M8.7](m8-7-branches-and-several-projects.md): branches and several projects in an editor. First its plays (AC-01), then the language server, then VS Code.
+7. [M8.3](m8-3-intellij-idea.md), IntelliJ IDEA, which is in work; then [M8.4](m8-4-eclipse.md), Eclipse; then [M8.6](m8-6-neovim.md), Neovim. Each with M8.7 from the start.
+8. What is open of before: [M7.24](m7-24-answers-to-the-questions-158-to-167.md) AC-13 and part three, [M7.25](m7-25-the-first-test-round-and-keywords.md) AC-02 to AC-04, [M7.26](m7-26-corrections-of-the-review-of-29-december.md)-AC-03, [M10.1](m10-1-two-views-of-the-documentation.md).
+
+A new question goes to `questions/open-questions.md` with your recommendation; then go on with the next point of the list, not with a guess.
+
+**The order of before, set by the review on the evening of 30 December after the [second test round](../journal/2026-12-30-the-second-test-round.md):**
 
 1. [M7.28](m7-28-the-second-test-round.md), part one: AC-01 (a repaired part of several steps), AC-02 (an index build that gives up at a lock), AC-03 (`status` on a database that is not finished). These break an upgrade or mislead a host in the middle of one.
 2. M7.28, parts two and three: AC-04 to AC-07.

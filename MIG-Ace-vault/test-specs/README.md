@@ -24,7 +24,7 @@ These notes are for the **tester**: an agent with its own computer and a lot of 
 4. **The bookshop only.** Every example, name and row comes from the bookshop or is made up for it. No name, data or code of a real project.
 5. **No secret anywhere:** not in a finding, not in a command that you record, not in a file that you commit. A password for a database of a test is made by the test and thrown away with it.
 6. **Stay small:** tables of up to a million rows. That is enough to keep a database busy; more is not wanted for now.
-7. **Stay at home:** everything runs on your computer. PostgreSQL from the packages of the system or its official image; Kubernetes in Docker, as `npm run test:cluster:docker` builds it. No service outside is touched, and nothing is published.
+7. **Stay at home:** everything runs on your computers. PostgreSQL from the packages of the system or its official image; a pooler from its packages or its official image; Kubernetes in Docker or Podman, as `npm run test:cluster:docker` builds it, or a cluster of your own. No service outside is touched, and nothing is published.
 8. **Start each session** with `git pull`, `npm ci`, `npm run build`, `npm run stage`, and write the commit you test into every finding. A finding on an older commit is tried again on the newest before it is written.
 10. **The pinned versions first.** Use the Node and the JDK of `.tool-versions` (`mise install`). Another version is a scenario of its own, and a finding says which versions it had.
 11. **One spec for a session,** and at its end the table of what was played is committed, also when nothing was found: a round without that table cannot be continued.
@@ -61,3 +61,6 @@ Do not group findings. Do not leave one out because another one is worse.
 | [T4 Mistakes and repairs](t4-mistakes-and-repairs.md) | Releases that shipped a mistake, and every way to repair or mis-repair them. |
 | [T5 The developer's side, with odd input](t5-odd-input.md) | Names, sizes and projects that nobody had in mind. |
 | [T6 Poolers, proxies and replicas](t6-poolers-and-proxies.md) | What MIG-Ace does when something stands between it and the database. Asked for by the owner on 28 December. Start it when [The next session](next-session.md) says that the guards of the coder are built. |
+| [T7 A tree of releases, many installations, all of it under load](t7-a-tree-of-releases.md) | Three lines of releases with merges, thirty installations on their own paths, every move a rolling upgrade, clients of the old and the new release on the tables that change. |
+| [T8 Searching, not walking](t8-searching-not-walking.md) | Scenarios as data, properties that judge them, a search that covers and learns, and failures made small. |
+| [T9 The loop](t9-the-loop.md) | How the rounds go when the specs are done, without an end. |

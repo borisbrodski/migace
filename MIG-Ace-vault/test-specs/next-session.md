@@ -4,46 +4,31 @@ type: guide
 
 # The next session
 
-Written by the review on the evening of 30 December 2026, after the round with ten findings. Nine of the ten hold and are with the coder or with the owner; the tenth was overtaken by the coder's work and is to be tried again (step A). Three of them name a rule of the project that the tool breaks. That is the best kind of finding: go on reading the pages and the decisions as the measure.
+Written by the review on 31 December 2026, for the tester that takes over. The first tester left twenty-one findings that hold, scripts under `tests/field/` and tables of what it played under `test-findings/`; read its tables for T2, T4 and T6 before you play anything, and use its ground (`tests/field/ground/`) and its load program as they are or make them better. You have what it lacked: a pooler, a scaled PostgreSQL and a cluster.
 
-## Before anything
+The coder works at the same time, on another computer. It ignores your folders; you change nothing of the product. Pull often: what it corrects, you try again.
 
-1. `git pull --rebase`, the pinned Node, `npm ci`, `npm run build`, `npm run stage`. Much changed since your last round: the script says what it is, a run records its release, the guards for one session on the primary are in the script, and the sample application is the bookshop now.
-2. Two housekeeping things for your findings:
-   - Every finding starts with the head of `TEMPLATE.md`: date, commit, spec, severity, status. `t2-bookshop-trigger-overflow.md` has none; add it.
-   - The severity is one of the five of the README: **loses or damages data**, **breaks an upgrade**, **disturbs a running application**, **misleads**, **rough**. Not "high" or "medium". Set it in the findings of the last round.
-   The review sets `status`; leave that line as it is.
+## The order
 
-## Step A: try again what was built since
+Work through these in order. Each is a spec; this note only says where to begin and what matters most.
 
-- `t2-dead-session-holds-up-later-runs.md`: the line of every minute should now name the process that holds the lock and how long it has been idle. Play it again and write "Tried again" with the commit into the finding.
-- A database that is older or newer than a build: start an older release's runner on a newer database and the other way round. Does the message name both releases and say which is older? (New since M7.24.)
-- `migace-runner status` on any database: does it show the release, the revision and when it was migrated?
+1. **[T6](t6-poolers-and-proxies.md), the heart of it.** The owner asked whether two migrations can ever change a database at the same time. With PgBouncer in transaction mode, pools of 1, 2 and 20, quiet and under load: two runs and five runs at once, a hundred tries each. For every try the ledger and `pg_locks` of the server itself, not what the runs said. Then the same in session mode, where everything has to work. Then the rest of T6: a run that is killed behind a pooler and the lock it leaves, a proxy that spreads statements, a failover in the middle of a run. The guards of the script are built (M7.22); a check in the runner that refuses a pooler outright is on the coder's list (M7.30), so write down what happens today and try again when it is there.
+2. **[T3](t3-rolling-upgrades-under-load.md):** rolling upgrades of the sample application in the cluster under load, in the three ways to run `start`. The numbers of a quiet system are in `test-findings/t1-quiet-system.md`; measure your own on your computers first, they are the measure for everything after.
+3. **[T8](t8-searching-not-walking.md), its first two sections:** the scenario as data with its player, and the properties as code. Do this before T7, so that T7 is played through it from the start.
+4. **[T7](t7-a-tree-of-releases.md):** the tree of releases, the mock application of a release, the thirty installations. This is the largest piece of work here; build the tree first and keep every release's artifacts.
+5. **T8, the rest:** the search, the map of what was reached, the shrinking.
+6. **[T9](t9-the-loop.md):** the loop, without an end.
 
-## Step B: the load (T1, items 4 and 5)
+T2, T4 and T5 are not finished either; their open scenarios are dimensions and values for T8, and the editor part of T5 comes back when the coder has built the plugins for IntelliJ IDEA, Eclipse and Neovim and the rules for a switched branch and for several projects (M8.3, M8.4, M8.6, M8.7). Then: every editor on the tree of T7, with a branch switched while snippets are open.
 
-The sample application `samples/spring-boot-bookshop` runs on the schema of `examples/bookshop` now, with an endpoint to read and one to write for every table. Build what T1 asks for: the load program against its HTTP interface, and the numbers of a quiet system for the small and the grown variant at three rates. If the sample does not start on a database that your ground installed and seeded, that is a finding, and the first thing to write down.
+## What is with the coder, and what is corrected
 
-## Step C: poolers (T6), the first part
+- **Corrected, try again once:** a large schema's baseline, `npx migace`, the kinds of `todo` on the page, the dead session that is now named.
+- **With the coder, do not test yet** (the specs M7.28 and M7.31): a repaired part of several steps that goes on at a step of its old text; an index build that gives up at a lock after five seconds; `status` that says nothing is left on an unfinished database; an administrator's view that a part takes away without a word before; test rows for a primary key that is a foreign key; the order of snippets in a split; a part left out by its `when` (the owner decided: a script decides once for a database, and an option decides again); an older script that takes a newer database back; the check on a replica that is behind; partitioned tables; the rows of a failed check; "Getting started".
+- **Coming, and yours to break when it is there:** a check of the schema itself before and after every migration, against a description as JSON, with an ignore list and `migace-runner verify` (M7.29). It will be property P1 of T8 from MIG-Ace's own mouth; until then your comparison of the catalog is P1.
 
-The guards of the coder are built: the script checks that it is on the primary and that its session does not hold the lock of a run already, and it says in words when a statement lands in another session. Start small:
+## Three things about findings
 
-1. PostgreSQL alone, as the comparison: one run, two runs at once, a run that is killed.
-2. PgBouncer in front, session mode: the same three. Everything should work as without it.
-3. PgBouncer in transaction mode, pools of 1, 2 and 20: the same three, each ten times, quiet and with the load of step B going through the same pooler. For every try: what did each run say, what does the ledger hold, what does `pg_locks` of the server itself show, and did two runs ever change the database at the same time? That last question is the heart of T6; count the tries.
-4. A primary with one replica by streaming replication: a run against the replica. Does it stop before it changes or locks anything, and does the message say where to go?
-
-Write the table of T6 as you go. Pgpool-II, HAProxy and the others come in a later session.
-
-## Step D: if there is time, the first rolling upgrade under load (T3)
-
-The cluster in Docker, the sample with three replicas, the load of step B, one upgrade between two of your releases, in the way `init-container` only. The numbers of the measure before, during and after.
-
-## A word on your computer (31 December)
-
-Podman is fine wherever a spec says Docker; say in your table which one ran. With PgBouncer at hand, the third point of step C is the one that matters most: two runs through a pooler in transaction mode, many tries, and for every try what the ledger and `pg_locks` of the server itself show. The owner asked whether two migrations can ever run at once; your numbers are the answer.
-
-## Still waiting
-
-- The nine findings of the last round are with the coder as a spec. Do not test them again until this note says so.
-- The four of the first round that are not corrected yet: partitioned tables, the rows of a failed check, "Getting started".
+- One file for one cause, with the head of the template and one of the five words for its weight.
+- The smallest scenario that shows it, as a file that plays, and how many of how many tries failed.
+- Say what you expected and why: a page, a decision of the vault, a criterion. The best findings so far named a rule of the project that the tool broke.
