@@ -8,7 +8,7 @@ import org.openbrod.migace.*;
 /**
  * An application that migrates with the library of MIG-Ace, as the page "Running migrations" shows it.
  *
- *   java -cp <lib of the runner>/* Library.java <address> <user> <script> <all|start|finish> [install] [odd] [keep] [veto] [patience=2] [attempts=2] [open]
+ *   java -cp <lib of the runner>/* Library.java <address> <user> <script> <all|start|finish|again> [install] [odd] [keep] [veto] [patience=2] [attempts=2] [open]
  *
  * The password comes from MIGACE_PASSWORD. "odd": the connection has unusual settings, as an application may have them.
  * "keep": the connection is looked at before and after the call, and every difference is a line "CHANGED ...": the page
@@ -55,7 +55,7 @@ public class Library {
             for (String each : options) { if (each.startsWith("patience=")) { migration.waitForRun(Duration.ofSeconds(Long.parseLong(each.substring(9)))); } }
             for (String each : options) { if (each.startsWith("attempts=")) { migration.parameter("lock_attempts", each.substring(9)).parameter("lock_timeout", "1s"); } }
             try {
-                switch (given[3]) { case "start" -> migration.migrateStart(); case "finish" -> migration.migrateFinish(); default -> migration.migrateIfRequired(); }
+                switch (given[3]) { case "start" -> migration.migrateStart(); case "finish" -> migration.migrateFinish(); case "again" -> migration.migrateDecidingAgain(); default -> migration.migrateIfRequired(); }
             } catch (RuntimeException e) {
                 code = 1; System.out.println("THROWN " + e.getClass().getSimpleName() + ": " + e.getMessage());
             }
