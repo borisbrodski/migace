@@ -13,6 +13,8 @@
 - **What cost work was the tree, not the upgrades.** Twelve times the proof or a `todo` needed a hand; four findings came out of it (below).
 - **Again with part one of M7.28** (product as of c0b5d4a, the tree built anew with it, up to 3.4.0): 45 installations, 107 upgrades and 15 refusals; 49,480 requests, 0 failed; 63,710 values read by the other release; the longest start 395 ms, the longest finish 405 ms. The same one check of `stays-between` does not hold. Two moves on PostgreSQL 16 were slow, with 99 of 100 requests of one release within 120 and 78 ms where 5 to 8 are usual; other plays of mine used the computer then. Played again, three and two times, they were as fast as the rest.
 - **Again with M7.30 and part two of M7.28** (product as of e4461cf, the tree built anew): the same 45 installations, 107 upgrades and 15 refusals; 49,597 requests, 0 failed; 63,756 values read by the other release. Only the known check of `stays-between` does not hold.
+- **Again with parts three and four of M7.28** (product as of d8131a7, both trees built anew): 65 installations, 156 upgrades and 21 refusals; 72,579 requests, 0 failed; 91,166 values read by the other release; the longest start 471 ms, the longest finish 425 ms. The known check of `stays-between` does not hold. A second one did not hold once: `start` by the wrong address, through the pooler, had run three parts before it stopped. I repeated that installation twelve times, and nothing was changed in any of them. In all 13 no request failed, and `start` by the right address went through.
+- **With both versions writing the very column that changes,** three findings: see [the last section](#both-versions-write-the-column-that-changes).
 
 What this does not show: the tables are small (60 to 1,500 rows each, plus what the clients write), and the load is 40 to 80 requests a second for each release. A part that takes minutes on a large table is the business of T3.
 
@@ -131,7 +133,7 @@ The checks were tried against themselves: values changed between the phases, and
 | start-fails | a rule of the administrator refuses the filled notes: `start` stops, the old release goes on; the rule is taken away, `start` again |
 | by-hand | indexes and a table of the administrator, two of the indexes on columns that go; and an index of MIG-Ace that somebody dropped |
 | pooled | the applications go through PgBouncer 1.26.2 in transaction mode, the migration to the server itself |
-| pooled-wrong-address | `start` through the pooler first: it stops with a raw error (`unrecognized configuration parameter "migace.run_schema"`; in a try before, `schema "pg_temp" does not exist`) and changes nothing, and [its session keeps the lock](2026-12-31-retry-waits-for-a-lock-left-in-the-pooler.md); after that session was ended by hand, the right address |
+| pooled-wrong-address | `start` through the pooler first: it stops with a raw error (`unrecognized configuration parameter "migace.run_schema"`; in a try before, `schema "pg_temp" does not exist`) and changes nothing in most plays (in 1 of 13 later ones three parts had run before it stopped), and [its session keeps the lock](2026-12-31-retry-waits-for-a-lock-left-in-the-pooler.md); after that session was ended by hand, the right address |
 
 "(not 2.1.0)" is a move that had to be refused, and was.
 
@@ -192,3 +194,21 @@ Played first with the product as of 0c224df, and again in the round with c0b5d4a
 | too-old-1.3 | 15 | 1.3.0 (not 3.4.0) (not 2.0.0) → 2.2.0 → 3.4.0 | all hold |
 
 To play it again: `node tests/field/tree/build-tree.mjs <folder>`, then `RELEASES=<folder>/releases RUNNER=<the staged runner> node tests/field/tree/installations.mjs <results.jsonl>`.
+
+## Both versions write the column that changes
+
+`tests/field/values/both-write.mjs`, product as of 0bb042b, PostgreSQL 18 and 15 with the same results. Each case is a small project of its own: install 1.0.0, `start`, the old version writes, the new version writes, `finish`, and then every value is looked for.
+
+| Case | `mig test` | Values |
+|---|---|---|
+| a rename; of `jsonb` too | Proven | all right |
+| a rename, and the new column has a check or a unique constraint that the old one had not | **refused**, rightly | the old version would be stopped |
+| a rename from optional to mandatory, or back; one that leaves out the unique constraint | **refused**, rightly | one of the versions would be stopped |
+| the same rows filled in `start`, mandatory in `finish` | **refused**, rightly | `finish` would stop |
+| [two renames in a row, taken at once](2026-12-31-two-renames-in-one-upgrade-lose-values.md) | Proven | **lost**, depending on the names |
+| [a rename, and a value that is equal and not the same](2026-12-31-rename-does-not-carry-a-value-that-is-equal.md) | Proven | **lost** |
+| [the split](2026-12-31-split-in-one-rolling-upgrade-loses-values.md) | Proven | **lost**; with a second copy, those of the new version |
+| the split, and the new version writes both places | Proven | all right |
+| [a new table that refers to an old one](2026-12-31-new-table-stops-the-deletes-of-the-old-version.md) | Proven | the old version cannot delete |
+
+Not played: a type that changes in place, a join, `batch`, enums, and writes that arrive while `start` still runs.
