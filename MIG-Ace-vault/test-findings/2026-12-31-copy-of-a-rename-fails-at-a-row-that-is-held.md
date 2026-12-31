@@ -58,3 +58,7 @@ The copy is a `do` block of its own that commits after every 64 pages. It has no
 node tests/field/tree/build-tree.mjs <tree>
 RELEASES=<tree>/releases RUNNER=<the staged runner> node tests/field/t3/row-held-during-the-copy.mjs 14
 ```
+
+## Tried again
+
+Tried again on 2026-12-31, commit `feb0f8b`, product as of `c0b5d4a`, with part one of M7.28, which came while I wrote this. **Corrected:** the copy waits until the row is free and goes on, code 0: 14 s on PostgreSQL 18 and 15, and 75 s on 18. What it says while it waits is [another finding](2026-12-31-copy-of-a-rename-says-it-waits-for-everybody.md).

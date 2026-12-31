@@ -81,3 +81,7 @@ PostgreSQL 18, the application comes back after 1.5 s:
 ```
 
 The table: `PAUSE_MS=50 node tests/field/t3/deadlocks.mjs 1.1.0 2.0.0 book cart 20000 30`, and the like.
+
+## Tried again
+
+Tried again on 2026-12-31, commit `feb0f8b`, product as of `c0b5d4a`, with part one of M7.28. **It still holds:** both victims in the small scenario, and with 20,000 rows, 515 transactions a second, in the order of a cart: the rename failed nine times before the tenth start went through and cost the application 15 transactions; the data part failed once and cost 3.
