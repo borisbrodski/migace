@@ -61,6 +61,10 @@ export const PROPERTIES = {
         entry.runs.filter(each => each.code !== 0 && /sessions ended: [1-9]/.test(each.disturbed ?? '')).map(each => /terminating connection/.test(each.out) ? undefined : `its last line: ${each.out.trim().split('\n').at(-1)}`))],
     P14: ['nothing stays behind that MIG-Ace made for a time', record => upgrades(record).filter(entry => good(entry)).map(entry =>
         entry.left.length > 0 ? entry.left.slice(0, 5).map(each => `${each.kind} ${each.name}`).join('; ') : undefined)],
+    P14b: ['no run stays "running" in the ledger when none goes on', record => upgrades(record).filter(good).map(entry => {
+        const open = entry.ledger.runs.filter(each => each.outcome === 'running');
+        return open.length > 0 ? `run ${open.map(each => each.id).join(', ')} of ${entry.ledger.runs.length}; the runs after: ${entry.again.map(each => each.out.trim().split('\n').at(-1).slice(0, 90)).join(' | ')}` : undefined;
+    })],
     player: ['every other step of the scenario went well', record => record.steps.filter(entry => !entry.upgrade).map(entry =>
         entry.code === 0 ? undefined : `${JSON.stringify(entry.step).slice(0, 80)} ended with ${entry.code}: ${entry.out.trim().split('\n').slice(-2).join(' / ').slice(0, 300)}`)],
     met: ['an interruption at a part met it', record => upgrades(record).filter(entry => entry.step.interrupt?.part).map(entry =>

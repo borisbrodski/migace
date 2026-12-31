@@ -20,6 +20,10 @@ for try in $(seq 1 "$TRIES"); do
     MIGACE_PASSWORD="$("$S" password)"
     "$RUNNER" migrate --install --yes --url "$("$S" url primary)" --user bookshop "$RELEASES/1.4.0/migace/migration-script-pg.sql" > "$W/install" 2>&1 || { cat "$W/install" >&2; exit 1; }
     "$S" psql primary -Xq -v ON_ERROR_STOP=1 < "$HERE/slow-part.sql" || exit 1
+    # A replica that does not stream yet has nothing to take over.
+    for _ in $(seq 1 100); do
+        [ "$("$S" psql primary -XqAt -c "select count(*) from pg_stat_replication where state = 'streaming' and replay_lsn = pg_current_wal_lsn()" </dev/null)" = 2 ] && break; sleep 0.3
+    done
     export CFG="defaults
   mode tcp
   timeout connect 2s
