@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // build-tree.mjs — the tree of releases of T7: a bookshop in a git repository of its own, with the lines 1.x, 2.x and 3.x.
 //
-//   node build-tree.mjs <folder>      makes <folder>/project (git) and <folder>/releases/<version>/ (what a host gets)
+//   [STORY=./story-2.mjs] node build-tree.mjs <folder>      makes <folder>/project (git) and <folder>/releases/<version>/ (what a host gets)
 //
 // What a team does is in LINES below, in the order in which it happens: a commit edits schema/ and lets "mig make" write
 // the snippets, or writes one by hand; a merge brings the lower line into the higher; a release is proven, recorded and
@@ -144,9 +144,13 @@ function merge(from, { again = [] } = {}) {
 
 function release(version, { relevant = true } = {}) {
     const test = proven(), ha = /enabled: true/.test(read('migace.yaml'));
-    mig(['release', version, ...(ha ? [relevant ? '--ha-relevant' : '--not-ha-relevant'] : [])]);
-    mig(['compile']);
+    // What ships is the script from before "mig release": 2026-12-31-release-with-a-changed-line-is-not-the-script-of-its-commit.md
+    const fingerprint = () => { mig(['compile']); return JSON.parse(read('build/migace/migration-script-pg.json')).fingerprint; }, shipped = fingerprint();
     fs.cpSync(path.join(P, 'build/migace'), path.join(OUT, version), { recursive: true });
+    mig(['release', version, ...(ha ? [relevant ? '--ha-relevant' : '--not-ha-relevant'] : [])]);
+    // The same script, now with the name of its release in it.
+    if (fingerprint() === shipped) { fs.cpSync(path.join(P, 'build/migace'), path.join(OUT, version), { recursive: true }); }
+    else { notes.push(`the script of ${version} is another one after "mig release"`); }
     fs.cpSync(path.join(P, 'schema'), path.join(OUT, version, 'schema'), { recursive: true });
     fs.copyFileSync(path.join(P, 'releases', `${version}.yaml`), path.join(OUT, version, 'release.yaml'));
     git('add', '-A'); git('commit', '-q', '-m', `Release ${version}`); git('tag', version);
@@ -154,7 +158,7 @@ function release(version, { relevant = true } = {}) {
     said.push(`RELEASE  ${git('branch', '--show-current').padEnd(4)} ${version}, from ${(made.compatible ?? []).map(each => each.release).join(' ') || 'nothing'}; ${test.trim().split('\n').at(-1)}`);
 }
 
-const { LINES } = await import('./story.mjs');
+const { LINES } = await import(process.env.STORY ?? './story.mjs');
 fs.cpSync(path.join(REPO, 'examples/bookshop/schema'), path.join(P, 'schema'), { recursive: true });
 fs.copyFileSync(path.join(REPO, 'examples/bookshop/migace.yaml'), path.join(P, 'migace.yaml'));
 fs.mkdirSync(path.join(P, 'migrations')); fs.writeFileSync(path.join(P, 'migrations/.gitkeep'), '');
