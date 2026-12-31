@@ -42,6 +42,7 @@ npm run test:cluster:docker
 - A full disk is no problem as long as some gigabytes are free: the cluster is started with limits for the disk that fit the computer of a developer.
 - Arguments go to the test runner: `node tools/cluster/in-docker.mjs -t "finish"`.
 - `tests/cluster/ways.test.ts` plays a first install, an upgrade, a `start` and a `finish` that fail, the refusals and the removal in each of the three ways, and writes what a host types and what is printed into `build/cluster-report/<way>.txt`.
+- `tests/cluster/pooler.test.ts` plays the sample behind PgBouncer in transaction mode, with `values-pooler.yaml`: the application connects through the pooler, its init container to PostgreSQL itself, and an upgrade whose migration would take the address of the pooler is refused by the chart.
 
 **On a cluster of your own:**
 

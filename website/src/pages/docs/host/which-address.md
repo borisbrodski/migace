@@ -68,7 +68,23 @@ This statement reached another session of the database than the statements befor
 
 Behind a pooler in transaction mode this usually comes with the first statements, before anything was changed.
 
-The question is asked before every step of the upgrade, not before every statement. If the session changes between two statements of one step, PostgreSQL itself answers, in its own words, that a function whose name starts with `pg_temp.migace_` does not exist, or that a configuration parameter whose name starts with `migace.` is not recognized. Both mean the same as the message above: the functions and the settings of a run live in its session, and this statement was in another one.
+The question is asked before every step of the upgrade, not before every statement. If the session changes between two statements of one step, PostgreSQL itself answers, in its own words. You then see one of these three, the second and the third with the name of another function or setting:
+
+```text
+ERROR: schema "pg_temp" does not exist
+```
+
+```text
+ERROR: function pg_temp.migace_step(unknown, unknown, unknown, unknown, integer, integer, unknown, text[], text[], unknown, text[], unknown, unknown, unknown) does not exist
+```
+
+```text
+ERROR: unrecognized configuration parameter "migace.failed"
+```
+
+Both mean the same as the message above: the functions and the settings of a run live in its session, and this statement was in another one. The advice is the same: connect to the server itself, and start the run again.
+
+Such a run cannot write down how it ended, because the session that noticed is not its own. In the table of runs it stays `running` until the pooler closes its session; the next run then records it as `interrupted` and goes on. Nothing is half done by this.
 
 The session in which the run began may still be open in the pooler, with the lock of the run. The next run waits for it and says so; see below.
 
@@ -94,6 +110,16 @@ The database is not broken by this. An application that starts meanwhile, and `s
 ```text
 The last run of the migration script on the schema … did not reach its own session on the primary…. Nothing is wrong with the database: run the migration script of this build again, on a connection to the server itself.
 ```
+
+## What the chart refuses
+
+In a cluster you can learn of a wrong address before a pod exists. The chart of the application has a value that says "the application connects through a pooler", `database.pooler: true` in the example. With it, `helm template`, `helm install` and `helm upgrade` fail when the address of the migration names the same server and port as the address of the application:
+
+```text
+database.pooler says that the application connects through a pooler, and migace.database.url leads to the same address (pgbouncer:6432). A migration does not go through a pooler: it needs one session of its own on the server. Set migace.database.url to the address of PostgreSQL itself.
+```
+
+The chart compares two values and asks no server. It cannot see a pooler that you did not tell it about. [The address of the database](/docs/host/chart-values/#the-address-of-the-database) shows the values.
 
 ## A wait that does not end
 

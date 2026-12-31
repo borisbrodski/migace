@@ -86,6 +86,30 @@ Whether a run may install the schema into an empty database: the value migace.in
 {{- end }}
 
 {{/*
+A migration does not go through a pooler. The value database.pooler of the chart of the application says that the
+application connects through one, at database.url. Then a container that migrates must have another address: the
+check holds the server and the port of migace.database.url against those of database.url, and the rendering fails
+when they are the same. A pod that only waits makes the start check, which is safe through a pooler, and is not held.
+*/}}
+{{- define "migace.direct" -}}
+{{- $application := .Values.database | default dict -}}
+{{- $own := (.Values.migace.database | default dict).url -}}
+{{- if and (eq (toString $application.pooler) "true") $own -}}
+{{- $through := required "database.url is the address of the application, which database.pooler says leads through a pooler: the chart holds migace.database.url against it" $application.url -}}
+{{- $server := include "migace.server" $own -}}
+{{- if eq $server (include "migace.server" $through) -}}
+{{- fail (printf "database.pooler says that the application connects through a pooler, and migace.database.url leads to the same address (%s). A migration does not go through a pooler: it needs one session of its own on the server. Set migace.database.url to the address of PostgreSQL itself." $server) -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/* The server and the port of a JDBC address, in small letters, with the port of PostgreSQL where the address names none. */}}
+{{- define "migace.server" -}}
+{{- $server := regexFind "//[^/?]*" (toString .) | trimPrefix "//" | lower -}}
+{{- if regexMatch ":[0-9]+$" $server }}{{ $server }}{{ else }}{{ $server }}:5432{{ end -}}
+{{- end }}
+
+{{/*
 The init containers of a pod of the application, for the pod template of every workload that uses the schema:
 
   spec:
@@ -285,6 +309,9 @@ The container with the runner, without its name. "run" says what it does:
 {{- $migace := .root.Values.migace -}}
 {{- $database := required "migace.database names the database: url, user and passwordSecret" $migace.database -}}
 {{- $waits := eq .run "wait" -}}
+{{- if not $waits -}}
+{{- include "migace.direct" .root -}}
+{{- end -}}
 {{- $wait := $migace.wait | default dict -}}
 {{- $secret := ternary ($wait.passwordSecret | default dict) ($database.passwordSecret | default dict) $waits -}}
 image: {{ required "migace.image is the image with the runner and the migration script: the image of the application" $migace.image | quote }}

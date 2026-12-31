@@ -33,6 +33,8 @@ The value `migace.start` says who runs the phase `start`.
 
 The phase `finish` is the same in all three: it is always your deliberate call.
 
+Where PgBouncer or another pooler stands before the database, the application may use it, and the migration does not. The init container, the Job and the runner of a host take the address of PostgreSQL itself. In the chart that is the value `migace.database.url`, beside the address of the application: [The address of the database](/docs/host/chart-values/#the-address-of-the-database) shows both, and [Which address a migration takes](/docs/host/which-address/) says why.
+
 The example has two ready sets of values, `values-automated.yaml` for the first way and `values-manual.yaml` for the second.
 
 ### A pod that waits

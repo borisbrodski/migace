@@ -56,17 +56,20 @@ Everything else you set once.
 
 Give the application `autosave=conservative` in its own address, as the example has it. When `start` adds a column, a statement that an older pod has prepared fails once for each connection, with `cached plan must not change result type`. With this setting the JDBC driver of PostgreSQL prepares the statement again and repeats it, and the pod loses no request.
 
-The application and the migration have an address each. `migace.database.url` is the one of the migration, for the init container, the Job and `finish`: it must lead to the server that takes writes itself, because a run needs one session of its own there. The address of the application is a value of the chart of the application; in the example it is `database.url`. It may lead through a pooler or to a proxy, and then the two differ:
+The application and the migration have an address each. `migace.database.url` is the one of the migration, for the init container, the Job and `finish`: it must lead to the server that takes writes itself, because a run needs one session of its own there. The address of the application is a value of the chart of the application; in the example it is `database.url`.
+
+Where PgBouncer or another pooler stands before the database, the application may use it, and the migration does not. The init container, the Job and the runner of a host take the address of PostgreSQL itself. Then the two addresses differ, and `database.pooler: true` tells the chart so:
 
 ```yml
 database:
+  pooler: true
   url: jdbc:postgresql://pgbouncer:6432/bookshop?autosave=conservative   # the application, through its pooler
 migace:
   database:
     url: jdbc:postgresql://postgresql-rw:5432/bookshop                   # the migration, to the primary itself
 ```
 
-The example has this as `values-pooler.yaml`. What a run says when its address is wrong is on [Which address a migration takes](/docs/host/which-address/).
+The example has this as `values-pooler.yaml`. With `database.pooler: true`, `helm template`, `helm install` and `helm upgrade` fail when `migace.database.url` names the same server and port as `database.url`: you learn it before a pod exists. With `migace.start: manual` nothing is held, because no container of the chart migrates then. Why a migration needs an address of its own, and what a run says when its address is wrong, is on [Which address a migration takes](/docs/host/which-address/).
 
 The user of `migace.database` is the one that may change the schema. The application can connect with another user, which has fewer rights: see [The rights that MIG-Ace needs](/docs/host/rights/).
 

@@ -113,7 +113,11 @@ Your `values.yaml` decides what a person gets who sets nothing. The example has 
 
 - `values-automated.yaml`: every pod runs the phase `start` in its init container, and `finish` is one command.
 - `values-manual.yaml`: no container may change the schema. A person runs both phases, the pods of a new release wait until `start` has run, and the application connects with a user of its own.
-- `values-pooler.yaml`: the application connects through a pooler, and its init container and `finish` connect to the primary itself. A migration needs one real session on the server that takes writes; the page of the host [Which address a migration takes](/docs/host/which-address/) says why.
+- `values-pooler.yaml`: the application connects through a pooler, and its init container and `finish` connect to the primary itself.
+
+Where PgBouncer or another pooler stands before the database, the application may use it, and the migration does not. The init container, the Job and the runner of a host take the address of PostgreSQL itself. A migration needs one real session on the server that takes writes; the page of the host [Which address a migration takes](/docs/host/which-address/) says why.
+
+The library chart helps your users with this, if your chart keeps two names of the example: `database.url` for the address of the application, and `database.pooler` for the word that this address leads through a pooler. With `database.pooler: true` the rendering fails when `migace.database.url` names the same server and port as `database.url`. A chart that names the address of its application in another way gets no such check.
 
 Ship such files with your chart when your users differ in this. What every value means for them is on their page, [The values of the chart](/docs/host/chart-values/).
 

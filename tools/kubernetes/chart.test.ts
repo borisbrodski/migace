@@ -393,6 +393,57 @@ describe.skipIf(!hasHelm)('The connection of the migration, beside that of the a
         expect(fs.readFileSync(path.join(EXAMPLE, 'values-pooler.yaml'), 'utf8')).not.toMatch(/^\s*password:/m);
     });
 
+    // M7.30-AC-05
+    describe('with the value database.pooler, which says that the application connects through a pooler', () => {
+        const POOLER = 'jdbc:postgresql://pgbouncer:6432/bookshop?autosave=conservative';
+        const behindAPooler = (values: Record<string, unknown> = {}) => rendered({ 'database.pooler': true, 'database.url': POOLER, 'migace.database.url': 'jdbc:postgresql://postgresql-rw:5432/bookshop', ...values });
+        const REFUSAL = 'database.pooler says that the application connects through a pooler, and migace.database.url leads to the same address';
+
+        test('values-pooler.yaml sets it, and the example without other values does not', () => {
+            expect(fs.readFileSync(path.join(EXAMPLE, 'values-pooler.yaml'), 'utf8')).toMatch(/^database:\n( {2}.*\n)* {2}pooler: true\n/m);
+            expect(fs.readFileSync(path.join(EXAMPLE, 'values.yaml'), 'utf8')).not.toMatch(/^ {2}pooler:/m);
+        });
+
+        test('renders when the migration has an address of its own', () => {
+            const pod = one(behindAPooler(), 'Deployment').spec.template.spec;
+
+            expect(urlOf(pod.initContainers[0].args)).toBe('jdbc:postgresql://postgresql-rw:5432/bookshop');
+        });
+
+        test('refuses a migration at the address of the application, and says why and what to set', () => {
+            expect(() => behindAPooler({ 'migace.database.url': POOLER })).toThrow(`${REFUSAL} (pgbouncer:6432). A migration does not go through a pooler: it needs one session of its own on the server. Set migace.database.url to the address of PostgreSQL itself.`);
+        });
+
+        test('refuses the same server and port with another database or other parameters behind it', () => {
+            expect(() => behindAPooler({ 'migace.database.url': 'jdbc:postgresql://pgbouncer:6432/bookshop' })).toThrow(REFUSAL);
+            expect(() => behindAPooler({ 'migace.database.url': 'jdbc:postgresql://PgBouncer:6432/bookshop?ssl=true' })).toThrow(REFUSAL);
+        });
+
+        test('reads an address without a port as the port 5432', () => {
+            expect(() => behindAPooler({ 'database.url': 'jdbc:postgresql://pooler/bookshop', 'migace.database.url': 'jdbc:postgresql://pooler:5432/bookshop' })).toThrow(`${REFUSAL} (pooler:5432)`);
+            expect(() => behindAPooler({ 'database.url': 'jdbc:postgresql://pooler:6432/bookshop', 'migace.database.url': 'jdbc:postgresql://pooler/bookshop' })).not.toThrow();
+        });
+
+        test('refuses in the way with a Job too, where the Job and the phase finish would go through the pooler', () => {
+            expect(() => behindAPooler({ 'migace.start': 'job', 'migace.database.url': POOLER })).toThrow(REFUSAL);
+        });
+
+        test('refuses nothing in the manual way, where no object of the chart migrates and a pod only waits with the start check', () => {
+            const values = { 'migace.start': 'manual', 'migace.database.url': POOLER, 'migace.wait': { user: 'bookshop_reader', passwordSecret: { name: 'bookshop-reader', key: 'password' } } };
+
+            expect(urlOf(one(behindAPooler(values), 'Deployment').spec.template.spec.initContainers[0].args)).toBe(POOLER);
+        });
+
+        test('says which value is missing when the chart cannot compare', () => {
+            expect(() => behindAPooler({ 'database.url': null })).toThrow('database.url is the address of the application, which database.pooler says leads through a pooler: the chart holds migace.database.url against it');
+            expect(() => behindAPooler({ 'migace.database.url': null })).toThrow('migace.database.url is the JDBC address of the database');
+        });
+
+        test('refuses nothing without the value: one server for both is the example', () => {
+            expect(() => rendered({ 'database.pooler': false })).not.toThrow();
+        });
+    });
+
     test('the example without other values has one server and no pooler: both addresses are that server', () => {
         const objects = rendered();
 

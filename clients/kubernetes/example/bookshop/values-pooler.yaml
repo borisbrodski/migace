@@ -7,7 +7,12 @@
 #   and the phase finish, connect to the primary itself: migace.database.url.
 # - The application only checks its schema at its start. That is one question and is safe through a pooler.
 # - The passwords are references to Secrets, as everywhere in the chart. Both accesses may use the same one.
+# - database.pooler: true tells the chart about the pooler, so that a wrong address fails at "helm template" and not
+#   in a pod.
 database:
+  # The application connects through a pooler. With this value the chart refuses to render when the migration would
+  # take the same address: migace.database.url must then lead to PostgreSQL itself.
+  pooler: true
   url: jdbc:postgresql://pgbouncer:6432/bookshop?autosave=conservative
   user: bookshop
   passwordSecret:

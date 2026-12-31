@@ -11,6 +11,7 @@ audience: host
 - **A database, and in it a schema, that are empty.** The default schema `public` of a new database is fine.
 - **A database user for the migration** who owns that schema, or may create tables in it. [The rights it needs](/docs/host/#the-rights-it-needs) has the list.
 - **The files of the release** and the runner, as [Upgrading from a command line](/docs/host/command-line/) shows them.
+- **The address of PostgreSQL itself.** Where PgBouncer or another pooler stands before the database, the application may use it, and the migration does not. The init container, the Job and the runner of a host take the address of PostgreSQL itself. [Which address a migration takes](/docs/host/which-address/) has your setup in a table.
 
 The commands below are those of the runner in a shell. In a cluster the same step is a value of the chart: see [A first install](/docs/host/kubernetes/#a-first-install).
 
