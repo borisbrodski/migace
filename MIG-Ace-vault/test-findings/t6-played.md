@@ -58,9 +58,33 @@ What the 3,835 runs through transaction mode said: 191 done, 78 nothing to do, 3
 | HAProxy, the primary dies in the middle of a data part, a replica is promoted | PostgreSQL 18.7: 5 tries; 15.20: 4 tries | **Works.** The run that is met ends with an error that does not say why ([finding](2026-12-31-runner-does-not-say-why-its-session-ended.md)). The same command before the promotion: "This server only reads: it is a replica …". After the promotion it goes on and ends, 9 of 9, no price wrong, nothing left to do. Once the replica had not even received the start of the run; the result was right too. |
 | The same with a replica that is empty | 1 try, by a mistake of my setup | **Refuses clearly:** "The schema public of the database bookshop is empty … This run does not install a new schema there, and changes nothing." |
 
+## More poolers, product as of e4461cf
+
+`tests/field/poolers/every-command.sh`: ten steps (install, `status`, `check`, dry run, `start`, `finish`, upgrade, a second run, `--always`, `psql`), five times each, through every entry, quiet and with `pgbench` beside it. PostgreSQL 18.7, pools of 2, the upgrade 1.1.0 to 2.0.0 of the tree. "Works" means exit code 0 and the same schema and state on the primary as without a pooler. After a step that failed, the same step ran on the primary itself. The images of Odyssey and of PgBouncer 1.8.1 are for another processor and ran emulated.
+
+| Pooler | Mode | Quiet, of 50 | Under load, of 50 |
+|---|---|---|---|
+| PgBouncer 1.8.1 | session | 50 work | 50 work |
+| PgCat 1.2.0 | session | 50 work | 50 work |
+| Odyssey 1.5.7 | session | 50 work | 50 work |
+| PgBouncer 1.8.1 | transaction | 50 work | 15 work, 20 refuse clearly, 15 unclear |
+| PgBouncer 1.26.2 | transaction | 50 work | 15 work, 13 refuse clearly, 22 unclear |
+| PgBouncer 1.26.2 | statement | 50 work | 15 work, 15 refuse clearly, 20 unclear |
+| Odyssey 1.5.7 | transaction | 50 work | 15 work, 16 refuse clearly, 19 unclear |
+| PgCat 1.2.0 | transaction | 15 work, 35 refuse clearly | 15 work, 24 refuse clearly, 11 unclear |
+| PgCat 1.2.0, which sends what reads to the replicas | transaction | 7 work, 21 refuse clearly; 22 do not count, my own setup had ended their sessions | 15 work, 35 refuse clearly |
+
+- **No step was wrong without a word, none waited without end, and on the primary every failed step then ended right.** Sometimes a lock that was left in the pool had to be ended first.
+- **The 15 that work under load** are `status`, `check` and the second run that finds nothing. `status` ends with exit code 0 there, and says that a run would stop, with the message of the pooler or with a raw one.
+- **Unclear** is the [known finding](2026-12-31-pooler-errors-without-the-pooler.md) in every case.
+- **In transaction mode the sessions of the application keep the settings of a run**, and with most poolers it then cannot write: [the finding](2026-12-31-status-through-a-pooler-makes-the-application-read-only.md). It is the heaviest one behind a pooler.
+- **A pool in session mode without a free place:** the runner waits without a word, and after two minutes ends with `No connection to the database: FATAL: query_wait_timeout`, which are the words of PgBouncer and not on the page. Rough; no finding of its own.
+
+**The sign of M7.30-AC-02, tried again** on other versions (`tests/field/poolers/number-of-the-session.mjs`, 100 connections for each entry): the server itself, a replica and HAProxy show the same number in 500 of 500; PgBouncer 1.8.1, 1.24.1 and 1.26.2, PgCat and Odyssey in every mode another one in 1,400 of 1,400. That is the coder's result. One thing to add for question 173: **through Pgpool-II the number is not always the same.** It was in 181 of 200 connections when the question reached the primary; the first connection of each process of Pgpool-II showed another one. With AC-03 as it stands, a run through Pgpool-II would be refused now and then, and not by a rule that a host could see.
+
 ## For the owner: what can be called supported
 
-- **Supported:** the primary itself; PgBouncer in session mode; HAProxy or any proxy that only passes a connection on, also over a failover.
+- **Supported:** the primary itself; PgBouncer, PgCat and Odyssey in session mode; HAProxy or any proxy that only passes a connection on, also over a failover.
 - **Must be refused, and is:** Pgpool-II with load balancing, by session or by statement. A replica.
 - **Must be refused, and is not always:** PgBouncer in transaction mode. No data was harmed in 1,127 tries, but a run seldom goes through, and what it says and leaves behind is a matter of luck. An outright refusal at the start (M7.30) answers all three findings at once.
 - **Cannot be told apart by MIG-Ace at the start:** a pool in transaction mode while nobody else uses it. It hands out the same session each time, and the run goes through.
@@ -69,5 +93,5 @@ What the 3,835 runs through transaction mode said: 191 done, 78 nothing to do, 3
 
 - **Setups 1, 2 (PostgreSQL alone as the comparison, PgBouncer)**, played in the round of 31 December above: point 4 of step C was the only part of this session's task; PgBouncer is not in the sandbox and cannot be installed from the mirror. The comparison runs (one run, two at once, a killed run) were played in T2 (plays 6, 8, Rl) and are not repeated.
 - **The cluster parts of T3, T1 and T4**: no Docker and no Kubernetes here.
-- **Odyssey, PgCat, PgBouncer in statement mode and with `server_reset_query_always`, the oldest PgBouncer, the load of T1 through the pool:** next. Setup 7, the cluster with a pooler, is in `t3-played.md`.
+- **PgBouncer with `server_reset_query_always`, two runs at once through PgCat and Odyssey, the load of T1 through the pool:** next. Setup 7, the cluster with a pooler, is in `t3-played.md`.
 - **AC-04 in the middle of a run** (a statement that a replica refuses after the run began): not played. It needs a proxy that spreads statements to several servers, or a run that starts on the primary and is sent to a replica mid-run; with one replica and no proxy there is no way to make a statement of a run land on the replica after the first check. The guard exists in the script (the error 25006 handler in databases/postgresql/src/script.ts) but was not exercised.
