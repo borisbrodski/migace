@@ -1,12 +1,12 @@
 {
   "linux": {
     "packages": {
-      "tests": 4901,
-      "most": 4901
+      "tests": 5043,
+      "most": 5043
     },
     "tools": {
-      "tests": 438,
-      "most": 438
+      "tests": 456,
+      "most": 456
     },
     "editor": {
       "tests": 14,
@@ -17,20 +17,20 @@
       "most": 22
     },
     "acceptance-slow": {
-      "tests": 9,
-      "most": 9
+      "tests": 12,
+      "most": 12
     },
     "mistakes-slow": {
-      "tests": 38,
-      "most": 38
+      "tests": 42,
+      "most": 42
     },
     "java": {
-      "tests": 418,
-      "most": 418
+      "tests": 433,
+      "most": 433
     },
     "server": {
-      "tests": 215,
-      "most": 215
+      "tests": 228,
+      "most": 228
     },
     "package": {
       "tests": 22,
@@ -45,8 +45,8 @@
       "most": 23
     },
     "vscode": {
-      "tests": 19,
-      "most": 19
+      "tests": 23,
+      "most": 23
     }
   },
   "win32": {
@@ -55,16 +55,16 @@
       "most": 12
     },
     "vscode": {
-      "tests": 19,
-      "most": 19
+      "tests": 23,
+      "most": 23
     },
     "packages": {
-      "tests": 4900,
-      "most": 4900
+      "tests": 5042,
+      "most": 5042
     },
     "tools": {
-      "tests": 438,
-      "most": 438
+      "tests": 456,
+      "most": 456
     },
     "editor": {
       "tests": 14,
@@ -75,20 +75,20 @@
       "most": 22
     },
     "acceptance-slow": {
-      "tests": 9,
-      "most": 9
+      "tests": 12,
+      "most": 12
     },
     "mistakes-slow": {
-      "tests": 38,
-      "most": 38
+      "tests": 42,
+      "most": 42
     },
     "java": {
-      "tests": 417,
-      "most": 417
+      "tests": 432,
+      "most": 432
     },
     "server": {
-      "tests": 215,
-      "most": 215
+      "tests": 228,
+      "most": 228
     },
     "package": {
       "tests": 22,
@@ -101,16 +101,16 @@
   },
   "darwin": {
     "vscode": {
-      "tests": 19,
-      "most": 19
+      "tests": 23,
+      "most": 23
     },
     "packages": {
-      "tests": 4901,
-      "most": 4901
+      "tests": 5043,
+      "most": 5043
     },
     "tools": {
-      "tests": 405,
-      "most": 405
+      "tests": 413,
+      "most": 413
     },
     "editor": {
       "tests": 14,
@@ -121,20 +121,20 @@
       "most": 22
     },
     "acceptance-slow": {
-      "tests": 9,
-      "most": 9
+      "tests": 12,
+      "most": 12
     },
     "mistakes-slow": {
-      "tests": 38,
-      "most": 38
+      "tests": 42,
+      "most": 42
     },
     "java": {
-      "tests": 418,
-      "most": 418
+      "tests": 433,
+      "most": 433
     },
     "server": {
-      "tests": 215,
-      "most": 215
+      "tests": 228,
+      "most": 228
     },
     "package": {
       "tests": 22,
