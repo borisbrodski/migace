@@ -6,7 +6,7 @@
 
 ## For the owner
 
-- **1,765 walks with 21,823 steps found two defects and no lost value.** A walk installs a release and then does what chance says: `start`, `finish`, a full run, by the runner or by `psql`, of any release of the tree, also of one that does not fit; a session of a run is ended in the middle; an administrator adds things by hand; the applications of the releases that may run work in between. A model says after each step what must be true.
+- **1,885 walks with 23,227 steps found two defects and no lost value.** A walk installs a release and then does what chance says: `start`, `finish`, a full run, by the runner or by `psql`, of any release of the tree, also of one that does not fit; a session of a run is ended in the middle; an administrator adds things by hand; the applications of the releases that may run work in between. A model says after each step what must be true.
 - **The first defect:** the old script without phases says "up to date" also after a `start` that failed. It is part of [this finding](2026-12-31-old-script-without-phases-says-up-to-date-in-an-upgrade.md). The walks now know it and go around it.
 - **The second defect** came with the second tree: after a full run that is refused as "too old", [the version that serves cannot start any more](2026-12-31-too-old-locks-out-the-version-that-serves.md). The walks leave such a run out now.
 - **After the first `mig archive` no dry run can be made, and `status` says that the upgrade would stop**: [the finding](2026-12-31-no-dry-run-and-no-status-after-an-archive.md). It came out of the comparison below. The walks had met it and only noted the code; now they ask for it.
