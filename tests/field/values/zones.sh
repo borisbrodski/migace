@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# zones.sh — one script, sent from computers in several time zones to a server in another: is every time the same afterwards? (M7.39-AC-06)
+# MIG=<mig.mjs> RUNNER=<migace-runner> [POSTGRESQL=18] zones.sh
+set -euo pipefail
+W="$(mktemp -d)"; N="migace-pg-zones-$$"; P=55993; trap 'podman rm -f "$N" > /dev/null 2>&1; rm -rf "$W"' EXIT
+podman run -d --rm --name "$N" --memory 400m --memory-swap 400m -e POSTGRES_PASSWORD=throwaway -e TZ=Asia/Tokyo -e PGTZ=Asia/Tokyo -p "127.0.0.1:$P:5432" "docker.io/library/postgres:${POSTGRESQL:-18}" -c timezone=Asia/Tokyo > /dev/null
+for _ in $(seq 60); do podman exec "$N" pg_isready -q -h 127.0.0.1 && break; sleep 1; done; export MIGACE_USER=postgres MIGACE_PASSWORD=throwaway
+sql() { podman exec -i "$N" psql -U postgres -X -q -At -d "$1"; }
+BEFORE='create table visit (id bigint primary key, at timestamp(6), day timestamptz, told varchar(40));'; AFTER='create table visit (id bigint primary key, at timestamptz(6), day timestamp, told varchar(40), moment timestamptz);'
+project() { # folder, lines of migace.yaml
+    mkdir -p "$W/$1/migrations" "$W/$1/schema"; cd "$W/$1"; printf 'dialects: [ postgresql ]\nname: bookshop\n%b' "$2" > migace.yaml; echo "$BEFORE" > schema/101.sql; node "$MIG" baseline 1.0.0 --no-llm > /dev/null; node "$MIG" release 1.0.0 ${3:+--ha-relevant} > /dev/null; if [ -n "${3:-}" ]; then node "$MIG" ha-baseline 1.0.0 > /dev/null; fi; node "$MIG" compile > /dev/null; cp build/migace/migration-script-pg.sql old.sql
+    echo "$AFTER" > schema/101.sql; printf 'migration: 20270102-0900-visit\nuid: 01MB7XFQKTTZD3EZ1C9XAPVC5B\ndoc: Times with a zone\n\nparts:\n  - told-before:\n      native:\n        postgresql: update visit set told = at::timestamptz::text\n\n  - at-with-a-zone:\n      do: alter table visit alter column at type timestamptz(6)\n\n  - day-without-a-zone:\n      do: alter table visit alter column day type timestamp\n\n  - moment:\n      do: alter table visit add column moment timestamptz\n\n  - moment-filled:\n      native:\n        postgresql: update visit set moment = timestamptz %s\n' "'2027-07-01 12:00'" > migrations/20270102-0900-visit.migql.yaml
+    node "$MIG" release 1.1.0 > release.log 2>&1 || { cat release.log; return 1; }; node "$MIG" compile | grep -iE 'warning|error' | head -4 || true; cp build/migace/migration-script-pg.sql new.sql; cd - > /dev/null; }
+rows="insert into visit values (1, '2027-01-01 12:00', '2027-01-01 12:00+00', null), (2, '2026-07-01 00:30', '2026-07-01 00:30+00', null), (3, '2026-10-25 02:30', '2026-10-25 00:30+00', null), (4, '2026-03-29 02:30', '2026-03-29 01:30+00', null), (5, null, 'infinity', null)"
+show="set timezone = 'UTC'; select string_agg(concat_ws(' ', id, at, day, told, moment), ' / ' order by id) from visit"
+play() { # project, database, zone or psql:zone
+    sql postgres <<< "create database $2"; export MIGACE_URL="jdbc:postgresql://127.0.0.1:$P/$2"; "$RUNNER" migrate --install --yes "$W/$1/old.sql" > /dev/null 2>&1; sql "$2" <<< "$rows"
+    case "$3" in psql:*) { echo "select 'zone before: ' || current_setting('timezone');"; cat "$W/$1/new.sql"; echo "select 'zone after: ' || current_setting('timezone');"; } | podman exec -i -e PGTZ="${3#psql:}" "$N" psql -U postgres -X -q -At -d "$2" > "$W/out" 2>&1 || true ;;
+        *) TZ="$3" JAVA_OPTS="-Duser.timezone=$3" "$RUNNER" migrate --yes "$W/$1/new.sql" > "$W/out" 2>&1 || true ;; esac
+    printf '%-22s %s\n' "$3" "$(sql "$2" <<< "$show")"; grep -iE 'zone|ERROR|Stopped' "$W/out" | sed 's/^/    /' | head -4 || true; }
+echo "== the default"; project plain ''; i=0; for z in UTC Europe/Berlin America/New_York psql:Asia/Tokyo psql:America/New_York; do i=$((i + 1)); play plain "d$i" "$z"; done
+echo "== postgresql.time-zone: Europe/Berlin"; project berlin 'postgresql:\n  time-zone: Europe/Berlin\n'; for z in UTC America/New_York psql:Asia/Tokyo; do i=$((i + 1)); play berlin "d$i" "$z"; done
+for bad in Europe/Berlln "'+02:00'" EST US/Eastern; do echo "== postgresql.time-zone: $bad"; mkdir -p "$W/bad$i/migrations" "$W/bad$i/schema"; (cd "$W/bad$i"; printf 'dialects: [ postgresql ]\nname: bookshop\npostgresql:\n  time-zone: %s\n' "$bad" > migace.yaml; echo "$BEFORE" > schema/101.sql; (node "$MIG" baseline 1.0.0 --no-llm && node "$MIG" release 1.0.0 && node "$MIG" compile) 2>&1 | grep -iE 'zone|error' | head -3 || true; if [ -f build/migace/migration-script-pg.sql ]; then sql postgres <<< "create database b$i"; MIGACE_URL="jdbc:postgresql://127.0.0.1:$P/b$i" "$RUNNER" migrate --install --yes build/migace/migration-script-pg.sql 2>&1 | grep -iE "zone|error|Done|Stopped" | head -2 || true; fi); i=$((i + 1)); done
