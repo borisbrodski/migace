@@ -38,3 +38,5 @@ The generator of values has no case for `oid`. Any number does: no key refers to
 ## The scenario as data
 
 `create table picture (id bigint not null, image oid not null, primary key (id));`, an empty `migrations/`, `mig baseline 1.0.0`. With entities: `tests/field/first-hour/first-hour.mjs Lob`.
+
+**Tried again on 1be5f25, 2027-01-01:** corrected: the baseline has the number 1. That number, which I proposed, stands in the way later, when the large object becomes a text: [[2027-01-01-lob-to-text-keeps-the-number-and-is-proven]].

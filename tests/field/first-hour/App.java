@@ -112,7 +112,7 @@ public final class App {
     /** One transaction. What it did is said when it is committed, and what refused it in place of that. */
     void transaction(String what, Work work) {
         told.clear();
-        try (EntityManager m = f.createEntityManager()) {
+        try (var held = new Held(f.createEntityManager())) { var m = held.m();
             m.getTransaction().begin();
             try { work.in(m); m.getTransaction().commit(); long now = System.currentTimeMillis() * 1000 + (System.nanoTime() / 1000) % 1000;
                 for (String[] each : told) { say("{\"t\":" + now + ",\"op\":\"" + each[0] + "\",\"e\":\"" + each[1] + "\",\"id\":" + quoted(each[2]) + (each[3] == null ? "" : ",\"v\":" + each[3]) + "}"); } }
@@ -142,7 +142,7 @@ public final class App {
     void remove() { for (Class<?> each : entities) { if (abstractOne(each) || referred.contains(each)) { continue; }
         transaction("delete " + each.getSimpleName(), m -> { Object key = own(m, each); if (key == null) { return; } Object one = m.find(each, key); if (one != null) { m.remove(one); m.flush(); told.add(new String[] {"delete", each.getSimpleName(), text(key, 0), null}); } }); } }
     void read() throws Exception {
-        try (EntityManager m = f.createEntityManager()) {
+        try (var held = new Held(f.createEntityManager())) { var m = held.m();
             m.getTransaction().begin(); Set<String> seen = new HashSet<>();
             for (Class<?> each : entities) { for (Object one : m.createQuery("select e from " + f.getMetamodel().entity(each).getName() + " e", Object.class).getResultList()) {
                 Object real = org.hibernate.Hibernate.unproxy(one); String line = "{\"op\":\"read\",\"e\":\"" + real.getClass().getSimpleName() + "\",\"id\":" + quoted(text(id(real), 0)) + ",\"v\":" + json(real) + "}"; if (seen.add(real.getClass().getSimpleName() + id(real))) { say(line); } } }
@@ -168,8 +168,8 @@ public final class App {
             if (refers(each)) { refer(m, one, each, depth); continue; }
             // @EmbeddedId beside @MapsId: an empty key that Hibernate fills.
             Object value = !mandatory(each) && row % 5 == 0 ? null : value(each.getGenericType(), each, m, depth);
-            if (Collection.class.isAssignableFrom(each.getType()) && again && each.get(one) != null && value != null && !each.isAnnotationPresent(org.hibernate.annotations.JdbcTypeCode.class)) { @SuppressWarnings("unchecked") var now = (Collection<Object>) each.get(one); now.clear(); now.addAll((Collection<?>) value); }
-            else if (Map.class.isAssignableFrom(each.getType()) && again && each.get(one) != null && value != null && !each.isAnnotationPresent(org.hibernate.annotations.JdbcTypeCode.class)) { @SuppressWarnings("unchecked") var now = (Map<Object, Object>) each.get(one); now.clear(); now.putAll((Map<?, ?>) value); }
+            if (Collection.class.isAssignableFrom(each.getType()) && again && each.get(one) != null && value != null && Arrays.stream(each.getAnnotations()).noneMatch(a -> a.annotationType().getSimpleName().equals("JdbcTypeCode"))) { @SuppressWarnings("unchecked") var now = (Collection<Object>) each.get(one); now.clear(); now.addAll((Collection<?>) value); }
+            else if (Map.class.isAssignableFrom(each.getType()) && again && each.get(one) != null && value != null && Arrays.stream(each.getAnnotations()).noneMatch(a -> a.annotationType().getSimpleName().equals("JdbcTypeCode"))) { @SuppressWarnings("unchecked") var now = (Map<Object, Object>) each.get(one); now.clear(); now.putAll((Map<?, ?>) value); }
             else { each.set(one, value); }
         }
         for (Class<?> at = one.getClass(); at != Object.class; at = at.getSuperclass()) { try { Method sample = at.getDeclaredMethod("sample", int.class); sample.setAccessible(true); sample.invoke(one, row); break; } catch (NoSuchMethodException e) { /* most have none */ } }
@@ -239,4 +239,7 @@ public final class App {
         }
     }
     static String quoted(String s) { StringBuilder b = new StringBuilder("\""); for (char c : s.toCharArray()) { if (c == '"' || c == '\\') { b.append('\\').append(c); } else if (c < 32 || c > 126) { b.append(String.format("\\u%04x", (int) c)); } else { b.append(c); } } return b.append('"').toString(); }
+
+    /** An EntityManager that closes itself: the one of Hibernate 5 does not say that it can. */
+    record Held(EntityManager m) implements AutoCloseable { @Override public void close() { m.close(); } }
 }

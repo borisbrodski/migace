@@ -45,7 +45,7 @@ Always. `@Lob byte[]` to `byte[]` (`oid` to `bytea`) does not convert by itself,
 
 ## What I think the cause is
 
-`oid` to text is a cast of the number. For a column of the type `oid` the `todo` could say what stands in it, "the numbers of large objects; the cast keeps the number, not the content", with the statements that read the content. And the generated row could have a real large object, `lo_from_bytea(0, …)`, so that a conversion that reads it can be proven.
+`oid` to text is a cast of the number. For a column of the type `oid` the `todo` could say what stands in it, "the numbers of large objects; the cast keeps the number, not the content", with the statements that read the content. And the generated row could have a real large object, `lo_from_bytea(0, …)`, so that a conversion that reads it can be proven. The number 1 was my own advice in [[2026-12-31-first-baseline-stops-at-a-lob]], "any number does"; it was too short a thought.
 
 ## The scenario as data
 

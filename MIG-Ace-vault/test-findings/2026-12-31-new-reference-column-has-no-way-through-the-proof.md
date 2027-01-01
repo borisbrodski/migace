@@ -110,3 +110,5 @@ Two things:
 ```json
 { "project": "examples/bookshop", "ha": true, "change": "book.supplier_id references a new table supplier", "then": ["mig make --batch --no-llm", "mig test", "phase: finish at the foreign key", "mig test"] }
 ```
+
+**Tried again on 1be5f25, 2027-01-01:** corrected. Four releases in a row, a reference to a supplier, a plain column, a reference to a publisher, a reference of the book to itself, each as `mig make` wrote it: proven, with one to four walks. When the reference to the publisher becomes unique afterwards, the proof asks for what real data needs as well, a clean-up of the duplicates in `finish` before the constraint, and then it is proven.

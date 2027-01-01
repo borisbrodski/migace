@@ -83,3 +83,5 @@ It is right only while the new version does not change the day of an order that 
 ## The scenario as data
 
 `tests/field/make/split-in-phases.sh <folder of tests/field/conditions/build.sh>`; with `AGAIN=yes` the second copy. The changed type: `tests/field/make/type-in-two-releases.sh`, with the same arguments.
+
+**Tried again on 1be5f25, 2027-01-01:** corrected. The copy once in `start`: the walk fails and names the column, the part and the two kinds of values that did not arrive. The way of the page, once more in `finish`: proven. The `todo` says it too. No copy at all, the drop in `finish`: proven, as the page says for a column that may go.

@@ -61,3 +61,5 @@ None of the severities fits well: nothing is broken in a database, but a new use
 ## The scenario as data
 
 `schema/101.sql`: `create table address (id bigint not null, kind varchar(10) not null, primary key (id), constraint ck_kind check (kind in ('home', 'work')));`, `migace.yaml`: `dialects: [postgresql]`, an empty folder `migrations/`; `mig baseline 1.0.0`.
+
+**Tried again on 1be5f25, 2027-01-01:** corrected. All shapes of the table above give a baseline that is proven, and around them: an optional list, a list or a range with `unique`, a list of one value with `unique`, `k = 'A' or k = 'B'`, `t < 0`, a date after 2030, `char_length(c) = 5`, a regular expression, `code = upper(code)`. For `x1 < x2` no row can be made, the baseline is written without one, and the message says how to give it.

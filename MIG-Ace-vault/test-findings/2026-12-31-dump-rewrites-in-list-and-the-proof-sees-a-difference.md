@@ -59,3 +59,5 @@ restored:  CHECK (((place)::text = ANY (ARRAY[('HALL'::character varying)::text,
 ## The scenario as data
 
 The table and the commands above. `tests/field/first-hour/first-hour.mjs Enum Single` meets it with entities.
+
+**Tried again on 1be5f25, 2027-01-01:** corrected for a check and for the condition of an index: release, `mig baseline 1.1.0 --release 1.1.0`, "Proven". Not for a view, a trigger with `when`, a computed column and an expression of an index, where already the first baseline fails: [[2027-01-01-view-with-a-list-of-values-is-never-proven]].
