@@ -7,23 +7,23 @@ spec: T14
 
 Nothing of a project is in this repository, only the scripts in `tests/field/ports/<project>/`, which fetch it. The data is made up, and made by the application itself.
 
-| | Spring PetClinic | The sample application of JHipster | Keycloak |
-|---|---|---|---|
-| Licence, what of it | Apache License 2.0; 43beff9 (6 January 2022) to 3be767b (14 December 2026) | Apache License 2.0; v2.20.0 (25 August 2015) to v10.0.0-beta.0 (2026) | Apache License 2.0; 20.0.5 (March 2023) to 26.8.4, source 25276df |
-| Tables, migrations | 7 tables; no migration tool: a `schema.sql` with `if not exists`, run at every start | 10 tables, later 7; Liquibase, whose six files are written anew in every version | 90 tables, later 99; Liquibase, 17 files in this stretch and 19 classes in Java |
-| Releases replayed | 4, which are all states of its schema for PostgreSQL | 10 | 9 of 10; 22.0.5 has the schema of 21.1.2 |
-| 1. The first hour | its two files taken as they are, 0 statements refused; rows in 1 of 7 tables until [the sequences stand behind its rows](2027-01-01-rows-of-schema-with-their-keys-leave-the-sequence-at-one.md) | the file of `pg_dump` taken as it is, but for [two lines](2027-01-01-schema-file-of-pg-dump-stops-at-restrict.md); rows in all tables | the file of `pg_dump` taken as it is; rows of the baseline written by the server itself |
-| 2. The history | 3 steps, 10 parts, no `todo`; 2 steps right, 1 [right by hand](2027-01-01-unique-constraint-stops-at-the-rows-that-the-tool-wrote-before.md) | 9 steps, 64 parts, 20 `todo`; 3 steps right as made or with "yes" to each `todo`, 6 right by hand, 0 not possible | 8 steps, 173 parts, 4 `todo`; 1 step right as made, 7 right by hand, 0 not possible |
-| 3. The real upgrade | right, PostgreSQL 15 and 18: every row, and the schema of a new database | the same | right, PostgreSQL 17 and 18: schema and every row as by its own way |
-| 4. Rolling | not played: no middle size | not played | right for two steps, 7,896 requests, 1 wrong answer; one change [has no way](2027-01-01-wider-key-has-no-way-through-a-rolling-upgrade.md) |
-| 5. A year | not played | not played | not played |
-| Product, my time | ac82f09, a quarter of an hour | ac82f09, 25 minutes | eab04e0 to 417b7e4, about two hours |
+| | Spring PetClinic | The sample application of JHipster | Keycloak | Mastodon |
+|---|---|---|---|---|
+| Licence, what of it | Apache License 2.0; 43beff9 (6 January 2022) to 3be767b (14 December 2026) | Apache License 2.0; v2.20.0 (25 August 2015) to v10.0.0-beta.0 (2026) | Apache License 2.0; 20.0.5 (March 2023) to 26.8.4, source 25276df | AGPL-3.0; v3.5.19 (the line of 2022) to v5.0.4, source ba8e15a |
+| Tables, migrations | 7 tables; no migration tool: a `schema.sql` with `if not exists`, run at every start | 10 tables, later 7; Liquibase, whose six files are written anew in every version | 90 tables, later 99; Liquibase, 17 files in this stretch and 19 classes in Java | 84 tables, later 125, 357 indexes, 94 of them unique and not one a constraint, three materialized views; 268 migrations of Rails in this stretch, about 64 of them change rows |
+| Releases replayed | 4, which are all states of its schema for PostgreSQL | 10 | 9 of 10; 22.0.5 has the schema of 21.1.2 | 9 of 10; 4.1.25 has the schema of 4.0.15 |
+| 1. The first hour | its two files taken as they are, 0 statements refused; rows in 1 of 7 tables until [the sequences stand behind its rows](2027-01-01-rows-of-schema-with-their-keys-leave-the-sequence-at-one.md) | the file of `pg_dump` taken as it is, but for [two lines](2027-01-01-schema-file-of-pg-dump-stops-at-restrict.md); rows in all tables | the file of `pg_dump` taken as it is; rows of the baseline written by the server itself | the file of `pg_dump` needed four changes, see below; 31 entries of test data by hand |
+| 2. The history | 3 steps, 10 parts, no `todo`; 2 steps right, 1 [right by hand](2027-01-01-unique-constraint-stops-at-the-rows-that-the-tool-wrote-before.md) | 9 steps, 64 parts, 20 `todo`; 3 steps right as made or with "yes" to each `todo`, 6 right by hand, 0 not possible | 8 steps, 173 parts, 4 `todo`; 1 step right as made, 7 right by hand, 0 not possible | 8 steps, 462 parts, 33 `todo`; 0 steps right as made, 8 right by hand, **1 change not possible**: a value that the application encrypts |
+| 3. The real upgrade | right, PostgreSQL 15 and 18: every row, and the schema of a new database | the same | right, PostgreSQL 17 and 18: schema and every row as by its own way | right, PostgreSQL 17 and 18: every row but one flaw of its own way; the newest server serves on both |
+| 4. Rolling | not played: no middle size | not played | right for two steps, 7,896 requests, 1 wrong answer; one change [has no way](2027-01-01-wider-key-has-no-way-through-a-rolling-upgrade.md) | not played |
+| 5. A year | not played | not played | not played | not played |
+| Product, my time | ac82f09, a quarter of an hour | ac82f09, 25 minutes | eab04e0 to 417b7e4, about two hours | d450c76, most of an evening |
 
 ## Spring PetClinic
 
 Its oldest application for PostgreSQL made the database, and forty owners with eighty pets were put in through its forms. Then the same database went two ways to the schema of today:
 
-| | By MIG-Ace, 1.0.0 to 1.3.0 | By PetClinic itself: its newest application starts on it |
+| | By MIG-Ace, 1.0.0 to 1.3.0 | By PetClinic itself: its newest application starts on it | Mastodon |
 |---|---|---|
 | Rows | all there, unchanged | all there, unchanged |
 | The schema, against a new database | the same | **seven indexes twice**, because they got names and `create index if not exists` makes them again; **two columns still mandatory**, because `create table if not exists` changes no table |
@@ -138,6 +138,61 @@ The ledger of Liquibase has to be brought up to date between `start` and the fir
 
 To play it again, with the images at hand: `states.mjs`, `fill.mjs`, `../replay.mjs`, `../real-baseline.mjs`, `../replay.mjs` with `BASELINE=`, `upgrade.mjs`; ten minutes.
 
+## Mastodon
+
+The first large one: ten official images, v3.5.19 to v5.0.4, MIG-Ace d450c76. 84 tables become 125. `states.mjs` lets each image load its schema and takes `pg_dump --schema-only`, `replay.mjs` makes the releases.
+
+**The first hour** had more in its way than with the three before:
+
+1. `pg_dump` writes `public.` in front of functions and views, and that is refused, with a clear message.
+2. It writes `WITH NO DATA` at each materialized view, so nobody can read the view on a new installation.
+3. Five tables take their key from a function of the project, `timestamp_id('accounts')`, and [the install stops at it](2027-01-01-default-that-calls-a-function-of-the-project-stops-the-install.md). `ready.mjs` writes the expression of the function into the default.
+4. `mig baseline` cannot make a second row where a unique column has the default `''`, and no value of the type `inet`. 31 entries by hand, `rows.yaml`.
+
+**The history:** 462 parts from `mig make`. 429 stayed as they were, 28 I changed, 5 went, 57 came by hand. `mig test` took 4 seconds at the start and 39 at the end.
+
+| Step | `mig make` | By hand |
+|---|---|---|
+| 4.0.15 | 51 parts, 1 `todo` | the words of the filters move to their table; the rights become roles; the log of the moderators gets names; two times equal rows before a unique index |
+| 4.1.25 | 0 parts | |
+| 4.2.29 | 40 parts | the wishes of a user, from rows with YAML to one JSON |
+| 4.3.23 | 87 parts, 4 `todo` | four times equal rows before a unique index; the view over the view; who may write to whom; the rights of the applications; [a sequence that is gone already](2027-01-01-table-with-a-bigserial-key-cannot-be-removed.md) |
+| 4.4.33 | 133 parts, 27 `todo` | rows without an owner go, 26 times |
+| 4.5.26 | 18 parts | the old accounts keep their kind of address; 23 names that nobody gets; settings |
+| 4.6.16 | 56 parts | themes, and a right |
+| 4.7.10 | 28 parts | the address of an account, null and unique; [the view over the view](2027-01-01-materialized-view-over-another-one-is-forgotten.md) again |
+| 5.0.4 | 49 parts, 1 `todo` | a relay finds its account; JSON becomes a table; a guard for the keys |
+
+**What the proof found, and people had found before it.** At 4.0 I copied the words of the filters with their ids, as Mastodon did in its migration 20220613110711. The proof went red: the next word gets a number that is taken. Mastodon repaired exactly that six weeks later, with 20220729171123. And at three new unique indexes the proof stopped and asked what becomes of equal rows. For five more I wrote the part without waiting for it, as Mastodon did in its own migrations.
+
+**What the proof did not find.** With all of it green I compared the rows with those of Mastodon's own upgrade for the first time, and six tables were different:
+
+| Gone or wrong | Why nobody said so |
+|---|---|
+| every old account had `id_scheme` 1, so the address of its actor would change for all other servers | a new column with a default: the rows that exist get the default of the new rows. Mastodon adds it with 0 and then sets the default to 1 |
+| the wishes of every user: language, theme, who sees a post. My filled database had none of them, only `{}` against an empty value led me to it | a move inside text. `settings` stayed as it was, until my own part removed the rows at 4.4 |
+| who may write to whom, 23 blocked names, the right to invite | rows that come with a release |
+| names in the log held the content of an old column | my mistake: I let a script say "yes" to "Is this a rename?". `mig make` proposes "no" |
+
+After seven more parts there was one difference left, and it is Mastodon's: its migration of the wishes writes a key without a name, `"": true`, for each user who ever saved the page, because the old `digest` has no new name.
+
+**What SQL cannot do.** At 4.7 the private key of each account moves to another table, encrypted with a secret of the application, and at 5.0 the old column goes. `mig make` writes `drop column private_key`, and the proof is green. With that alone no old account could sign again. The way: migrate to 4.7.10, let the image of 4.7.10 run that one migration, migrate to 5.0.4. In front of the `drop column` stands a part in native SQL that raises an error while a key is left. It works: without the step of the application the run stops there, and all 41 keys are still in place.
+
+**The upgrade.** 3.5.19 filled a database through its API, 40 people with 459 posts, polls, filters, lists and likes, and 20 of them with wishes of their own. Two ways to 5.0.4:
+
+| | By MIG-Ace | By Mastodon itself |
+|---|---|---|
+| Time, PostgreSQL 17 | 1.6 s, the step of the application 4.1 s, 1.0 s | 4.1 s; 3 to 4 s of any such call are the start of Rails |
+| Against the schema of a new database | no difference | four names of indexes and keys are others, and a sequence is left over |
+| Rows | 3,322 compared, two tables differ: the key without a name, and `updated_at` of four rows of the log | |
+| The newest server | serves; posts, likes, lists, filters, wishes read for 39 people; a new post, a like | the same numbers; no error in either log |
+
+**Seen on the way, in Mastodon:** its clean-up of 4.7 deletes accounts without an address, and five foreign keys in four tables did not cascade at that point. If such an account had a collection, the migration would stop. I have read that, and not played it.
+
+**Not ported:** the rows of the two former materialized views, which the application computes again; two-factor secrets, which Ruby encrypts anew (nobody in the filled database has one); the language code of Kurmanji; domains in capitals.
+
+To play it again: `states.mjs`, `ready.mjs`, `fill.mjs`, `answers.py`, `../replay.mjs` with `ROWS=`, `upgrade.mjs`; about fifteen minutes with the images at hand.
+
 ## For the showcase
 
-Not yet a proposal: three of five projects, and no large one. **Keycloak is ahead.** Everybody knows it, its history has all kinds of changes, its own way is a good one, and the result is the same to the last row. The sample of JHipster has the sharper story: eleven years, renames that come back, a key that gets shorter, and a newest application that refuses its own older database. PetClinic has something to show, because its own upgrade leaves a database on which its newest application cannot save a pet. It is small, and it has no change with data in its history.
+Not yet a proposal: four of five projects, one of them large. **Keycloak is still ahead,** because its licence allows to show parts of the schema, its history has all kinds of changes, and the result is the same to the last row. **Mastodon has the best story:** the proof finds on the first day what its team found after six weeks. But it is under the AGPL, so its schema cannot stand in an example under Apache 2.0, and a good half of the work are moves of data that one has to know of. It is the better blog article than example. The sample of JHipster has eleven years, renames that come back, a key that gets shorter, and a newest application that refuses its own older database. PetClinic has something to show, because its own upgrade leaves a database on which its newest application cannot save a pet. It is small, and it has no change with data in its history.
