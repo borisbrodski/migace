@@ -42,7 +42,7 @@ I found no way through, and no setting for the rule. What is left to a developer
 
 ## How often
 
-Every time, in a project without rolling upgrades; I did not play it with them. Such a check is ordinary: a customer with an email or a phone, an order line with a book or a voucher, a payment with one of three references. An application with inheritance in one table has them as a matter of course.
+Every time. With rolling upgrades I played one form: a check `s is not null` comes in `finish`, behind the `update` that fills the column, with the row `{ s: 'x' }` (`checks-later.mjs 'not null as'`). The same message. Such a check is ordinary: a customer with an email or a phone, an order line with a book or a voucher, a payment with one of three references. An application with inheritance in one table has them as a matter of course.
 
 ## What I think the cause is
 
