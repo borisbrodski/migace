@@ -128,3 +128,7 @@ Page: *Generated snippets* has the row of the `todo`. Breaks: `tools/break-serie
 **Still to do of AC-10:** the story as a scenario of `tests/mistakes/`, whose form has no archive and no second run of a script yet, and the second run by `psql` in `migql/test/server/psql.test.ts`. AC-11 is not begun.
 
 Breaks: `tools/break-series/breaks/m7-40-a-script-that-is-sent-twice.json`.
+
+## A job that never started
+
+The run of `7d2c028` ended red with nothing wrong in it: its job `samples (macos-latest)` waited 57 minutes for a computer and was cancelled before a step ran. Such a job has no log, GitHub answers "not found" for it, and `node tools/workflow-result.mjs` ended with that error in place of the result. The tool now names such a job, "cancelled before a step ran; it has no log. Run it again.", and asks for no log (`failedJobs` in `tools/workflow-result/result.mjs`). The job was started again through the API of GitHub.

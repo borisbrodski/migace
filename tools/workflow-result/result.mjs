@@ -34,12 +34,17 @@ export function failedTests(log) {
 
 /** The jobs of a run that failed, each with its failed steps and tests. `github.log` is asked for these jobs only. */
 function failedJobs(jobs, github) {
-    return jobs.filter(job => FAILED.includes(job.conclusion)).map(job => ({
-        name: job.name,
-        conclusion: job.conclusion,
-        steps: job.steps.filter(step => FAILED.includes(step.conclusion)).map(step => step.name.replace(/^Run /, '')),
-        tests: failedTests(github.log(job.id)),
-    }));
+    return jobs.filter(job => FAILED.includes(job.conclusion)).map(job => {
+        // A job that no computer took, and that was cancelled while it waited, ran no step and has no log: GitHub answers "not found" for it.
+        const neverStarted = job.steps.length === 0;
+        return {
+            name: job.name,
+            conclusion: job.conclusion,
+            steps: job.steps.filter(step => FAILED.includes(step.conclusion)).map(step => step.name.replace(/^Run /, '')),
+            tests: neverStarted ? [] : failedTests(github.log(job.id)),
+            ...(neverStarted ? { neverStarted } : {}),
+        };
+    });
 }
 
 /**
@@ -83,7 +88,7 @@ export function lines(found, branch = 'candidate') {
     }
     const runs = found.flatMap(run => [
         `${STATES[run.state]}  ${run.commit}  ${run.title}${run.reduced ? ' (without the build)' : ''}${run.state === 'running' ? ` (${run.finished} of ${run.of} jobs finished)` : ''}`,
-        ...run.jobs.flatMap(job => [`    ${job.name}: ${job.conclusion}${job.steps.length > 0 ? ` in ${job.steps.join(', ')}` : ''}`, ...job.tests.map(test => `        ${test}`)]),
+        ...run.jobs.flatMap(job => [`    ${job.name}: ${job.conclusion}${job.neverStarted ? ' before a step ran; it has no log. Run it again.' : job.steps.length > 0 ? ` in ${job.steps.join(', ')}` : ''}`, ...job.tests.map(test => `        ${test}`)]),
     ]);
     const REPAIR = 'Repair it before new work is pushed on top of it.';
     const last = newestFinished(found);

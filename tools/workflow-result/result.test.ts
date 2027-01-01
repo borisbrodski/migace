@@ -66,6 +66,19 @@ describe('The result of the newest pushes, from what GitHub says', () => {
         expect(hub.asked.filter(entry => entry.startsWith('log of'))).toEqual(['log of 42', 'log of 11']);
     });
 
+    // Seen on 1 January 2027: a job waited 57 minutes for a computer of macOS and was cancelled before a step ran. Such a job has
+    // no log, GitHub answers with "not found", and the command ended with that error in place of the result.
+    test('a job that was cancelled before a step ran has no log: it is named so, and no log is asked for', () => {
+        const waiting = { workflow_runs: [{ id: 7, path: '.github/workflows/build.yml', head_sha: 'ggggggg7777', status: 'completed', conclusion: 'failure', display_title: 'A job that never started' }] };
+        const source = { api: (path: string) => (path.includes('/jobs') ? { jobs: [{ id: 71, name: 'samples (macos-latest)', status: 'completed', conclusion: 'cancelled', steps: [] }] } : waiting),
+            log: (job: number): string => { throw new Error(`gh api repos/{owner}/{repo}/actions/jobs/${job}/logs failed: gh: HTTP 404`); } };
+
+        const found = results(source, { branch: 'candidate', limit: 3 });
+
+        expect(found[0].jobs).toEqual([{ name: 'samples (macos-latest)', conclusion: 'cancelled', steps: [], tests: [], neverStarted: true }]);
+        expect(lines(found)).toContain('    samples (macos-latest): cancelled before a step ran; it has no log. Run it again.');
+    });
+
     test('a run that is going on names the jobs that have failed so far', () => {
         const hub = github({ workflow_runs: [{ ...RUNS.workflow_runs[0], id: 4 }] });
 
