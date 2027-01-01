@@ -3,7 +3,7 @@ type: finding
 date: 2027-01-01
 commit: eab04e0
 spec: T14, Keycloak 20.0.5
-severity: rough
+severity: stops a developer
 status: new
 ---
 
@@ -43,3 +43,5 @@ A made-up row leaves a column with a default to the default. That is right for m
 ## The scenario as data
 
 `node tests/field/make/constant-default.mjs`; for the reference `node tests/field/make/set-default.mjs`, the second and the fourth play.
+
+**Added the same day, with Mastodon, and the severity raised from rough:** in a Rails project this is the rule and no leftover. `t.string :username, null: false, default: ''` with a unique index stands at 19 tables, among them `accounts` and `users`, to which nearly all others refer. Every made-up row of them beyond the first collides, and with it the row of the table that refers to it. In `mig baseline` seven tables stayed without a second row or without any. See [[2027-01-01-made-up-rows-do-not-see-a-unique-index]], which comes on top.

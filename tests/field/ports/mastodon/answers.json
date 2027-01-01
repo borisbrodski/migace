@@ -1,0 +1,374 @@
+{
+  "*": [
+    [
+      "^(  - table: accounts\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { username: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: accounts\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*username:)",
+      "$1username: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: admin_server_checks\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { key: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: admin_server_checks\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*key:)",
+      "$1key: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: canonical_email_blocks\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { canonical_email_hash: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: canonical_email_blocks\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*canonical_email_hash:)",
+      "$1canonical_email_hash: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: custom_emojis\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { shortcode: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: custom_emojis\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*shortcode:)",
+      "$1shortcode: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: domain_allows\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { domain: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: domain_allows\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*domain:)",
+      "$1domain: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: domain_blocks\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { domain: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: domain_blocks\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*domain:)",
+      "$1domain: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: email_domain_blocks\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { domain: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: email_domain_blocks\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*domain:)",
+      "$1domain: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: fasp_providers\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { base_url: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: fasp_providers\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*base_url:)",
+      "$1base_url: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: identities\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { uid: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: identities\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*uid:)",
+      "$1uid: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: invites\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { code: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: invites\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*code:)",
+      "$1code: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: moderation_suggestions\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { target_key: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: moderation_suggestions\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*target_key:)",
+      "$1target_key: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: oauth_access_grants\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { token: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: oauth_access_grants\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*token:)",
+      "$1token: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: oauth_access_tokens\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { token: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: oauth_access_tokens\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*token:)",
+      "$1token: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: oauth_applications\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { uid: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: oauth_applications\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*uid:)",
+      "$1uid: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: preview_card_providers\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { domain: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: preview_card_providers\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*domain:)",
+      "$1domain: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: preview_cards\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { url: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: preview_cards\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*url:)",
+      "$1url: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: relays\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { uri: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: relays\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*uri:)",
+      "$1uri: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: settings\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { var: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: settings\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*var:)",
+      "$1var: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: site_uploads\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { var: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: site_uploads\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*var:)",
+      "$1var: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: software_deprecations\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { branch: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: software_deprecations\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*branch:)",
+      "$1branch: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: software_updates\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { version: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: software_updates\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*version:)",
+      "$1version: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: tags\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { name: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: tags\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*name:)",
+      "$1name: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: unavailable_domains\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { domain: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: unavailable_domains\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*domain:)",
+      "$1domain: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: username_blocks\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { username: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: username_blocks\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*username:)",
+      "$1username: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: users\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { email: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: users\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*email:)",
+      "$1email: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: webhooks\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { url: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: webhooks\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*url:)",
+      "$1url: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: users\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { sign_up_ip: '127.0.0.1' }\n"
+    ],
+    [
+      "^(  - table: users\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*sign_up_ip:)",
+      "$1sign_up_ip: '127.0.0.1', "
+    ],
+    [
+      "^(  - table: session_activations\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { ip: '127.0.0.1' }\n"
+    ],
+    [
+      "^(  - table: session_activations\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*ip:)",
+      "$1ip: '127.0.0.1', "
+    ],
+    [
+      "^(  - table: login_activities\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { ip: '127.0.0.1' }\n"
+    ],
+    [
+      "^(  - table: login_activities\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*ip:)",
+      "$1ip: '127.0.0.1', "
+    ],
+    [
+      "^(  - table: ip_blocks\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { ip: '127.0.0.1' }\n"
+    ],
+    [
+      "^(  - table: ip_blocks\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*ip:)",
+      "$1ip: '127.0.0.1', "
+    ],
+    [
+      "^(  - table: collection_items\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { approval_uri: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: collection_items\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*approval_uri:)",
+      "$1approval_uri: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: collection_items\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { uri: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: collection_items\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*uri:)",
+      "$1uri: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: collections\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { uri: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: collections\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*uri:)",
+      "$1uri: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: conversations\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { uri: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: conversations\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*uri:)",
+      "$1uri: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: custom_emoji_categories\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { name: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: custom_emoji_categories\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*name:)",
+      "$1name: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: email_subscriptions\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { confirmation_token: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: email_subscriptions\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*confirmation_token:)",
+      "$1confirmation_token: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: keypairs\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { uri: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: keypairs\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*uri:)",
+      "$1uri: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: media_attachments\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { shortcode: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: media_attachments\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*shortcode:)",
+      "$1shortcode: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: oauth_access_tokens\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { refresh_token: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: oauth_access_tokens\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*refresh_token:)",
+      "$1refresh_token: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: quotes\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { activity_uri: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: quotes\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*activity_uri:)",
+      "$1activity_uri: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: statuses\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { uri: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: statuses\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*uri:)",
+      "$1uri: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: users\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { confirmation_token: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: users\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*confirmation_token:)",
+      "$1confirmation_token: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: users\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { reset_password_token: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: users\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*reset_password_token:)",
+      "$1reset_password_token: 'r{{n}}', "
+    ]
+  ],
+  "4.0.15?": [
+    [
+      "rename of admin_action_logs.recorded_changes",
+      "n"
+    ],
+    [
+      "\\[[yY]/[nN]\\]",
+      "y"
+    ]
+  ],
+  "4.0.15": [
+    [
+      "^(  - custom-filters-drop-column-whole-word:)$",
+      "  - words-of-the-filters:\n      doc: The word of a filter moves to the table of its words.\n      do: |\n        insert into custom_filter_keywords (id, custom_filter_id, keyword, whole_word, created_at, updated_at) select id, id, phrase, whole_word, created_at, updated_at from custom_filters\n\n  - number-of-the-words:\n      doc: The next word gets a number behind the copied ones.\n      native:\n        postgresql: |\n          select setval('custom_filter_keywords_id_seq', max(id)::bigint) from custom_filter_keywords having max(id) >= 1\n\n  - action-of-the-filters:\n      doc: A filter that takes posts away has the action 1.\n      do: |\n        update custom_filters set action = 1 where irreversible = true\n\n$1"
+    ],
+    [
+      "^(  - table: users\\n(?:    as: \\w+\\n)?    fill: all\\n)",
+      "  - table: invites\n    fill: required\n    row: { code: 'r{{n}}' }\n$1"
+    ]
+  ],
+  "4.0.15+": [
+    [
+      "roles",
+      "  - everybody:\n      doc: The role of everybody.\n      do: |\n        insert into user_roles (id, permissions, created_at, updated_at) values (-99, 65536, current_timestamp, current_timestamp)\n\n  - role-moderator:\n      doc: A role that comes with the release.\n      do: |\n        insert into user_roles (name, position, highlighted, permissions, created_at, updated_at) values ('Moderator', 10, true, 1308, current_timestamp, current_timestamp)\n\n  - role-admin:\n      doc: A role that comes with the release.\n      do: |\n        insert into user_roles (name, position, highlighted, permissions, created_at, updated_at) values ('Admin', 100, true, 983036, current_timestamp, current_timestamp)\n\n  - role-owner:\n      doc: A role that comes with the release.\n      do: |\n        insert into user_roles (name, position, highlighted, permissions, created_at, updated_at) values ('Owner', 1000, true, 1, current_timestamp, current_timestamp)\n\n  - owners:\n      doc: An administrator becomes an owner.\n      do: |\n        update users set role_id = (select id from user_roles where name = 'Owner') where admin = true\n\n  - moderators:\n      doc: A moderator gets that role.\n      do: |\n        update users set role_id = (select id from user_roles where name = 'Moderator') where moderator = true\n\ntestdata:\n  - table: users\n    fill: required\n"
+    ]
+  ]
+}
