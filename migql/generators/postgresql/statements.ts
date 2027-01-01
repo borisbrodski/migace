@@ -197,7 +197,8 @@ function columnChange(change: ColumnChange): string {
     switch (change.$type) {
         case 'SetNotNull': return 'set not null';
         case 'DropNotNull': return 'drop not null';
-        case 'SetType': return `type ${dataType(change.type)}`;
+        // The conversion of the values that are there, where the author gives one: an expression over the column.
+        case 'SetType': return `type ${dataType(change.type)}${change.using ? ` using ${expression(change.using)}` : ''}`;
         case 'SetDefault': return `set default ${expression(change.value)}`;
         case 'DropDefault': return 'drop default';
     }

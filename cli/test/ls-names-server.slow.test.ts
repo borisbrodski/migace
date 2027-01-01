@@ -188,6 +188,20 @@ describe('A language server that knows the names of a schema', () => {
         expect(offered.find(item => item.label === 'note')?.detail).toBe('character varying(200)');
     });
 
+    // M7.39-AC-13
+    test('completes the columns of the table behind using, where the conversion of a new type is written', async () => {
+        const { folder, file } = bookshopWithSnippet();
+        const { type, state, editor } = await editorWith(folder);
+        const conversion = 'alter table orders alter column total_cents type bigint using ';
+        await type(file, snippet('alter table orders add column note varchar(200)', conversion));
+        await state(file, 'checked');
+
+        const columns = await editor.sendRequest<{ items: Array<{ label: string, data?: string }> }>('textDocument/completion',
+            { textDocument: { uri: uriOfFile(file) }, position: { line: 6, character: 10 + conversion.length } });
+
+        expect(columns.items.filter(item => item.data === 'column').map(item => item.label)).toEqual(expect.arrayContaining(['id', 'total_cents', 'ship_by', 'note']));
+    });
+
     test('says why the names of a file are not checked, and offers no names there', async () => {
         const { folder, file } = bookshopWithSnippet();
         fs.rmSync(path.join(folder, 'baselines'), { recursive: true });

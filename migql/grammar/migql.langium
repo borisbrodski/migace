@@ -259,9 +259,9 @@ AlterAction:
     | 'rename' {infer RenameColumn} 'column' column=Name 'to' newName=Name;
 
 ColumnChange:
-    'set' ({infer SetNotNull} 'not' 'null' | {infer SetType} 'data' 'type' type=DataType | {infer SetDefault} 'default' value=Additive)
+    'set' ({infer SetNotNull} 'not' 'null' | {infer SetType} 'data' 'type' type=DataType ('using' using=Expression)? | {infer SetDefault} 'default' value=Additive)
     | 'drop' ({infer DropNotNull} 'not' 'null' | {infer DropDefault} 'default')
-    | {infer SetType} 'type' type=DataType;
+    | {infer SetType} 'type' type=DataType ('using' using=Expression)?;
 
 CreateIndex:
     'create' unique?='unique'? 'index' concurrently?='concurrently'? name=Name
@@ -431,7 +431,7 @@ Name returns string:
     | 'create' | 'alter' | 'drop' | 'add' | 'rename' | 'update' | 'delete' | 'insert'
     | 'table' | 'column' | 'index' | 'sequence' | 'nullable' | 'has' | 'rows'
     | 'on' | 'to' | 'for' | 'into' | 'values' | 'action'
-    | 'precision' | 'varying' | 'with' | 'without' | 'time' | 'zone';
+    | 'precision' | 'varying' | 'with' | 'without' | 'time' | 'zone' | 'using';
 
 // Tokens of the envelope. The MigQL lexer produces them; the patterns are never used.
 terminal INDENT: 'synthetic:indent';

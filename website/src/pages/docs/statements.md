@@ -35,6 +35,13 @@ Make it mandatory:
       do: alter table customer alter column loyalty_level set not null
 ```
 
+Give a column another type. Where the database cannot convert the values on its own, say how behind `using`, with an expression over the column:
+
+```yaml
+  - quantity-in-tenths:
+      do: alter table order_item alter column quantity type numeric(8, 1) using quantity / 10
+```
+
 Add a constraint. Give every constraint and index a name, so that later snippets can refer to it:
 
 ```yaml

@@ -548,7 +548,8 @@ async function changeType(change: Extract<Change, { kind: 'change-type' }>, ques
         return [{ ...await alterColumn(owner, column, 'widen', migql, sentence, sql), ...needs }];
     }
     const using = await questions.conversion(owner, column, postgresqlType(from), postgresqlType(to));
-    const part = { ...await alterColumn(owner, column, 'change-type', using ? undefined : migql, sentence, using ? `${sql} using ${using}` : sql), ...needs };
+    // The conversion is MigQL where MigQL reads its expression, and native SQL otherwise.
+    const part = { ...await alterColumn(owner, column, 'change-type', using ? `${migql} using ${using}` : migql, sentence, using ? `${sql} using ${using}` : sql), ...needs };
     return [using === undefined ? { ...part, todo: TODO.type.text(owner, column, postgresqlType(from), postgresqlType(to)) } : part];
 }
 

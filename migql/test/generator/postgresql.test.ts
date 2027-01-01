@@ -25,6 +25,11 @@ describe('PostgreSQL: schema statements', () => {
         ['alter table orders drop column status', 'alter table orders drop column status;'],
         ['alter table customer alter column loyalty_level drop not null', 'alter table customer alter column loyalty_level drop not null;'],
         ['alter table orders alter column total_cents set data type bigint', 'alter table orders alter column total_cents type bigint;'],
+        // M7.39-AC-13: mig make and the manual ask for the conversion "with using".
+        ['alter table orders alter column total_cents type bigint using total_cents * 100', 'alter table orders alter column total_cents type bigint using total_cents * 100;'],
+        ['alter table orders alter column note set data type integer using cast(trim(note) as integer)', 'alter table orders alter column note type integer using cast(trim(note) as integer);'],
+        ["alter table orders alter column paid type boolean using case when paid = 'Y' then true else false end", "alter table orders alter column paid type boolean using case when paid = 'Y' then true else false end;"],
+        ['alter table orders alter column "using" type text using "using" || status', 'alter table orders alter column "using" type text using "using" || status;'],
         ['alter table orders alter column total_cents type bigint', 'alter table orders alter column total_cents type bigint;'],
         ["alter table customer alter column loyalty_level set default 'BRONZE'", "alter table customer alter column loyalty_level set default 'BRONZE';"],
         ['alter table customer alter column loyalty_level drop default', 'alter table customer alter column loyalty_level drop default;'],

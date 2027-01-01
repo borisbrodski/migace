@@ -4,6 +4,9 @@ parts:
   - widen-total:
       do: alter table orders alter column total_cents type bigint
 
+  - quantity-in-tenths:
+      do: alter table order_item alter column quantity type numeric(8, 1) using quantity / 10
+
   - widen-price:
       do: alter table order_item alter column price_cents set data type bigint
 

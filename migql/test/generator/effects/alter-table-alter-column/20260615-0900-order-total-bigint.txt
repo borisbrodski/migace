@@ -1,2 +1,4 @@
 different   column order_item.price_cents: type: expected integer, actual bigint
+different   column order_item.quantity: type: expected integer, actual numeric
+different   column order_item.quantity: type details: expected nothing, actual 8,1
 different   column orders.total_cents: type: expected integer, actual bigint

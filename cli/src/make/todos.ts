@@ -21,7 +21,7 @@ export const TODO = {
     },
     type: {
         starts: 'Confirm the new type of',
-        text: (owner: string, column: string, from: string, to: string) => `Confirm the new type of ${owner}.${column}, ${from} to ${to}, or give the conversion with using`,
+        text: (owner: string, column: string, from: string, to: string) => `Confirm the new type of ${owner}.${column}, ${from} to ${to}, or give the conversion behind the type, as "using <expression>"`,
     },
     computed: {
         starts: 'PostgreSQL cannot change in place how',

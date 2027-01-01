@@ -1,0 +1,23 @@
+{
+    "command": "cd migql && npx vitest run test/generator/postgresql.test.ts test/generator/expected-files.test.ts && cd ../cli && npx vitest run test/make/parts.test.ts",
+    "breaks": [
+        {
+            "name": "using: the conversion is not generated",
+            "file": "migql/generators/postgresql/statements.ts",
+            "text": "return `type ${dataType(change.type)}${change.using ? ` using ${expression(change.using)}` : ''}`;",
+            "replacement": "return `type ${dataType(change.type)}`;"
+        },
+        {
+            "name": "using: mig make writes every conversion as native SQL",
+            "file": "cli/src/make/parts.ts",
+            "text": "'change-type', using ? `${migql} using ${using}` : migql, sentence,",
+            "replacement": "'change-type', using ? undefined : migql, sentence,"
+        },
+        {
+            "name": "using: mig make leaves the conversion out of the statement of MigQL",
+            "file": "cli/src/make/parts.ts",
+            "text": "'change-type', using ? `${migql} using ${using}` : migql, sentence,",
+            "replacement": "'change-type', migql, sentence,"
+        }
+    ]
+}

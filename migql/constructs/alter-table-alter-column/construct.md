@@ -7,6 +7,7 @@ alter table <table> alter column <column> set not null
 alter table <table> alter column <column> drop not null
 alter table <table> alter column <column> type <type>
 alter table <table> alter column <column> set data type <type>
+alter table <table> alter column <column> type <type> using <expression>
 alter table <table> alter column <column> set default <value>
 alter table <table> alter column <column> drop default
 ```
@@ -15,6 +16,7 @@ alter table <table> alter column <column> drop default
 
 - One statement changes one property.
 - `type` and `set data type` mean the same.
+- `using` gives the conversion of the values that are there: an expression of MigQL over the column, such as `using length(mail)`. Without it the database converts as a cast does, and refuses a type to which it has no such cast. An expression that MigQL does not have is written as a `native` part with the whole statement.
 - `set not null` needs every row to have a value. Fill the rows in an earlier part.
 
 ## Actions

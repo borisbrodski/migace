@@ -84,6 +84,7 @@ A test compares this table with the grammar (`migql/test/parser/names.test.ts`).
 | `type` | yes | only inside `alter column` |
 | `unique` | no | starts a constraint where a column may start, and may stand before the name of an index |
 | `update` | yes | starts a statement |
+| `using` | yes | only behind the new type in `alter column`, where it starts the conversion of the values |
 | `value` | yes | only after `next` |
 | `values` | yes | only after the column list of `insert` |
 | `varying` | yes | only after `character` |

@@ -197,9 +197,12 @@ describe('The parts of a changed column', () => {
 
         expect(await body(change, answers({ conversions: { 'customer.mail': '' } }))).toEqual([['customer-change-type-mail', { do: 'alter table customer alter column mail type integer' }]]);
         expect(await body(change, answers({ conversions: { 'customer.mail': 'length(mail)' } })))
-            .toEqual([['customer-change-type-mail', { native: 'alter table customer alter column mail type integer using length(mail)' }]]);
+            .toEqual([['customer-change-type-mail', { do: 'alter table customer alter column mail type integer using length(mail)' }]]);
+        // M7.39-AC-13: an expression that MigQL does not have stays native SQL.
+        expect(await body(change, answers({ conversions: { 'customer.mail': "(regexp_replace(mail, '\\D', '', 'g'))::integer" } })))
+            .toEqual([['customer-change-type-mail', { native: "alter table customer alter column mail type integer using (regexp_replace(mail, '\\D', '', 'g'))::integer" }]]);
         expect(await body(change)).toEqual([['customer-change-type-mail', { do: 'alter table customer alter column mail type integer' },
-            'Confirm the new type of customer.mail, character varying(255) to integer, or give the conversion with using']]);
+            'Confirm the new type of customer.mail, character varying(255) to integer, or give the conversion behind the type, as "using <expression>"']]);
     });
 });
 

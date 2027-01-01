@@ -108,3 +108,14 @@ The script keeps the zone of the session with the other settings, sets its own b
 - **AC-07 is open:** the question of `mig make` for a column that changes between `timestamp` and `timestamptz`, and the warning of `mig compile`; it needs `using` (AC-13).
 
 The pages *Running migrations* and *Configuration* have the zone; `tools/website/the-time-zone-of-a-run.test.ts` holds them. The schemas of the bookshop and the two samples were written again for the new setting. Breaks: `tools/break-series/breaks/m7-39-the-time-zone-of-a-run.json`, seven, all noticed.
+
+## Part four, AC-13: `using`
+
+`alter table <table> alter column <column> type <type> using <expression>` is a statement of MigQL, also behind `set data type`. The expression is every expression of MigQL over the column; the generator writes it behind the type. `using` is a word of the grammar that may still be a name without quotes (`MIG-Ace-vault/migql/keywords.md`).
+
+- **The construct** is `alter-table-alter-column`, which has one more example (`quantity-in-tenths`), its expected file and its rule in `construct.md`. It has no undo: a conversion cannot be taken back, and the statement is one step.
+- **The editor** completes the columns of the table behind `using` already, by the names of M8.2; a test holds it.
+- **`mig make`** writes a conversion that the author gives as MigQL where MigQL reads its expression, and as native SQL otherwise. Before, every conversion was native. The `todo` says `or give the conversion behind the type, as "using <expression>"`; a first wording had a colon in it, and the writer of a snippet then puts the text into a block, which two cases of the round-trip test found.
+- **Not built: `postgresql: <SQL>` inside the statement.** The criterion names it "where MigQL lacks the function". A `do` is one statement of MigQL, and the lexer has no place in it from which the rest of the line is the text of another language; the list `new-column` has such items because they are entries of YAML. Where MigQL lacks the function, the whole statement is a `native` part, as everywhere else, and the `todo`, the construct and the page say so. `at time zone`, which AC-07 needs, is such a case today.
+
+Breaks: `tools/break-series/breaks/m7-39-using.json`, three, all noticed. The pages *Statements* and *Generated snippets* show the form.
