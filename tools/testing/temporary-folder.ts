@@ -17,17 +17,29 @@ function makeWritable(folder: string): void {
     }
 }
 
-/** Removes a folder with everything in it. A folder that is gone, or that cannot be removed, fails nothing. */
-export function removeFolder(folder: string): void {
-    const remove = () => fs.rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+/** How a folder is removed: what a test replaces to see a removal that fails. */
+export interface Removal {
+    remove?: (folder: string, options: fs.RmOptions) => void;
+    say?: (text: string) => void;
+    platform?: NodeJS.Platform;
+}
+
+/**
+ * Removes a folder with everything in it. A folder that is gone fails nothing. Neither does one that cannot be
+ * removed, which is named with the reason. On Windows the folder of a program stays in use for a moment after the
+ * program has ended: the removal is tried again for five seconds there, and for half a second elsewhere.
+ */
+export function removeFolder(folder: string, { remove = fs.rmSync, say = text => process.stderr.write(text), platform = process.platform }: Removal = {}): void {
+    const removeIt = () => remove(folder, { recursive: true, force: true, maxRetries: platform === 'win32' ? 50 : 5, retryDelay: 100 });
     try {
-        remove();
+        removeIt();
     } catch {
         try {
             makeWritable(folder);
-            remove();
-        } catch {
+            removeIt();
+        } catch (error) {
             // A program that still holds a file of the folder: the folder stays, and the test has said what it had to say.
+            say(`The temporary folder ${folder} could not be removed: ${(error as Error).message}\n`);
         }
     }
 }

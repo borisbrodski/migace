@@ -54,6 +54,41 @@ describe('The temporary folders of the tests', () => {
         expect(() => removeFolder(path.join(folder, 'never', 'there'))).not.toThrow();
     });
 
+    // M7.39-AC-18: on Windows a folder stays in use for a moment after the program in it has ended.
+    test('a removal that fails is tried again for a short time, longer on Windows, and a folder that stays is named with the reason', () => {
+        const folder = temporaryFolder('migace-helper-');
+        const tries: fs.RmOptions[] = [];
+        const said: string[] = [];
+        const busy = (_: string, options: fs.RmOptions) => {
+            tries.push(options);
+            throw new Error('EBUSY: resource busy or locked');
+        };
+
+        removeFolder(folder, { remove: busy, say: text => said.push(text), platform: 'win32' });
+        removeFolder(folder, { remove: busy, say: text => said.push(text), platform: 'linux' });
+
+        const seconds = (options: fs.RmOptions) => options.maxRetries! * options.retryDelay! / 1000;
+        expect(seconds(tries[0])).toBeGreaterThanOrEqual(3);
+        expect(seconds(tries[0])).toBeLessThanOrEqual(10);
+        expect(seconds(tries.at(-1)!)).toBeLessThanOrEqual(1);
+        expect(said).toEqual(Array(2).fill(`The temporary folder ${folder} could not be removed: EBUSY: resource busy or locked\n`));
+    });
+
+    test('a folder that is removed, and one that was gone, is not named', () => {
+        const said: string[] = [];
+        const folder = temporaryFolder('migace-helper-');
+
+        removeFolder(folder, { say: text => said.push(text) });
+        removeFolder(folder, { say: text => said.push(text) });
+
+        expect(fs.existsSync(folder)).toBe(false);
+        expect(said).toEqual([]);
+    });
+
+    test('the folders of the tests of the commands go through the helper, which waits and names', () => {
+        expect(text('cli/test/support.ts')).toMatch(/afterEach\(\(\) => \{\s+for \(const folder of folders\.splice\(0\)\) \{\s+removeFolder\(folder\);/);
+    });
+
     test('no test makes a temporary folder another way', () => {
         const making = TEST_FOLDERS.flatMap(folder => files(folder, ofTheTests)).filter(file => file !== HELPER && !(file in ON_THEIR_OWN) && makesATemporaryFolder(text(file)));
         const inJava = JAVA_TEST_FOLDERS.flatMap(folder => files(folder, file => /\.(java|kt)$/.test(file))).filter(file => makesATemporaryFolder(text(file)));

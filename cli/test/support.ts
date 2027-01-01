@@ -5,7 +5,7 @@ import { loadModule } from 'libpg-query';
 import { afterEach, beforeAll } from 'vitest';
 import type { Environment } from '../src/environment.js';
 import { type Command, main } from '../src/main.js';
-import { temporaryFolder as newTemporaryFolder } from '../../tools/testing/temporary-folder.js';
+import { removeFolder, temporaryFolder as newTemporaryFolder } from '../../tools/testing/temporary-folder.js';
 
 export const BOOKSHOP = fileURLToPath(new URL('../../examples/bookshop', import.meta.url));
 
@@ -22,7 +22,7 @@ beforeAll(() => loadModule());
 
 afterEach(() => {
     for (const folder of folders.splice(0)) {
-        fs.rmSync(folder, { recursive: true, force: true });
+        removeFolder(folder);
     }
 });
 

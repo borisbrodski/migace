@@ -26,3 +26,7 @@ Where the script of the project is not that of a release, `mig compile` looks at
 The comment above `refresh_order_total()` in `schema/120-functions.sql` said what the criterion asks already, since M7.28-AC-07: no trigger runs it, a function is not changed where older versions may run, and it goes when the baseline has moved past the releases up to 1.2.1. It is left as it is, and a test holds its sentences now. The page *Views, functions and triggers* has the section "A function that is replaced under a new name", which shows the file from its first line to the trigger; `tools/website/a-function-under-a-new-name.test.ts` holds the block against the file.
 
 The page says that a run drops the function, once it is deleted from the file, "in every database in which MIG-Ace installed it": a database that got the function from a baseline keeps it, as question 174 found.
+
+## M7.39-AC-18 The folders of the tests on Windows
+
+The test of the built language server waits for its process since `301a902`. The second half: `removeFolder` of `tools/testing/temporary-folder.ts` tries a removal again for five seconds on Windows and for half a second elsewhere, and writes one line to the error stream for a folder that stays, with the reason of the system. The folders of the tests of the commands, which `cli/test/support.ts` removed after each test with a call of its own and no second try, go through it. A folder that stays fails no test, as before in the helper; it is named now.
