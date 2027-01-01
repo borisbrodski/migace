@@ -268,7 +268,7 @@ function withRenamedTable(model: SchemaModel, from: string, to: string): SchemaM
 }
 
 /** A name as PostgreSQL prints it in a definition: in quotes where it needs them. */
-const printed = (name: string) => (/^[a-z_][a-z0-9_]*$/.test(name) ? name : `"${name.replace(/"/g, '""')}"`);
+export const printed = (name: string) => (/^[a-z_][a-z0-9_]*$/.test(name) ? name : `"${name.replace(/"/g, '""')}"`);
 
 /** B after a column got a new name: its keys, foreign keys, checks and indexes name the column as PostgreSQL then does. */
 export function withRenamedColumn<Model extends Pick<SchemaModel, 'tables'>>(model: Model, owner: string, from: string, to: string): Model {

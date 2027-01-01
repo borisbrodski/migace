@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: a455563 (product as of a455563)
 spec: T5
 severity: breaks an upgrade
-status: in a spec
+status: corrected
 ---
 
 # `mig make` writes another constraint or index than `schema/` has, and the proof does not see it

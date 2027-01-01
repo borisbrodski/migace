@@ -38,6 +38,69 @@ const REVIEW = table('review', [ID, column('book_id', 'bigint', undefined, { nul
     indexes: [{ name: 'ix_review_book', unique: false, method: 'btree', columns: ['book_id'] }],
 });
 
+// M7.41-AC-04: found by the tester on 1 January 2027. mig make wrote the constraint without the option, the proof compared what the
+// model had words for, and the option was gone in every upgraded database.
+describe('A constraint or an index with an option that MigQL has no word for', () => {
+    const one = async (change: Change) => (await partsFor([change]))[0].body;
+
+    test('a key is MigQL where its definition is the plain one, and SQL with the whole definition where it says more', async () => {
+        expect(await one({ kind: 'add-unique', table: 'customer', constraint: { name: 'uq_mail', columns: ['mail'], definition: 'UNIQUE (mail)' } }))
+            .toEqual({ do: 'alter table customer add constraint uq_mail unique (mail)' });
+        expect(await one({ kind: 'add-unique', table: 'customer', constraint: { name: 'uq_mail', columns: ['mail'], definition: 'UNIQUE (mail) DEFERRABLE INITIALLY DEFERRED' } }))
+            .toEqual({ native: 'alter table customer add constraint uq_mail UNIQUE (mail) DEFERRABLE INITIALLY DEFERRED' });
+        expect(await one({ kind: 'add-primary-key', table: 'customer', constraint: { name: 'customer_pkey', columns: ['id'], definition: 'PRIMARY KEY (id) INCLUDE (name)' } }))
+            .toEqual({ native: 'alter table customer add constraint customer_pkey PRIMARY KEY (id) INCLUDE (name)' });
+    });
+
+    test('a foreign key is the action where its definition is the plain one, with its rule for a delete, and SQL with the whole definition where it says more', async () => {
+        const key = (definition: string, onDelete = 'no action') => ({ kind: 'add-foreign-key' as const, table: 'book', foreignKey: { name: 'fk_book_customer', columns: ['isbn'], target: 'customer', targetColumns: ['id'], onUpdate: 'no action', onDelete, definition } });
+
+        expect(await one(key('FOREIGN KEY (isbn) REFERENCES customer(id)'))).toMatchObject({ action: 'constraint-add-foreign-key' });
+        expect(await one(key('FOREIGN KEY (isbn) REFERENCES customer(id) ON DELETE SET NULL', 'set null'))).toMatchObject({ action: 'constraint-add-foreign-key' });
+        expect(await one(key('FOREIGN KEY (isbn) REFERENCES customer(id) MATCH FULL'))).toEqual({ native: 'alter table book add constraint fk_book_customer FOREIGN KEY (isbn) REFERENCES customer(id) MATCH FULL' });
+        expect(await one(key('FOREIGN KEY (isbn) REFERENCES customer(id) ON DELETE SET NULL (isbn)', 'set null')))
+            .toEqual({ native: 'alter table book add constraint fk_book_customer FOREIGN KEY (isbn) REFERENCES customer(id) ON DELETE SET NULL (isbn)' });
+    });
+
+    test('a check keeps what stands beside its expression', async () => {
+        const check = (definition: string): Change => ({ kind: 'add-check', table: 'book', check: { name: 'ck_id', expression: '(id > 0)', definition } });
+
+        expect(await one(check('CHECK (…)'))).toMatchObject({ action: 'constraint-add-check' });
+        expect(await one(check('CHECK (…) NO INHERIT'))).toEqual({ native: 'alter table book add constraint ck_id check (id > 0) NO INHERIT' });
+    });
+
+    test('an index keeps what stands around its columns', async () => {
+        const index = (definition: string, more: object = {}): Change => ({ kind: 'add-index', table: 'book', index: { name: 'ix_isbn', unique: false, method: 'btree', columns: ['isbn'], definition, ...more } });
+
+        expect(await one(index('USING btree (…)'))).toEqual({ do: 'create index concurrently ix_isbn on book (isbn)' });
+        expect(await one(index('USING btree (…) INCLUDE (id)'))).toEqual({ native: 'create index ix_isbn on book USING btree (isbn) INCLUDE (id)' });
+        expect(await one(index("USING btree (…) WITH (fillfactor='70')", { unique: true, condition: '(isbn IS NOT NULL)' })))
+            .toEqual({ native: "create unique index ix_isbn on book USING btree (isbn) WITH (fillfactor='70') where (isbn IS NOT NULL)" });
+    });
+
+    test('a new table has such a key and such a check in its statement, which is SQL then', async () => {
+        const shelf = table('shelf', [ID, column('place', 'text')], {
+            primaryKey: { name: 'shelf_pkey', columns: ['id'], definition: 'PRIMARY KEY (id)' },
+            uniques: [{ name: 'uq_place', columns: ['place'], definition: 'UNIQUE (place) DEFERRABLE' }],
+            checks: [{ name: 'ck_place', expression: "(place <> ''::text)", definition: 'CHECK (…) NO INHERIT' }],
+        });
+
+        const body = await one({ kind: 'create-table', table: shelf }) as { native: string };
+
+        expect(body.native).toContain('constraint shelf_pkey primary key (id)');
+        expect(body.native).toContain('constraint uq_place UNIQUE (place) DEFERRABLE');
+        expect(body.native).toContain("constraint ck_place check (place <> ''::text) NO INHERIT");
+    });
+
+    test('a new table whose keys and checks are plain is MigQL, as before', async () => {
+        const shelf = table('shelf', [ID, column('place', 'text')], {
+            primaryKey: { name: 'shelf_pkey', columns: ['id'], definition: 'PRIMARY KEY (id)' }, uniques: [{ name: 'uq_place', columns: ['place'], definition: 'UNIQUE (place)' }],
+        });
+
+        expect(Object.keys(await one({ kind: 'create-table', table: shelf }))).toEqual(['do']);
+    });
+});
+
 // M7.41-AC-01
 describe('A partition that mig make leaves to a person', () => {
     test.each([

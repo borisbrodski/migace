@@ -126,6 +126,17 @@ const CASES: Record<string, Case> = {
     'a renamed table whose column has another name and another length': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)'], ['  review_text varchar(2000),', '  body varchar(4000),']) },
     // Found by the tester on 1 January 2027: the new check was written before the rename of its column.
     'a renamed column whose check gets another name and another text': { after: shop(['  price_cents integer      not null,', '  cents integer      not null,'], ['constraint ck_book_price check (price_cents >= 0)', 'constraint ck_book_cents check (cents >= 1)']) },
+    // M7.41-AC-04: found by the tester on 1 January 2027. Each of these options was lost in the upgrade, and that was proven.
+    'constraints and an index with options that MigQL has no word for': { after: shop(['', `
+alter table customer add constraint uq_customer_name unique (name) deferrable initially deferred;
+alter table customer add constraint uq_customer_email unique nulls not distinct (email);
+alter table review add constraint fk_review_book_full foreign key (book_id) references book match full on delete set null (book_id);
+alter table book add constraint ck_book_title check (title <> '') no inherit;
+create index ix_book_author on book (author) include (title) with (fillfactor = 70);
+`]) },
+    'a new table with a key that is deferrable and a check that is not inherited': { after: shop(['', `
+create table shelf (id bigint not null, place varchar(20), constraint shelf_pkey primary key (id) deferrable, constraint ck_shelf check (place <> '') no inherit);
+`]) },
     'a column that is not a rename: one added, one removed': { after: shop([EMAIL, '  mail_address varchar(255),\n']), questions: NO },
     'a renamed table: its constraints and indexes follow': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']) },
     // M7.28-AC-06: not a rename, so the rows may still move: the removal is a todo that proposes the copy. Here the author takes it away.

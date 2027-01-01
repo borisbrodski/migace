@@ -1,3 +1,4 @@
+import { printed } from './changes.js';
 import { type Column, type Domain, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, referringTables, type SchemaModel, type Sequence, type Table } from '@openbrod/migace-core';
 import { ADMINISTRATOR_TEXTS, expressionProblem, inSpelling, statementProblem } from '@openbrod/migace-migql';
 import type { Change, DescribedColumn, RenameQuestion } from './changes.js';
@@ -289,7 +290,9 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
             return [{
                 owner: change.table, ...named(change.table, 'add', change.check.name, 'add check'), sign: '+', construct: 'constraint-add-check',
                 sentence: `Adds the check ${change.check.name} to ${change.table}.`,
-                body: check.migql !== undefined && await expressionProblem(check.migql) === undefined
+                body: saysMore(change.check.definition, PLAIN_CHECK)
+                    ? { native: `alter table ${name(change.table)} add constraint ${name(change.check.name)} check ${check.native}${change.check.definition!.substring(PLAIN_CHECK.length)}` }
+                    : check.migql !== undefined && await expressionProblem(check.migql) === undefined
                     ? { action: 'constraint-add-check', parameters: [['name', name(change.check.name)], ['table', name(change.table)], ['check', check.migql]] }
                     : { native: `alter table ${name(change.table)} add constraint ${name(change.check.name)} check ${check.native}` },
                 // The columns that the check names: one of them may get its name from a rename of the same run, which comes first then.
@@ -452,12 +455,17 @@ async function createTable(created: Table, schema: SchemaModel, spellings: Spell
     const keys = [...(created.primaryKey ? [created.primaryKey] : []), ...created.uniques];
     const checks = created.checks.map(check => ({ name: check.name, ...checkForms(check.expression, spellings) }));
     const columns = created.columns.map(columnForms);
+    const key = (each: KeyConstraint, rule: 'primary key' | 'unique') => (saysMore(each.definition, `${rule.toUpperCase()} (${each.columns.map(printed).join(', ')})`)
+        ? `constraint ${name(each.name)} ${each.definition}` : `constraint ${name(each.name)} ${rule} (${each.columns.map(name).join(', ')})`);
+    const beside = (check: string) => created.checks.find(each => each.name === check)?.definition;
+    const optionsOf = (check: string) => (saysMore(beside(check), PLAIN_CHECK) ? beside(check)!.substring(PLAIN_CHECK.length) : '');
+    // A definition that says more is no MigQL: the statement is then written in the SQL of the database, which the check of the statement decides.
     const inMigql = [...columns, ...checks].every(each => each.migql !== undefined);
     const text = (form: 'migql' | 'native') => `create table ${name(owner)} (\n${[
         ...columns.map(column => column[form]),
-        ...(created.primaryKey ? [`constraint ${name(created.primaryKey.name)} primary key (${created.primaryKey.columns.map(name).join(', ')})`] : []),
-        ...created.uniques.map(unique => `constraint ${name(unique.name)} unique (${unique.columns.map(name).join(', ')})`),
-        ...checks.map(check => `constraint ${name(check.name)} check ${check[form]}`),
+        ...(created.primaryKey ? [key(created.primaryKey, 'primary key')] : []),
+        ...created.uniques.map(unique => key(unique, 'unique')),
+        ...checks.map(check => `constraint ${name(check.name)} check ${check[form]}${optionsOf(check.name)}`),
     ].map(line => `  ${line}`).join(',\n')}\n)`;
     return [
         {
@@ -483,7 +491,8 @@ function addForeignKey(owner: string, foreignKey: ForeignKey, schema: SchemaMode
         owner, ...named(owner, 'add', foreignKey.name, 'add foreign key', [foreignKey.target]), sign: '+', construct: 'constraint-add-foreign-key',
         sentence: `Adds the foreign key ${foreignKey.name} from ${owner} to ${foreignKey.target}.`,
         // The action knows no rule for an update of the referenced key, and no key that a transaction checks at its end.
-        body: foreignKey.onUpdate !== 'no action' || foreignKey.deferrable ? { native: `alter table ${name(owner)} add constraint ${name(foreignKey.name)} foreign key (${foreignKey.columns.map(name).join(', ')}) ` +
+        body: saysMore(foreignKey.definition, plainForeignKey(foreignKey)) ? { native: `alter table ${name(owner)} add constraint ${name(foreignKey.name)} ${foreignKey.definition}` }
+            : foreignKey.onUpdate !== 'no action' || foreignKey.deferrable ? { native: `alter table ${name(owner)} add constraint ${name(foreignKey.name)} foreign key (${foreignKey.columns.map(name).join(', ')}) ` +
             `references ${name(foreignKey.target)} (${foreignKey.targetColumns.map(name).join(', ')}) on update ${foreignKey.onUpdate} on delete ${foreignKey.onDelete}${foreignKey.deferrable ? ` deferrable ${foreignKey.deferrable}` : ''}` } : {
             action: 'constraint-add-foreign-key',
             parameters: [
@@ -500,7 +509,10 @@ async function addKey(owner: string, key: KeyConstraint, rule: 'primary key' | '
     return {
         owner, ...named(owner, 'add', key.name, rule === 'unique' ? 'add unique constraint' : 'add primary key'), sign: '+', sentence: `Adds the ${rule === 'unique' ? 'unique constraint' : 'primary key'} ${key.name} to ${owner}.`,
         construct: 'alter-table-add-constraint',
-        body: await statement(`alter table ${name(owner)} add constraint ${name(key.name)} ${rule} (${key.columns.map(name).join(', ')})`),
+        // MigQL has the plain key. Where the definition says more, such as deferrable or include, the statement is the definition itself.
+        body: saysMore(key.definition, `${rule.toUpperCase()} (${key.columns.map(printed).join(', ')})`)
+            ? { native: `alter table ${name(owner)} add constraint ${name(key.name)} ${key.definition}` }
+            : await statement(`alter table ${name(owner)} add constraint ${name(key.name)} ${rule} (${key.columns.map(name).join(', ')})`),
         provides: [KEY.unique(owner, key.columns)], requires: [KEY.table(owner), KEY.free(key.name), ...key.columns.map(column => KEY.column(owner, column))],
     };
 }
@@ -520,10 +532,12 @@ async function addIndex(owner: string, index: Index, options: { concurrently: bo
     const columns = index.columns.map(indexedColumn);
     const head = (concurrently: boolean) => `create ${index.unique ? 'unique ' : ''}index ${concurrently ? 'concurrently ' : ''}${name(index.name)} on ${name(owner)}`;
     const sql = `${head(false)} using ${index.method} (${index.columns.join(', ')})${index.condition ? ` where ${index.condition}` : ''}`;
+    const more = saysMore(index.definition, `USING ${index.method} (…)`);
     const plain = !options.native && index.method === 'btree' && index.condition === undefined && columns.every(column => column !== undefined);
     return {
         owner, ...named(owner, 'add', index.name, 'add index'), sign: '+', sentence: `Adds the index ${index.name} on ${options.onWhat ?? owner}.`, construct: 'create-index',
-        body: plain ? await statement(`${head(options.concurrently)} (${columns.map(column => name(column!)).join(', ')})`, sql) : { native: sql },
+        body: plain && !more ? await statement(`${head(options.concurrently)} (${columns.map(column => name(column!)).join(', ')})`, sql)
+            : { native: more ? `${head(false)} ${index.definition!.replace('(…)', `(${index.columns.join(', ')})`)}${index.condition ? ` where ${index.condition}` : ''}` : sql },
         requires: [KEY.table(owner), KEY.free(index.name), ...columns.flatMap(column => (column !== undefined ? [KEY.column(owner, column)] : []))],
     };
 }
@@ -582,6 +596,16 @@ async function alterColumn(owner: string, column: string, what: string, change: 
 
 /** The two types of a moment: one that is written without a zone, and one that is a moment everywhere. */
 const ZONED = ['timestamp without time zone', 'timestamp with time zone'];
+/** The definition of a check without an option, as the model has it. */
+const PLAIN_CHECK = 'CHECK (…)';
+
+/** Whether the definition that the model has says more than the statement that MigQL would write, whose definition is `plain`. A model without definitions says nothing. */
+const saysMore = (definition: string | undefined, plain: string) => definition !== undefined && definition !== plain;
+
+/** The definition of a foreign key that the action of MigQL makes: the columns, the target, and the rule for a delete. */
+function plainForeignKey(key: ForeignKey): string {
+    return `FOREIGN KEY (${key.columns.map(printed).join(', ')}) REFERENCES ${printed(key.target)}(${key.targetColumns.map(printed).join(', ')})${key.onDelete === 'no action' ? '' : ` ON DELETE ${key.onDelete.toUpperCase()}`}`;
+}
 /** What the doc of an index says that is built on a partitioned table. */
 const ON_A_PARTITIONED_TABLE = 'The table is partitioned, and PostgreSQL builds no index of such a table while it is written: the table takes no write until the index is built. '
     + 'For a large table, build it in three steps as the manual of PostgreSQL says: create index on only the table, create index concurrently on each partition, and alter index … attach partition for each.';

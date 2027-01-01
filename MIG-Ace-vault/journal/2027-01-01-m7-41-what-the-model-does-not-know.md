@@ -50,3 +50,13 @@ So every word that PostgreSQL prints of a constraint or an index is in the model
 **Not done here:** AC-04, what `mig make` writes for an option that MigQL has no word for, and AC-05, the table of the 53 statements. Until AC-04, `mig make` writes a constraint with such an option without it, and the proof now says so, where it said "Proven" before.
 
 Breaks: `tools/break-series/breaks/m7-41-the-whole-definition.json`, fourteen, all noticed.
+
+## AC-04: `mig make` writes what the definition says
+
+With the definitions in the model, `mig make` compares what MigQL would make with what `schema/` has (`saysMore` in `cli/src/make/parts.ts`): the plain definition of a key, `UNIQUE (isbn)`, of a foreign key with its rule for a delete, of a check and of an index. Where the definition of `schema/` is that one, the part is the statement of MigQL as before. Where it says more, the part is `postgresql: <SQL>` with the definition itself: `alter table … add constraint uq UNIQUE (isbn) DEFERRABLE INITIALLY DEFERRED`, a foreign key with `MATCH FULL` or `ON DELETE SET NULL (book_id)`, a check with `NO INHERIT`, an index with `INCLUDE` and the options of `WITH`, and `nulls not distinct`. A new table has such a key or check in its own statement.
+
+**Held against `schema/`.** `mig make` already ran its new snippets and compared the result with `schema/` before it ended ("the new snippets reach schema/"). That comparison has the definitions now, so a constraint that `mig make` writes otherwise than `schema/` has it is a failure of `mig make` itself, and no longer a second snippet at the next call.
+
+Two cases of the round trip hold the tester's options: added to tables that exist, and in a new table.
+
+**Not done:** the description of M7.29 does not take its options from the definitions yet, and AC-05, the table of the 53 statements, is open.

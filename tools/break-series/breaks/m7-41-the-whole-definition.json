@@ -1,5 +1,5 @@
 {
-    "command": "cd core && npx vitest run test/compare.test.ts && cd ../databases/postgresql && npx vitest run test/reader.test.ts && cd ../../cli && npx vitest run test/make/changes.test.ts",
+    "command": "cd core && npx vitest run test/compare.test.ts && cd ../databases/postgresql && npx vitest run test/reader.test.ts && cd ../../cli && npx vitest run test/make/changes.test.ts test/make/parts.test.ts && npx vitest run --config vitest.slow.config.ts test/make/round-trip.slow.test.ts -t \"options that MigQL has no word for|key that is deferrable\"",
     "breaks": [
         {
             "name": "definition: a key has none",
@@ -84,6 +84,30 @@
             "file": "cli/src/make/changes.ts",
             "text": "const printed = (name: string) => (/^[a-z_][a-z0-9_]*$/.test(name) ? name : `\"${name.replace(/\"/g, '\"\"')}\"`);",
             "replacement": "const printed = (name: string) => name;"
+        },
+        {
+            "name": "options: mig make writes every constraint and index as if its definition were the plain one",
+            "file": "cli/src/make/parts.ts",
+            "text": "const saysMore = (definition: string | undefined, plain: string) => definition !== undefined && definition !== plain;",
+            "replacement": "const saysMore = (_definition: string | undefined, _plain: string) => false;"
+        },
+        {
+            "name": "options: a foreign key with a rule for a delete is no plain one",
+            "file": "cli/src/make/parts.ts",
+            "text": "${key.onDelete === 'no action' ? '' : ` ON DELETE ${key.onDelete.toUpperCase()}`}`;",
+            "replacement": "`;"
+        },
+        {
+            "name": "options: an index with more in its definition loses its condition",
+            "file": "cli/src/make/parts.ts",
+            "text": "(${index.columns.join(', ')})`)}${index.condition ? ` where ${index.condition}` : ''}` : sql },",
+            "replacement": "(${index.columns.join(', ')})`)}` : sql },"
+        },
+        {
+            "name": "options: a check of a new table loses what stands beside its expression",
+            "file": "cli/src/make/parts.ts",
+            "text": "check ${check[form]}${optionsOf(check.name)}`),",
+            "replacement": "check ${check[form]}`),"
         }
     ]
 }
