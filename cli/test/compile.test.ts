@@ -219,6 +219,19 @@ describe('mig compile', () => {
         expect(fs.existsSync(path.join(folder, 'build'))).toBe(false);
     });
 
+    // M7.38-AC-07: the database keeps the name, so that a script of another product is told what the database belongs to.
+    test('the script says the name of its project, the setting name, and the fingerprint is the one of the project without a name', async () => {
+        const plain = project();
+        const named = project({ 'migace.yaml': 'name: bookshop\n' });
+        await mig(['compile'], { cwd: plain });
+        expect(await mig(['compile'], { cwd: named })).toMatchObject({ code: 0, stderr: '' });
+
+        const script = (folder: string) => fs.readFileSync(path.join(folder, SCRIPT), 'utf8');
+        expect(script(named).split('\n').filter(line => line.startsWith('-- @migace name '))).toEqual(['-- @migace name bookshop']);
+        expect(script(plain).split('\n').filter(line => line.startsWith('-- @migace name '))).toEqual([]);
+        expect(fingerprintOf(script(named))).toBe(fingerprintOf(script(plain)));
+    });
+
     // M7.40-AC-01
     test('a byte order mark at the start of a schema file, of a snippet and of the project file is left out: the script is the one without it', async () => {
         const plain = project();
@@ -324,7 +337,7 @@ describe('mig compile', () => {
     });
 
     // M7.10 choice 3
-    test('the fingerprint file names the setup of a project that has a name, before the list of compatible releases; the script does not', async () => {
+    test('the fingerprint file names the setup of a project that has a name, before the list of compatible releases; the fingerprint does not', async () => {
         const named = project({ 'migace.yaml': 'name: bookshop\nha:\n  enabled: true\n' });
         const plain = project({ 'migace.yaml': 'ha:\n  enabled: true\n' });
         await mig(['compile'], { cwd: named });
@@ -336,8 +349,11 @@ describe('mig compile', () => {
         const valid = new Ajv2020({ strict: true }).compile(JSON.parse(fs.readFileSync(FINGERPRINT_SCHEMA, 'utf8')));
         expect(valid(file), JSON.stringify(valid.errors)).toBe(true);
         expect(valid({ ...file, name: 'book shop' })).toBe(false);
-        // The name is a mark of the deployment, not of the schema: the script and its fingerprint are those of the project without it.
-        expect(fs.readFileSync(path.join(named, SCRIPT), 'utf8')).toBe(fs.readFileSync(path.join(plain, SCRIPT), 'utf8'));
+        // The name is a mark of the deployment, not of the schema: the fingerprint is that of the project without it. Since M7.38-AC-07
+        // the script says the name in one line that the fingerprint leaves out, and is the script of the project without a name otherwise.
+        const scriptOf = (folder: string) => fs.readFileSync(path.join(folder, SCRIPT), 'utf8');
+        expect(fingerprintOf(scriptOf(named))).toBe(fingerprintOf(scriptOf(plain)));
+        expect(scriptOf(named).replace('-- @migace name bookshop\n', '')).toBe(scriptOf(plain));
 
         const withoutPhases = project({ 'migace.yaml': 'name: bookshop\n' });
         await mig(['compile'], { cwd: withoutPhases });

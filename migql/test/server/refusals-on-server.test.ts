@@ -176,9 +176,25 @@ const PLAYS: Partial<Record<keyof typeof REFUSALS, { kinds?: Kind[], ways?: Way[
             await changesNothing(release, more => by(way, release.database, older, more), 'This database has run the snippet 20260301-0900-first, which this script does not have.');
         },
     },
+    // M7.38-AC-07: the script of another product, which has no snippet that the ledger could miss and would find nothing to do.
+    'a database of another history': {
+        play: async ({ kind }, way) => {
+            // A young product: at its first release, and no snippet has run yet. Its ledger has nothing by which a stranger could be known.
+            const ha = kind === 'with phases';
+            const installed = await packed({}, TABLES, { release: '1.4.0' }, ha ? { ha: true } : {});
+            const next = await packed(SECOND, TABLES_OF_THE_NEXT, { release: '1.5.0', releases: [{ release: '1.4.0', fingerprint: installed.fingerprint }] }, ha ? { ha: true, compatible: [installed.fingerprint] } : {});
+            const database = `refusal_${++databases}`;
+            await server().createDatabase(database);
+            expect(await runner(database, installed.script, { schema: 'public', install: 'yes' })).toMatchObject({ failed: false });
+            const young: Release = { database, installed, next, kind };
+            const stranger = await packed({}, 'create table toy (id bigint primary key);\n', { release: '9.0.0' }, ha ? { ha: true } : {}, '');
+            await changesNothing(young, more => by(way, database, stranger, { ...(ha ? { phase: 'start' } : {}), ...more }),
+                'The histories of the two do not meet: the script knows no release 1.4.0, and the database does not name release 9.0.0 among the releases before its own.');
+        },
+    },
     'an extension that the database does not have': {
         play: async (release, way) => {
-            const needs = await packed({ ...FIRST, ...SECOND }, `create extension if not exists no_such_extension_of_the_tests;\n${TABLES_OF_THE_NEXT}`, { release: '1.5.1' },
+            const needs = await packed({ ...FIRST, ...SECOND }, `create extension if not exists no_such_extension_of_the_tests;\n${TABLES_OF_THE_NEXT}`, { release: '1.5.1', releases: [{ release: '1.4.0', fingerprint: release.installed.fingerprint }] },
                 release.kind === 'with phases' ? { ha: true, compatible: [release.installed.fingerprint] } : {});
             await changesNothing(release, more => by(way, release.database, needs, { ...(release.kind === 'with phases' ? { phase: 'start' } : {}), ...more }), 'The schema needs the extension no_such_extension_of_the_tests, which this database does not have.');
         },
@@ -303,7 +319,7 @@ const OTHER_PLAYS: Partial<Record<keyof typeof REFUSALS, { kinds?: Kind[], play(
             const release = await atARelease(kind);
             await theNextStepGoesThrough(release);
             // The same release as a script without phases, as a project builds it that has switched rolling upgrades off.
-            const plain = await packed({ ...FIRST, ...SECOND }, TABLES_OF_THE_NEXT, { release: '1.5.0' });
+            const plain = await packed({ ...FIRST, ...SECOND }, TABLES_OF_THE_NEXT, { release: '1.5.0', releases: [{ release: '1.4.0', fingerprint: release.installed.fingerprint }] });
             const before = await everything(release.database);
 
             const ended = await by(way, release.database, plain, {});

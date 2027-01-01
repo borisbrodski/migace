@@ -158,3 +158,23 @@ The story as a scenario of `tests/mistakes/` is question 195: a scenario there i
 - **A rename and one more change in a rolling upgrade** ([finding](../test-findings/2027-01-01-what-stands-beside-a-rename-is-refused-in-a-rolling-upgrade.md)): five forms that the proof refuses, each with a form that is proven. That is question 196.
 
 The tester played the copy with the lock again: no `start` failed in 42 plays, and a delete of a copied order waits up to 4.7 seconds at a million orders.
+
+## Part five: two histories that do not meet (AC-12, which is M7.38-AC-07)
+
+[Finding](../test-findings/2027-01-01-script-of-another-product-says-nothing-to-do-and-locks-the-owner-out.md): the script of a bookshop, sent to the database of a toy shop that was at a release and had run no snippet yet, said "Nothing to do", and the toy shop did not start any more. The script knew a stranger by snippets that it does not have, and here there were none.
+
+**Two histories.** The section that asks whether a database has been further (`furtherSection` in `databases/postgresql/src/script.ts`) refuses one more case, before anything is changed or stored: the database is at a release, the script says what it is, the script does not have that release among those before its own, by its fingerprint or by its name, and the database does not name the script either. The message names both, says "The histories of the two do not meet", and to send the script to the database that it belongs to. It is a refusal of its own in `REFUSALS`, "a database of another history", and not the error code of a database that has been further: an application that migrates at its start must not take it for a rollback and go on.
+
+**Who still runs:** the same release built again, a build after the release of the database, a script that names the release of the database by name with another fingerprint, as after a build with another version of MIG-Ace, a script that says nothing about releases, as in a project without release files, and a database at a build without a release. In each of these nobody can tell, or the two meet.
+
+**One behaviour changed that a test of M7.39-AC-19 held:** a build after 1.4.1 on a database at 1.5.0, where neither knows the other, ran until now, "nothing says which of the two is older". It is refused now, as another history. The criterion of M7.38-AC-07 says exactly this case.
+
+**The name.** A script says the name of its project in a line `-- @migace name <name>`, which `mig compile` writes from the setting `name` (`aboutOf` in `cli/src/script-about.ts`). The fingerprint leaves the line out, as the other lines that say what a script is, so a project that gets a name has the fingerprint that it had. A run that ends well stores the name in the meta table; a script without a name leaves the one that is there. Where both have a name and they differ, the run is refused with both, "This database belongs to toyshop …", whatever the releases say. A test of M7.10 said that the script of a project with a name is the script of the project without: it is so but for that one line now.
+
+Page: the host's page of messages has both, under "A database of another product". Breaks: `tools/break-series/breaks/m7-40-two-histories.json`, twelve.
+
+**A snippet says more.** Where the ledger has a snippet that the script never had, the message of before stays, "This database has run the snippet …", with its error code: it names the change, and it is what a later build of the same product looks like. The two histories are asked only where no snippet says anything, which is the young product of the finding. The first full run on a server showed this: three plays of an older script got the new words in place of the better ones.
+
+**On a server:** `migql/test/server/refusals-on-server.test.ts` plays the script of another product on a database at its first release that has run no snippet, by the runner and by `psql`, with and without phases, and the dry run of each first: the same words, nothing changed, the start check of the installed version passes, and the next release goes through. Two older plays of that file built a release without saying which releases it has before it; they say it now, as a project with release files does.
+
+**Not done:** the start check of an application (`MigAceCheck`) does not read the name; it says as before that the database is at another release.

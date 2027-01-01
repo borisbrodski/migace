@@ -1,0 +1,83 @@
+{
+    "command": "cd migql && npx vitest run test/script/archive.test.ts && cd ../cli && npx vitest run test/compile.test.ts",
+    "breaks": [
+        {
+            "name": "histories: a script that knows no release of the database runs",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if v_stranger is not null then",
+            "replacement": "    if false then"
+        },
+        {
+            "name": "histories: a database of another history counts as one that has been further",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        perform set_config('migace.failed', v_stranger, false);",
+            "replacement": "        perform set_config('migace.failed', v_stranger, false), set_config('migace.further', 'yes', false);"
+        },
+        {
+            "name": "histories: a release that the script knows by its name is another history",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "where ${releaseOfEntry} = v_meta ->> 'release' or ${fingerprintOfEntry} = v_at) then",
+            "replacement": "where ${fingerprintOfEntry} = v_at) then"
+        },
+        {
+            "name": "histories: a release that the script knows by its fingerprint is another history",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "where ${releaseOfEntry} = v_meta ->> 'release' or ${fingerprintOfEntry} = v_at) then",
+            "replacement": "where ${releaseOfEntry} = v_meta ->> 'release') then"
+        },
+        {
+            "name": "histories: the same release built again is another history",
+            "file": "databases/postgresql/src/script.ts",
+            "text": " and (v_meta ->> 'release') is distinct from v_release and v_release is distinct from",
+            "replacement": " and v_release is distinct from"
+        },
+        {
+            "name": "histories: a build after the release of the database is another history where it names no release",
+            "file": "databases/postgresql/src/script.ts",
+            "text": " and v_release is distinct from 'after ' || (v_meta ->> 'release')\n",
+            "replacement": "\n"
+        },
+        {
+            "name": "histories: a script that says nothing about releases is refused",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "and v_at is distinct from v_script and v_release is not null and v_known is null\n",
+            "replacement": "and v_at is distinct from v_script and v_known is null\n"
+        },
+        {
+            "name": "name: two names that differ do not matter",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if (v_meta ->> 'name') is distinct from ${aboutOfRun('name')} and (v_meta ->> 'name') is not null and ${aboutOfRun('name')} is not null then",
+            "replacement": "    if false then"
+        },
+        {
+            "name": "name: a script without a name takes the name of the database away",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    delete from ${t('meta')} where key = 'name' and ${aboutOfRun('name')} is not null;",
+            "replacement": "    delete from ${t('meta')} where key = 'name';"
+        },
+        {
+            "name": "name: a run does not store the name",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    insert into ${t('meta')} (key, value) select 'name', ${aboutOfRun('name')} where ${aboutOfRun('name')} is not null;\n",
+            "replacement": ""
+        },
+        {
+            "name": "name: the name is part of the fingerprint",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    ['name', 'name of the project', about => about.name],\n",
+            "replacement": ""
+        },
+        {
+            "name": "name: mig compile does not say the name",
+            "file": "cli/src/script-about.ts",
+            "text": "        ...(name === undefined ? {} : { name }),\n",
+            "replacement": ""
+        },
+        {
+            "name": "histories: another history is said before a snippet that the script does not have",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if v_message is null and v_stranger is null and v_at is distinct from",
+            "replacement": "    if v_stranger is null and v_at is distinct from"
+        }
+    ]
+}

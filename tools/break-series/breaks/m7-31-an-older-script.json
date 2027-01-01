@@ -64,8 +64,8 @@
         {
             "name": "further: an upgrade that a later release has started is not seen",
             "file": "databases/postgresql/src/script.ts",
-            "text": "    if v_at = v_script and v_phase like 'started %' then",
-            "replacement": "    if false then"
+            "text": "    elsif v_at = v_script and v_phase like 'started %' then",
+            "replacement": "    elsif false then"
         },
         {
             "name": "further: an upgrade that a later release is finishing is not seen",

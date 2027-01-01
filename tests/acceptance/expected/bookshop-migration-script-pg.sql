@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:4ef74235f47d6f3b9f8b01c50a6f3b273d6b52e9d9c7bfd601548d8c6ca3b866
+-- @migace fingerprint s1:d1458998e1a5f82919538db82229cc194f67db09914257859b3dcd2e12d4587c
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -267,12 +267,13 @@ declare
     v_known text;
     v_snippet text;
     v_message text;
+    v_stranger text;
 begin
     if current_setting('migace.failed') <> '' or to_regclass(quote_ident(current_setting('migace.run_schema')) || '.mig_meta') is null then
         return;
     end if;
     select coalesce(jsonb_object_agg(key, value), '{}') into v_meta from @migace_schema@.mig_meta
-    where key in ('format', 'fingerprint', 'fingerprint-before', 'phase', 'release', 'releases', 'migrated-at');
+    where key in ('format', 'fingerprint', 'fingerprint-before', 'phase', 'release', 'releases', 'migrated-at', 'name');
     -- The ledger of a newer format is refused by the statement behind this one, with words of its own.
     if (v_meta ->> 'format')::integer > 5 then
         return;
@@ -286,7 +287,12 @@ begin
     v_database := coalesce('This database is at ' || case when (v_meta ->> 'release') is null then 'a build without a release' when (v_meta ->> 'release') like 'after %' then 'a build after release ' || substring((v_meta ->> 'release') from 7) else 'release ' || (v_meta ->> 'release') end || ' (' || v_at || coalesce('), migrated on ' || left(v_meta ->> 'migrated-at', 10), ')'),
         'This database holds no fingerprint');
     v_this := '. This script is ' || case when (coalesce(v_release, v_known)) is null then 'a build without a release' when (coalesce(v_release, v_known)) like 'after %' then 'a build after release ' || substring((coalesce(v_release, v_known)) from 7) else 'release ' || (coalesce(v_release, v_known)) end || ' (' || v_script;
-    if v_at = v_script and v_phase like 'started %' then
+    if (v_meta ->> 'name') is distinct from nullif(substring(current_setting('migace.fingerprint') from '-- @migace name ([^\n]*)'), '') and (v_meta ->> 'name') is not null and nullif(substring(current_setting('migace.fingerprint') from '-- @migace name ([^\n]*)'), '') is not null then
+        -- The database names another product than the script. A name can change and be missing, so it proves nothing
+        -- alone; where both have one, it makes the message plain.
+        v_stranger := 'This database belongs to ' || (v_meta ->> 'name') || ': it is at ' || substring(v_database from 21) || v_this || ') of ' || nullif(substring(current_setting('migace.fingerprint') from '-- @migace name ([^\n]*)'), '')
+            || '. This run changed nothing. Send the script to the database of ' || nullif(substring(current_setting('migace.fingerprint') from '-- @migace name ([^\n]*)'), '') || '.';
+    elsif v_at = v_script and v_phase like 'started %' then
         -- A rolling upgrade from the release of this script to another one has started. Its phase start leaves what the
         -- database says about its release as it was, so that the instances of this release go on: they check, and do not migrate.
         v_message := v_database || '. An upgrade to a later release has started on it: ' || split_part(v_phase, ' ', 2) || v_this
@@ -318,7 +324,20 @@ begin
         v_message := v_database || v_this || '). This database has run the snippet ' || v_snippet
             || ', which this script does not have. That happens when a later build than this one migrated the database, or when a release of another branch was installed that was not merged into this one. Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.';
     end if;
-    if v_message is not null then
+    if v_message is null and v_stranger is null and v_at is distinct from v_script and v_release is not null and v_known is null
+            and (v_meta ->> 'release') not like 'after %' and (v_meta ->> 'release') is distinct from v_release and v_release is distinct from 'after ' || (v_meta ->> 'release')
+            and not exists (select 1 from unnest(string_to_array(nullif(substring(current_setting('migace.fingerprint') from '-- @migace releases ([^\n]*)'), ''), ', ')) as each where substring(each from '^(.*) \S+$') = v_meta ->> 'release' or substring(each from ' (\S+)$') = v_at) then
+        -- Two histories that do not meet: the database is at a release, the script says what it is, neither knows the
+        -- other, and the ledger has no snippet that would say more. A script that is sent to the database of another
+        -- product says so, and does not say "Nothing to do".
+        v_stranger := v_database || v_this || '). The histories of the two do not meet: the script knows no release ' || (v_meta ->> 'release')
+            || ', and the database does not name ' || case when (v_release) is null then 'a build without a release' when (v_release) like 'after %' then 'a build after release ' || substring((v_release) from 7) else 'release ' || (v_release) end || ' among the releases before its own. '
+            || 'So this is the database of another product, or of a line of releases that this script does not come from. This run changed nothing. Send the script to the database that it belongs to.';
+    end if;
+    if v_stranger is not null then
+        -- refusal: a database of another history
+        perform set_config('migace.failed', v_stranger, false);
+    elsif v_message is not null then
         -- refusal: an older script
         perform set_config('migace.failed', v_message, false), set_config('migace.further', 'yes', false);
     end if;
@@ -1999,6 +2018,9 @@ begin
     insert into @migace_schema@.mig_meta (key, value) values ('fingerprint', substring(current_setting('migace.fingerprint') from 'fingerprint (\S+)'))
     on conflict (key) do update set value = excluded.value;
     delete from @migace_schema@.mig_meta where key in ('release', 'revision', 'built', 'migace', 'releases', 'migrated-at', 'migrated-by');
+    -- The name of the product stays when a script has none: a name that is missing once does not make the database nameless.
+    delete from @migace_schema@.mig_meta where key = 'name' and nullif(substring(current_setting('migace.fingerprint') from '-- @migace name ([^\n]*)'), '') is not null;
+    insert into @migace_schema@.mig_meta (key, value) select 'name', nullif(substring(current_setting('migace.fingerprint') from '-- @migace name ([^\n]*)'), '') where nullif(substring(current_setting('migace.fingerprint') from '-- @migace name ([^\n]*)'), '') is not null;
     insert into @migace_schema@.mig_meta (key, value) select key, value from (values ('release', nullif(substring(current_setting('migace.fingerprint') from '-- @migace release ([^\n]*)'), '')), ('revision', nullif(substring(current_setting('migace.fingerprint') from '-- @migace revision ([^\n]*)'), '')), ('built', nullif(substring(current_setting('migace.fingerprint') from '-- @migace built ([^\n]*)'), '')),
         ('migace', nullif(substring(current_setting('migace.fingerprint') from '-- @migace migace ([^\n]*)'), '')), ('releases', nullif(substring(current_setting('migace.fingerprint') from '-- @migace releases ([^\n]*)'), '')),
         ('migrated-at', to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')), ('migrated-by', session_user::text)) as said (key, value) where value is not null;

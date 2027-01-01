@@ -136,10 +136,13 @@ export interface ScriptAbout {
     version?: string;
     /** The releases that the project has before this script, the oldest first, each with the fingerprint of its script. */
     releases?: Array<{ release: string, fingerprint: string }>;
+    /** The name of the project, its setting `name`: a database keeps it, so that a script of another product is told what the database belongs to. */
+    name?: string;
 }
 
 /** The lines of the block, in their order: the word behind the marker, and what a script says under it. */
 const ABOUT_LINES: Array<[word: string, what: string, of: (about: ScriptAbout) => string | undefined]> = [
+    ['name', 'name of the project', about => about.name],
     ['release', 'release', about => about.release],
     ['revision', 'revision', about => about.revision],
     ['built', 'time of the build', about => about.built],
@@ -175,6 +178,9 @@ const aboutOfRun = (word: string) => `nullif(substring(current_setting('migace.f
 
 /** What a run that ends without a failure writes into the meta table beside the fingerprint, each under its key. A key whose value is unknown goes. */
 const stateOfTheDatabase = (t: (name: string) => string) => `    delete from ${t('meta')} where key in ('release', 'revision', 'built', 'migace', 'releases', 'migrated-at', 'migrated-by');
+    -- The name of the product stays when a script has none: a name that is missing once does not make the database nameless.
+    delete from ${t('meta')} where key = 'name' and ${aboutOfRun('name')} is not null;
+    insert into ${t('meta')} (key, value) select 'name', ${aboutOfRun('name')} where ${aboutOfRun('name')} is not null;
     insert into ${t('meta')} (key, value) select key, value from (values ('release', ${aboutOfRun('release')}), ('revision', ${aboutOfRun('revision')}), ('built', ${aboutOfRun('built')}),
         ('migace', ${aboutOfRun('migace')}), ('releases', ${aboutOfRun('releases')}),
         ('migrated-at', to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')), ('migrated-by', session_user::text)) as said (key, value) where value is not null;
@@ -738,6 +744,7 @@ export const REFUSALS = {
     'a dry run on a ledger of an older format': 'A dry run says that a run would bring the ledger to the format of the script first.',
     'a dry run of an install': 'A dry run on an empty schema says what an install would do.',
     'an older script': 'The database has been further than this script.',
+    'a database of another history': 'The database is at a release that the script does not know and that does not know the script, or it names another product.',
     'an extension that the database does not have': 'The schema needs an extension that an administrator creates.',
     'a ledger of a newer format': 'A newer version of MIG-Ace has written the ledger.',
     'a script without phases in the middle of a rolling upgrade': 'The database is started at a release and not finished.',
@@ -830,12 +837,13 @@ declare
     v_known text;
     v_snippet text;
     v_message text;
+    v_stranger text;
 begin
     if current_setting('migace.failed') <> '' or ${ledger} is null then
         return;
     end if;
     select coalesce(jsonb_object_agg(key, value), '{}') into v_meta from ${t('meta')}
-    where key in ('format', 'fingerprint', 'fingerprint-before', '${PHASE_STATE}', 'release', 'releases', 'migrated-at');
+    where key in ('format', 'fingerprint', 'fingerprint-before', '${PHASE_STATE}', 'release', 'releases', 'migrated-at', 'name');
     -- The ledger of a newer format is refused by the statement behind this one, with words of its own.
     if (v_meta ->> 'format')::integer > ${LEDGER_FORMAT} then
         return;
@@ -849,7 +857,12 @@ begin
     v_database := coalesce('This database is at ' || ${kindOfBuild("v_meta ->> 'release'")} || ' (' || v_at || coalesce('), migrated on ' || left(v_meta ->> 'migrated-at', 10), ')'),
         'This database holds no fingerprint');
     v_this := '. This script is ' || ${kindOfBuild('coalesce(v_release, v_known)')} || ' (' || v_script;
-    if v_at = v_script and v_phase like 'started %' then
+    if (v_meta ->> 'name') is distinct from ${aboutOfRun('name')} and (v_meta ->> 'name') is not null and ${aboutOfRun('name')} is not null then
+        -- The database names another product than the script. A name can change and be missing, so it proves nothing
+        -- alone; where both have one, it makes the message plain.
+        v_stranger := 'This database belongs to ' || (v_meta ->> 'name') || ': it is at ' || substring(v_database from 21) || v_this || ') of ' || ${aboutOfRun('name')}
+            || '. This run changed nothing. Send the script to the database of ' || ${aboutOfRun('name')} || '.';
+    elsif v_at = v_script and v_phase like 'started %' then
         -- A rolling upgrade from the release of this script to another one has started. Its phase start leaves what the
         -- database says about its release as it was, so that the instances of this release go on: they check, and do not migrate.
         v_message := v_database || '. An upgrade to a later release has started on it: ' || split_part(v_phase, ' ', 2) || v_this
@@ -881,7 +894,20 @@ begin
         v_message := v_database || v_this || '). This database has run the snippet ' || v_snippet
             || ', which this script does not have. That happens when a later build than this one migrated the database, or when a release of another branch was installed that was not merged into this one. ${NO_WAY_BACK}';
     end if;
-    if v_message is not null then
+    if v_message is null and v_stranger is null and v_at is distinct from v_script and v_release is not null and v_known is null
+            and (v_meta ->> 'release') not like 'after %' and (v_meta ->> 'release') is distinct from v_release and v_release is distinct from 'after ' || (v_meta ->> 'release')
+            and not exists (select 1 from unnest(string_to_array(${aboutOfRun('releases')}, ', ')) as each where ${releaseOfEntry} = v_meta ->> 'release' or ${fingerprintOfEntry} = v_at) then
+        -- Two histories that do not meet: the database is at a release, the script says what it is, neither knows the
+        -- other, and the ledger has no snippet that would say more. A script that is sent to the database of another
+        -- product says so, and does not say "Nothing to do".
+        v_stranger := v_database || v_this || '). The histories of the two do not meet: the script knows no release ' || (v_meta ->> 'release')
+            || ', and the database does not name ' || ${kindOfBuild('v_release')} || ' among the releases before its own. '
+            || 'So this is the database of another product, or of a line of releases that this script does not come from. This run changed nothing. Send the script to the database that it belongs to.';
+    end if;
+    if v_stranger is not null then
+        -- refusal: a database of another history
+        perform set_config('migace.failed', v_stranger, false);
+    elsif v_message is not null then
         -- refusal: an older script
         perform set_config('migace.failed', v_message, false), set_config('migace.further', 'yes', false);
     end if;

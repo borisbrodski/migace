@@ -209,6 +209,24 @@ The second step of an upgrade without downtime has begun. From that moment the r
 
 Two more stops have pages of their own: [A database that is too old for a release](/docs/host/database-too-old/), and the refusal of an upgrade without downtime after an upgrade that failed, on [An upgrade failed](/docs/host/upgrade-failed/).
 
+### A database of another product
+
+A script that is sent to the wrong address ends at once and changes nothing, also where it would find nothing to do there.
+
+<!-- a message of MIG-Ace -->
+```text
+This database is at … (…), migrated on …. This script is … (…). The histories of the two do not meet: the script knows no release …, and the database does not name … among the releases before its own. So this is the database of another product, or of a line of releases that this script does not come from. This run changed nothing. Send the script to the database that it belongs to.
+```
+
+The database is at a release that the script does not have among the releases before its own, and the database does not know the release of the script either. Look at the address first: it is most often the database of another application. Otherwise ask the developers whether this release comes from the line of releases that the database is at.
+
+<!-- a message of MIG-Ace -->
+```text
+This database belongs to …: it is at … (…), migrated on …. This script is … (…) of …. This run changed nothing. Send the script to the database of ….
+```
+
+The database names another product than the script. Each is the name that the developers gave their project; the database keeps the one of the script that last migrated it.
+
 ## A run takes away a view of yours
 
 A view, a function or a procedure that you made yourself in the schema of the application, and that reads a column or a table which a step changes or drops, is taken away by that step and does not come back. A dry run and `status` say so before, for each:

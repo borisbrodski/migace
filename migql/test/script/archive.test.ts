@@ -230,6 +230,97 @@ async function failureOf(script: string, parameters: Record<string, string> = {}
     throw new Error('The script did not fail.');
 }
 
+// M7.38-AC-07, M7.40-AC-12: found by the tester on 1 January 2027. The script of a bookshop, sent to the database of a toy shop
+// that was at a release and had run no snippet yet, said "Nothing to do", and the toy shop did not start any more.
+describe('A script on a database of another history', () => {
+    const toys = { '10-tables.sql': 'create table toy (id bigint primary key);\n' };
+    const books = { '10-tables.sql': 'create table book (id bigint primary key);\n' };
+    const scriptOfAProduct = async (files: Record<string, string>, about: Parameters<typeof describeScript>[1], snippets: Record<string, string[]> = {}) =>
+        describeScript(await scriptWith(snippets, { schemaFolder: folderWith(files) }), about);
+    const SHELF = { '20270101-1049-shelf': ['uid: UIDS', 'parts:', '  - add:', '      do: create table shelf (id bigint primary key)'] };
+    /** A database at the release 9.0.0 of the toy shop, which has run no snippet. */
+    const toyShop = async (about: Parameters<typeof describeScript>[1] = { release: '9.0.0' }) => {
+        const own = await scriptOfAProduct(toys, about);
+        await bare();
+        await run(own);
+        return own;
+    };
+
+    test('is refused where the script knows no release of the database and the database names none of the script: nothing is changed or stored, and no part runs', async () => {
+        const own = await toyShop();
+        const before = await everything();
+        const [{ today }] = await rows("select to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD') as today");
+        const stranger = await scriptOfAProduct(books, { release: '1.1.0', releases: [{ release: '1.0.0', fingerprint: 's1:0000000000000000000000000000000000000000000000000000000000000000' }] }, SHELF);
+
+        const failure = await failureOf(stranger);
+
+        expect(failure.message).toBe(`This database is at release 9.0.0 (${fingerprintOf(own)}), migrated on ${today}. This script is release 1.1.0 (${fingerprintOf(stranger)}). `
+            + 'The histories of the two do not meet: the script knows no release 9.0.0, and the database does not name release 1.1.0 among the releases before its own. '
+            + 'So this is the database of another product, or of a line of releases that this script does not come from. This run changed nothing. Send the script to the database that it belongs to.');
+        expect(failure.code).not.toBe(FURTHER_CODE);
+        expect(await everything()).toEqual(before);
+        expect((await model()).tables.map(table => table.name)).toEqual(['toy']);
+    });
+
+    test('is refused also for a first release, which knows no release before its own, and for a dry run', async () => {
+        await toyShop();
+        const stranger = await scriptOfAProduct(books, { release: '1.0.0' });
+
+        expect((await failureOf(stranger)).message).toContain('The histories of the two do not meet: the script knows no release 9.0.0');
+        expect((await failureOf(stranger, { dry_run: 'yes' })).message).toContain('The histories of the two do not meet');
+    });
+
+    test.each([
+        ['the script names the release of the database among those before its own, by its fingerprint', (own: string) => ({ release: '9.1.0', releases: [{ release: '9.0.0', fingerprint: fingerprintOf(own)! }] })],
+        ['the script names it by the name of the release, with another fingerprint, as after a build with another version of MIG-Ace', () => ({ release: '9.1.0', releases: [{ release: '9.0.0', fingerprint: 's1:1111111111111111111111111111111111111111111111111111111111111111' }] })],
+        ['the script is the same release built again', () => ({ release: '9.0.0', built: '2027-01-01T10:00:00Z' })],
+        ['the script is a build after the release of the database', (own: string) => ({ release: 'after 9.0.0', releases: [{ release: '9.0.0', fingerprint: fingerprintOf(own)! }] })],
+        ['the script is a build after the release of the database and names no release, as where the release file has no fingerprint', () => ({ release: 'after 9.0.0' })],
+        ['the script says nothing about releases, as in a project without release files', () => ({})],
+    ])('runs where the histories meet or nobody can tell: %s', async (_, about) => {
+        const own = await toyShop();
+        const next = await scriptOfAProduct(toys, about(own), SHELF);
+
+        expect(await run(next)).toContain('20270101-1049-shelf, part add: done');
+    });
+
+    test('runs on a database that is at a build without a release, which names no history', async () => {
+        await toyShop({});
+
+        expect(await run(await scriptOfAProduct(toys, { release: '1.0.0' }, SHELF))).toContain('20270101-1049-shelf, part add: done');
+    });
+
+    test('a database that names another product is refused with both names, whatever the releases say; the name of the product is stored by a run that ends well', async () => {
+        const own = await toyShop({ release: '9.0.0', name: 'toyshop' });
+        expect(await rows("select value from mig_meta where key = 'name'")).toEqual([{ value: 'toyshop' }]);
+        const before = await everything();
+        const stranger = await scriptOfAProduct(books, { release: '9.1.0', name: 'bookshop', releases: [{ release: '9.0.0', fingerprint: fingerprintOf(own)! }] }, SHELF);
+
+        const failure = await failureOf(stranger);
+
+        expect(failure.message).toContain(`This database belongs to toyshop: it is at release 9.0.0 (${fingerprintOf(own)})`);
+        expect(failure.message).toContain(`This script is release 9.1.0 (${fingerprintOf(stranger)}) of bookshop. This run changed nothing. Send the script to the database of bookshop.`);
+        expect(await everything()).toEqual(before);
+    });
+
+    test('a script without a name leaves the name of the database, and a database without a name takes the one of the script', async () => {
+        const own = await toyShop({ release: '9.0.0', name: 'toyshop' });
+        await run(await scriptOfAProduct(toys, { release: '9.1.0', releases: [{ release: '9.0.0', fingerprint: fingerprintOf(own)! }] }, SHELF));
+        expect(await rows("select value from mig_meta where key = 'name'")).toEqual([{ value: 'toyshop' }]);
+
+        const unnamed = await toyShop();
+        await run(await scriptOfAProduct(toys, { release: '9.1.0', name: 'toyshop', releases: [{ release: '9.0.0', fingerprint: fingerprintOf(unnamed)! }] }, SHELF));
+        expect(await rows("select value from mig_meta where key = 'name'")).toEqual([{ value: 'toyshop' }]);
+    });
+
+    test('the name is no part of the fingerprint: a project that gets a name or another one has the script that it had', async () => {
+        const plain = await scriptOfAProduct(toys, { release: '9.0.0' });
+
+        expect(fingerprintOf(await scriptOfAProduct(toys, { release: '9.0.0', name: 'toyshop' }))).toBe(fingerprintOf(plain));
+        expect(describeScript(plain, { release: '9.0.0', name: 'toyshop' })).toContain('\n-- @migace name toyshop\n');
+    });
+});
+
 describe('A script on a database that has been further than it', () => {
     // M7.31-AC-01, M7.31-AC-02
     test('changes nothing and stores nothing where the database names the fingerprint of the script among the releases before its own: no view is replaced or dropped', async () => {
@@ -357,12 +448,15 @@ describe('A script on a database that has been further than it', () => {
             expect(await rows("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: fingerprintOf(older) }]);
         });
 
-        test('runs where the database names another release than the newest of the build: nothing says which of the two is older', async () => {
+        // M7.38-AC-07: until then such a build ran, because nothing said which of the two is older. Neither knows the other, so it is refused.
+        test('is refused as another history where the database names another release than the newest of the build, and the build does not know the release of the database', async () => {
             const { build } = await laterRelease();
 
-            await run(describeScript(build, { release: 'after 1.4.1', releases: [{ release: '1.4.1', fingerprint: OTHER }] }), { schema: schema() });
+            const failure = await failureOf(describeScript(build, { release: 'after 1.4.1', releases: [{ release: '1.4.1', fingerprint: OTHER }] }));
 
-            expect(await rows("select value from mig_meta where key = 'release'")).toEqual([{ value: 'after 1.4.1' }]);
+            expect(failure.message).toContain('The histories of the two do not meet: the script knows no release 1.5.0, and the database does not name a build after release 1.4.1 among the releases before its own.');
+            expect(failure.code).not.toBe(FURTHER_CODE);
+            expect(await rows("select value from mig_meta where key = 'release'")).toEqual([{ value: '1.5.0' }]);
         });
     });
 
