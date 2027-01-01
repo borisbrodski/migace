@@ -32,8 +32,9 @@ describe('The bookshop with names in mixed case', () => {
         }]);
         expect(model.tables[2].foreignKeys).toEqual([{
             name: 'Order_CustomerId_fkey', columns: ['CustomerId'], target: 'Customer', targetColumns: ['Id'], onUpdate: 'no action', onDelete: 'no action',
+            definition: 'FOREIGN KEY ("CustomerId") REFERENCES "Customer"("Id")',
         }]);
-        expect(model.tables[2].indexes).toEqual([{ name: 'IX_Order_Customer', unique: false, method: 'btree', columns: ['"CustomerId"'] }]);
+        expect(model.tables[2].indexes).toEqual([{ name: 'IX_Order_Customer', unique: false, method: 'btree', columns: ['"CustomerId"'], definition: 'USING btree (…)' }]);
     });
 
     test('its model in canonical form is the golden file', async () => {

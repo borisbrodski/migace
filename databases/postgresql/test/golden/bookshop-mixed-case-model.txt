@@ -40,6 +40,7 @@ column Book.title
 
 primary key Book.Book_pkey
   columns: Id
+  definition: PRIMARY KEY ("Id")
 
 table Customer
 
@@ -63,6 +64,7 @@ column Customer.Name
 
 primary key Customer.Customer_pkey
   columns: Id
+  definition: PRIMARY KEY ("Id")
 
 table Order
 
@@ -89,15 +91,18 @@ column Order.TotalCents
 
 primary key Order.Order_pkey
   columns: Id
+  definition: PRIMARY KEY ("Id")
 
 foreign key Order.Order_CustomerId_fkey
   columns: CustomerId
+  definition: FOREIGN KEY ("CustomerId") REFERENCES "Customer"("Id")
   on delete: no action
   on update: no action
   references: Customer (Id)
 
 index Order.IX_Order_Customer
   columns: "CustomerId"
+  definition: USING btree (…)
   method: btree
   unique: no
 
@@ -125,15 +130,18 @@ column OrderItem.Quantity
 
 primary key OrderItem.OrderItem_pkey
   columns: Id
+  definition: PRIMARY KEY ("Id")
 
 foreign key OrderItem.OrderItem_BookId_fkey
   columns: BookId
+  definition: FOREIGN KEY ("BookId") REFERENCES "Book"("Id")
   on delete: no action
   on update: no action
   references: Book (Id)
 
 foreign key OrderItem.OrderItem_OrderId_fkey
   columns: OrderId
+  definition: FOREIGN KEY ("OrderId") REFERENCES "Order"("Id")
   on delete: no action
   on update: no action
   references: Order (Id)

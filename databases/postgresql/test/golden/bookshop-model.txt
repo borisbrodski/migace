@@ -35,12 +35,15 @@ column book.title
 
 primary key book.book_pkey
   columns: id
+  definition: PRIMARY KEY (id)
 
 check constraint book.ck_book_price
+  definition: CHECK (…)
   expression: (price_cents >= 0)
 
 index book.ix_book_title_lower
   columns: lower((title)::text)
+  definition: USING btree (…)
   method: btree
   unique: no
 
@@ -71,6 +74,7 @@ column customer.name
 
 primary key customer.customer_pkey
   columns: id
+  definition: PRIMARY KEY (id)
 
 table order_item
 
@@ -96,15 +100,18 @@ column order_item.quantity
 
 primary key order_item.order_item_pkey
   columns: id
+  definition: PRIMARY KEY (id)
 
 foreign key order_item.order_item_book_id_fkey
   columns: book_id
+  definition: FOREIGN KEY (book_id) REFERENCES book(id)
   on delete: no action
   on update: no action
   references: book (id)
 
 foreign key order_item.order_item_order_id_fkey
   columns: order_id
+  definition: FOREIGN KEY (order_id) REFERENCES orders(id)
   on delete: no action
   on update: no action
   references: orders (id)
@@ -133,9 +140,11 @@ column order_status.label
 
 primary key order_status.order_status_pkey
   columns: id
+  definition: PRIMARY KEY (id)
 
 unique constraint order_status.uq_order_status_code
   columns: code
+  definition: UNIQUE (code)
 
 table orders
 
@@ -170,21 +179,25 @@ column orders.total_cents
 
 primary key orders.orders_pkey
   columns: id
+  definition: PRIMARY KEY (id)
 
 foreign key orders.fk_orders_status
   columns: status_id
+  definition: FOREIGN KEY (status_id) REFERENCES order_status(id)
   on delete: no action
   on update: no action
   references: order_status (id)
 
 foreign key orders.orders_customer_id_fkey
   columns: customer_id
+  definition: FOREIGN KEY (customer_id) REFERENCES customer(id)
   on delete: no action
   on update: no action
   references: customer (id)
 
 index orders.ix_orders_customer
   columns: customer_id
+  definition: USING btree (…)
   method: btree
   unique: no
 
@@ -217,24 +230,29 @@ column review.stars
 
 primary key review.review_pkey
   columns: id
+  definition: PRIMARY KEY (id)
 
 foreign key review.fk_review_book
   columns: book_id
+  definition: FOREIGN KEY (book_id) REFERENCES book(id)
   on delete: no action
   on update: no action
   references: book (id)
 
 foreign key review.fk_review_customer
   columns: customer_id
+  definition: FOREIGN KEY (customer_id) REFERENCES customer(id)
   on delete: no action
   on update: no action
   references: customer (id)
 
 check constraint review.review_stars_check
+  definition: CHECK (…)
   expression: ((stars >= 1) AND (stars <= 5))
 
 index review.ix_review_book
   columns: book_id
+  definition: USING btree (…)
   method: btree
   unique: no
 

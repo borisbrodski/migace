@@ -95,7 +95,7 @@ export class PostgresqlSchemaReader implements SchemaReader {
             tables: tableRows.map((row): Table => {
                 const own = of(constraints, row.name);
                 const keys = (kind: string) => own.filter(each => each.kind === kind)
-                    .map(each => ({ name: text(each.name), columns: list(each.columns), ...(each.nulls_equal === true ? { nullsNotDistinct: true as const } : {}) }));
+                    .map(each => ({ name: text(each.name), definition: text(each.definition), columns: list(each.columns), ...(each.nulls_equal === true ? { nullsNotDistinct: true as const } : {}) }));
                 return {
                     name: text(row.name),
                     ...optional('comment', textOrNothing(row.comment)),
@@ -105,7 +105,7 @@ export class PostgresqlSchemaReader implements SchemaReader {
                     ...(keys('p').length > 0 ? { primaryKey: keys('p')[0] } : {}),
                     uniques: keys('u'),
                     foreignKeys: own.filter(each => each.kind === 'f').map(foreignKey),
-                    checks: own.filter(each => each.kind === 'c').map(each => ({ name: text(each.name), expression: text(each.expression), columns: list(each.columns) })),
+                    checks: own.filter(each => each.kind === 'c').map(each => ({ name: text(each.name), definition: besideTheExpression(text(each.definition)), expression: text(each.expression), columns: list(each.columns) })),
                     indexes: of(indexes, row.name).map(index),
                     triggers: of(triggers, row.name).map(trigger),
                 };
@@ -157,6 +157,7 @@ function foreignKey(row: Row): ForeignKey {
         onUpdate: ACTIONS[text(row.on_update)],
         onDelete: ACTIONS[text(row.on_delete)],
         ...(row.deferrable === true ? { deferrable: row.deferred === true ? 'initially deferred' as const : 'initially immediate' as const } : {}),
+        definition: text(row.definition),
     };
 }
 
@@ -168,7 +169,38 @@ function index(row: Row): Index {
         columns: indexColumns(text(row.definition)),
         ...optional('condition', textOrNothing(row.condition)),
         ...(row.nulls_equal === true ? { nullsNotDistinct: true as const } : {}),
+        definition: aroundTheColumns(text(row.definition), textOrNothing(row.condition)),
     };
+}
+
+/** Where the parenthesis that opens at `start` closes. */
+function closingOf(text: string, start: number): number {
+    let depth = 0;
+    for (let at = start; at < text.length; at++) {
+        depth += text[at] === '(' ? 1 : text[at] === ')' ? -1 : 0;
+        if (depth === 0) {
+            return at;
+        }
+    }
+    return text.length - 1;
+}
+
+/** The definition of a check with `…` in place of its expression: what stands beside it, such as NOT VALID and NO INHERIT. */
+function besideTheExpression(definition: string): string {
+    const start = definition.indexOf('(');
+    return `${definition.substring(0, start)}(…)${definition.substring(closingOf(definition, start) + 1)}`;
+}
+
+/**
+ * The definition of an index from its method on, with `…` in place of its columns and without its condition: INCLUDE,
+ * NULLS NOT DISTINCT, the options of WITH, and what a later version of PostgreSQL prints there.
+ */
+function aroundTheColumns(definition: string, condition: string | undefined): string {
+    const from = definition.indexOf(' USING ') + 1;
+    const start = definition.indexOf('(', from);
+    const behind = definition.substring(closingOf(definition, start) + 1);
+    const where = condition === undefined ? -1 : behind.lastIndexOf(' WHERE ');
+    return `${definition.substring(from, start)}(…)${where < 0 ? behind : behind.substring(0, where)}`;
 }
 
 /**

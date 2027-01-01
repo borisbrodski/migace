@@ -53,7 +53,7 @@ describe('Exact names on a database', () => {
 
         expect(await rows('select "Line No", "Book Id" from "Order Item"')).toEqual([{ 'Line No': 1, 'Book Id': null }]);
         const table = (await model()).tables.find(each => each.name === 'Order Item')!;
-        expect(table.primaryKey).toEqual({ name: 'PK Order Item', columns: ['Line No'] });
+        expect(table.primaryKey).toEqual({ name: 'PK Order Item', columns: ['Line No'], definition: 'PRIMARY KEY ("Line No")' });
         expect(table.foreignKeys.map(key => key.name)).toEqual(['FK Order Item Book']);
         expect(table.indexes.map(index => index.name)).toEqual(['IX Order Item']);
     });

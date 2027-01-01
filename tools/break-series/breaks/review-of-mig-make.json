@@ -22,8 +22,8 @@
     {
       "name": "changes 4: foreignKeys: table.foreignKeys.map(foreignKey => (foreignKey.target ==",
       "file": "cli/src/make/changes.ts",
-      "text": "foreignKeys: table.foreignKeys.map(foreignKey => (foreignKey.target === from ? { ...foreignKey, target: to } : foreignKey)),",
-      "replacement": "foreignKeys: table.foreignKeys,"
+      "text": "            foreignKeys: table.foreignKeys.map(foreignKey => (foreignKey.target === from\n                ? { ...foreignKey, target: to, ...(foreignKey.definition === undefined ? {} : { definition: foreignKey.definition.replace(` REFERENCES ${printed(from)}(`, ` REFERENCES ${printed(to)}(`) }) }\n                : foreignKey)),",
+      "replacement": "            foreignKeys: table.foreignKeys,"
     },
     {
       "name": "changes 5: ...(foreignKey.target === owner ? { targetColumns: foreignKey.targetCo",

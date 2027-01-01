@@ -131,6 +131,15 @@ describe('Every single change is found, and it changes the fingerprint', () => {
             'different   trigger orders.trg_orders_total: events: expected insert, update, actual insert\n'],
         ['a comment on a table changed', model => { customer(model).comment = 'Customers'; },
             'different   table customer: comment: expected People who buy books, actual Customers\n'],
+        // M7.41-AC-03: what the model has no word for differs in the definition.
+        ['a foreign key with an option that the model has no word for', model => { orders(model).foreignKeys[0].definition = 'FOREIGN KEY (customer_id) REFERENCES customer(id) MATCH FULL'; },
+            'different   foreign key orders.fk_orders_customer: definition: expected nothing, actual FOREIGN KEY (customer_id) REFERENCES customer(id) MATCH FULL\n'],
+        ['a primary key that includes a column', model => { orders(model).primaryKey!.definition = 'PRIMARY KEY (id) INCLUDE (status)'; },
+            'different   primary key orders.orders_pkey: definition: expected nothing, actual PRIMARY KEY (id) INCLUDE (status)\n'],
+        ['a check that is not inherited', model => { orders(model).checks[0].definition = 'CHECK (…) NO INHERIT'; },
+            'different   check constraint orders.ck_orders_total: definition: expected nothing, actual CHECK (…) NO INHERIT\n'],
+        ['an index that includes a column', model => { orders(model).indexes[0].definition = 'USING btree (…) INCLUDE (status)'; },
+            'different   index orders.ix_orders_customer: definition: expected nothing, actual USING btree (…) INCLUDE (status)\n'],
         // M7.41-AC-01
         ['a table is a partition on one side and an ordinary table on the other', model => { customer(model).partition = true; },
             'different   table customer: partition: expected nothing, actual yes\n'],

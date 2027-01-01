@@ -359,6 +359,42 @@ describe('A column that goes and a column that comes', () => {
     });
 });
 
+// M7.41-AC-03: the model has the whole definition of a constraint and of an index, and PostgreSQL prints the names of today there.
+describe('A rename, with the definitions that PostgreSQL prints', () => {
+    const line = (name: string, book: string) => table('line', [ID, column(name, 'bigint'), column('note', 'text')], {
+        primaryKey: { name: 'line_pkey', columns: ['id'], definition: 'PRIMARY KEY (id)' },
+        uniques: [{ name: 'uq_line', columns: [name, 'note'], definition: `UNIQUE (${name}, note) DEFERRABLE` }],
+        foreignKeys: [{ name: 'fk_line_book', columns: [name], target: book, targetColumns: ['id'], onUpdate: 'a', onDelete: 'a', definition: `FOREIGN KEY (${name}) REFERENCES ${book}(id) MATCH FULL` }],
+        checks: [{ name: 'ck_line', expression: `(${name} > 0)`, columns: [name], definition: 'CHECK (…)' }],
+        indexes: [{ name: 'ix_line', unique: false, method: 'btree', columns: ['note'], definition: `USING btree (…) INCLUDE (${name})` }],
+    });
+    const book = (name: string, key = 'id') => table(name, [{ ...ID, name: key }], { primaryKey: { name: 'book_pkey', columns: [key], definition: `PRIMARY KEY (${key})` } });
+
+    test('of a column changes nothing else: its key, its foreign key and the index that includes it are what they were, under the new name', async () => {
+        expect(await changes(model([book('book'), line('book_no', 'book')]), model([book('book'), line('book_id', 'book')])))
+            .toEqual([{ kind: 'rename-column', table: 'line', from: 'book_id', to: 'book_no', undecided: false, described: expect.anything() }]);
+    });
+
+    test('of a table changes nothing else: the foreign keys that point to it name it as PostgreSQL then does', async () => {
+        expect((await changes(model([book('volume'), line('book_id', 'volume')]), model([book('book'), line('book_id', 'book')]))).map(each => each.kind)).toEqual(['rename-table']);
+    });
+
+    test('of a column that a foreign key of another table points to changes nothing else', async () => {
+        const pointing = (key: string) => ({ ...line('book_id', 'book'), foreignKeys: [{ name: 'fk_line_book', columns: ['book_id'], target: 'book', targetColumns: [key], onUpdate: 'a', onDelete: 'a',
+            definition: `FOREIGN KEY (book_id) REFERENCES book(${key}) MATCH FULL` }] });
+
+        expect((await changes(model([book('book', 'number'), pointing('number')]), model([book('book'), pointing('id')]))).map(each => each.kind)).toEqual(['rename-column']);
+    });
+
+    test('a name that needs quotes is written as PostgreSQL prints it', async () => {
+        expect((await changes(model([book('book'), line('Book No', 'book')].map(each => (each.name === 'line' ? { ...each,
+            uniques: [{ ...each.uniques[0], definition: 'UNIQUE ("Book No", note) DEFERRABLE' }],
+            foreignKeys: [{ ...each.foreignKeys[0], definition: 'FOREIGN KEY ("Book No") REFERENCES book(id) MATCH FULL' }],
+            checks: [{ ...each.checks[0], expression: '("Book No" > 0)' }],
+            indexes: [{ ...each.indexes[0], definition: 'USING btree (…) INCLUDE ("Book No")' }] } : each))), model([book('book'), line('book_id', 'book')]))).map(each => each.kind)).toEqual(['rename-column']);
+    });
+});
+
 // M7.41-AC-01: found by the tester on 1 January 2027. mig make wrote a new partition as an ordinary table, and that was proven.
 describe('A table that is a partition', () => {
     const SALE = { ...table('sale', [ID, column('sold', 'date')]), partitioned: true as const };

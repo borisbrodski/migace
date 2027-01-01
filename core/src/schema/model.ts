@@ -69,6 +69,11 @@ export interface KeyConstraint {
     columns: string[];
     /** Set for a unique constraint that treats two empty values as equal: one row with an empty value, and no second. */
     nullsNotDistinct?: true;
+    /**
+     * The whole definition as the database prints it, with its options. Nothing that the database
+     * says of it can differ unseen, also what the model has no word for, and what a later version adds.
+     */
+    definition?: string;
 }
 
 export interface ForeignKey {
@@ -80,6 +85,11 @@ export interface ForeignKey {
     onDelete: string;
     /** Set when a transaction may check the key at its end, with the way it starts: checked at once, or at the end. */
     deferrable?: 'initially immediate' | 'initially deferred';
+    /**
+     * The whole definition as the database prints it, with its options. Nothing that the database
+     * says of it can differ unseen, also what the model has no word for, and what a later version adds.
+     */
+    definition?: string;
 }
 
 export interface CheckConstraint {
@@ -87,6 +97,11 @@ export interface CheckConstraint {
     expression: string;
     /** The columns that the expression names, where the reader of the database says them. */
     columns?: string[];
+    /**
+     * The whole definition as the database prints it, with `…` in place of the expression, which has its own place here. Nothing that the database
+     * says of it can differ unseen, also what the model has no word for, and what a later version adds.
+     */
+    definition?: string;
 }
 
 export interface Index {
@@ -98,6 +113,11 @@ export interface Index {
     columns: string[];
     /** The condition of a partial index. */
     condition?: string;
+    /**
+     * The whole definition as the database prints it, from its method on, with `…` in place of its columns and without its condition, which have their own places here. Nothing that the database
+     * says of it can differ unseen, also what the model has no word for, and what a later version adds.
+     */
+    definition?: string;
     /** Set for a unique index that treats two empty values as equal. */
     nullsNotDistinct?: true;
 }

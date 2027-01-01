@@ -1,0 +1,89 @@
+{
+    "command": "cd core && npx vitest run test/compare.test.ts && cd ../databases/postgresql && npx vitest run test/reader.test.ts && cd ../../cli && npx vitest run test/make/changes.test.ts",
+    "breaks": [
+        {
+            "name": "definition: a key has none",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": ".map(each => ({ name: text(each.name), definition: text(each.definition), columns: list(each.columns),",
+            "replacement": ".map(each => ({ name: text(each.name), columns: list(each.columns),"
+        },
+        {
+            "name": "definition: a foreign key has none",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "        definition: text(row.definition),\n    };\n}\n\nfunction index(",
+            "replacement": "    };\n}\n\nfunction index("
+        },
+        {
+            "name": "definition: a check has its expression in it",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "definition: besideTheExpression(text(each.definition)),",
+            "replacement": "definition: text(each.definition),"
+        },
+        {
+            "name": "definition: what stands behind the expression of a check is cut off",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "    return `${definition.substring(0, start)}(…)${definition.substring(closingOf(definition, start) + 1)}`;",
+            "replacement": "    return `${definition.substring(0, start)}(…)`;"
+        },
+        {
+            "name": "definition: an index has its condition in it",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "    const where = condition === undefined ? -1 : behind.lastIndexOf(' WHERE ');",
+            "replacement": "    const where = -1;"
+        },
+        {
+            "name": "definition: what stands behind the columns of an index is cut off",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "(…)${where < 0 ? behind : behind.substring(0, where)}`;",
+            "replacement": "(…)`;"
+        },
+        {
+            "name": "definition: the comparison leaves the definition of a foreign key out",
+            "file": "core/src/schema/objects.ts",
+            "text": "            'definition': key.definition,\n",
+            "replacement": ""
+        },
+        {
+            "name": "definition: the comparison leaves the definition of a primary key out",
+            "file": "core/src/schema/objects.ts",
+            "text": "{ columns: list(table.primaryKey.columns), definition: table.primaryKey.definition }",
+            "replacement": "{ columns: list(table.primaryKey.columns) }"
+        },
+        {
+            "name": "definition: the comparison leaves the definition of a check out",
+            "file": "core/src/schema/objects.ts",
+            "text": "{ expression: check.expression, definition: check.definition }",
+            "replacement": "{ expression: check.expression }"
+        },
+        {
+            "name": "definition: the comparison leaves the definition of an index out",
+            "file": "core/src/schema/objects.ts",
+            "text": "condition: index.condition, definition: index.definition,",
+            "replacement": "condition: index.condition,"
+        },
+        {
+            "name": "definition: a renamed column keeps its old name in the definitions of its table",
+            "file": "cli/src/make/changes.ts",
+            "text": "uniques: table.uniques.map(unique => defined({ ...unique, columns: unique.columns.map(name) }, inText)),",
+            "replacement": "uniques: table.uniques.map(unique => ({ ...unique, columns: unique.columns.map(name) })),"
+        },
+        {
+            "name": "definition: a renamed column keeps its old name in a foreign key that points to it",
+            "file": "cli/src/make/changes.ts",
+            "text": "            }, ofAKey(table.name === owner, foreignKey.target === owner)));",
+            "replacement": "            }, ofAKey(table.name === owner, false)));"
+        },
+        {
+            "name": "definition: a renamed table keeps its old name in the foreign keys that point to it",
+            "file": "cli/src/make/changes.ts",
+            "text": "{ definition: foreignKey.definition.replace(` REFERENCES ${printed(from)}(`, ` REFERENCES ${printed(to)}(`) }",
+            "replacement": "{}"
+        },
+        {
+            "name": "definition: a name that needs quotes is printed without them",
+            "file": "cli/src/make/changes.ts",
+            "text": "const printed = (name: string) => (/^[a-z_][a-z0-9_]*$/.test(name) ? name : `\"${name.replace(/\"/g, '\"\"')}\"`);",
+            "replacement": "const printed = (name: string) => name;"
+        }
+    ]
+}

@@ -8,8 +8,26 @@ const { schemaWith, read, query } = createDatabase();
 /** Extensions belong to the database: a database of its own, so that the others have none. */
 const withExtension = createDatabase({ pg_trgm });
 
-async function modelOf(...sql: string[]): Promise<SchemaModel> {
+/** The model as the reader gives it, with the whole definition of every constraint and index (M7.41-AC-03). */
+async function wholeModelOf(...sql: string[]): Promise<SchemaModel> {
     return read(await schemaWith(...sql));
+}
+
+/**
+ * The model without those definitions. The tests below hold the parts of a constraint and of an index that the model
+ * has words for, object by object; the definitions have a group of their own.
+ */
+async function modelOf(...sql: string[]): Promise<SchemaModel> {
+    const without = <T extends { definition?: string }>(each: T) => Object.fromEntries(Object.entries(each).filter(([key]) => key !== 'definition')) as T;
+    const model = await wholeModelOf(...sql);
+    return {
+        ...model,
+        tables: model.tables.map(table => ({
+            ...table, ...(table.primaryKey ? { primaryKey: without(table.primaryKey) } : {}), uniques: table.uniques.map(without), foreignKeys: table.foreignKeys.map(without),
+            checks: table.checks.map(without), indexes: table.indexes.map(without),
+        })),
+        materializedViews: model.materializedViews.map(view => ({ ...view, indexes: view.indexes.map(without) })),
+    };
 }
 
 // M2-AC-14, M2-AC-17
@@ -82,6 +100,46 @@ describe('Reading tables and columns', () => {
 });
 
 // M7.12 choices 1 and 2: what MIG-Ace creates for the time between the two phases of a rolling upgrade
+// M7.41-AC-03: found by the tester on 1 January 2027. "deferrable" of a unique constraint, "match full", the columns of "on delete
+// set null" and "include" were lost in an upgrade, and that was proven: the model had no place for them.
+describe('The whole definition of a constraint and of an index', () => {
+    const definitions = async (...sql: string[]) => {
+        const [book] = (await wholeModelOf('create table author (id bigint primary key, other bigint, unique (id, other))', ...sql)).tables.filter(table => table.name === 'book');
+        return { keys: [book.primaryKey, ...book.uniques].map(key => key?.definition), foreign: book.foreignKeys.map(key => key.definition), checks: book.checks.map(check => check.definition), indexes: book.indexes.map(index => index.definition) };
+    };
+
+    test('a key has it as PostgreSQL prints it, with the options that the model has no word for', async () => {
+        expect((await definitions(`create table book (id bigint, isbn text, title text,
+            constraint book_pkey primary key (id) include (title), constraint uq_isbn unique (isbn) deferrable initially deferred)`)).keys)
+            .toEqual(['PRIMARY KEY (id) INCLUDE (title)', 'UNIQUE (isbn) DEFERRABLE INITIALLY DEFERRED']);
+    });
+
+    test('a foreign key has it, with match full and the columns that a delete sets to null', async () => {
+        const { foreign } = await definitions(`create table book (id bigint primary key, author_id bigint, other bigint,
+            constraint fk_plain foreign key (author_id) references author,
+            constraint fk_full foreign key (author_id, other) references author (id, other) match full on delete set null (other))`);
+
+        expect(foreign).toEqual([
+            `FOREIGN KEY (author_id, other) REFERENCES author(id, other) MATCH FULL ON DELETE SET NULL (other)`,
+            'FOREIGN KEY (author_id) REFERENCES author(id)',
+        ]);
+    });
+
+    test('a check has what stands beside its expression, which the model has in its own place', async () => {
+        const { checks } = await definitions('create table book (id bigint, pages integer, constraint ck_pages check (pages > 0), constraint ck_later check (pages < 9999) no inherit)');
+
+        expect(checks).toEqual(['CHECK (…) NO INHERIT', 'CHECK (…)']);
+    });
+
+    test('an index has what stands around its columns and its condition: the method, include, and how empty values count', async () => {
+        const { indexes } = await definitions('create table book (id bigint, isbn text, title text)',
+            'create index ix_plain on book (title)',
+            'create unique index ix_wide on book using btree (isbn desc) include (title) with (fillfactor = 70) where isbn is not null');
+
+        expect(indexes).toEqual(['USING btree (…)', 'USING btree (…) INCLUDE (title) WITH (fillfactor=\'70\')']);
+    });
+});
+
 // M7.41-AC-01: found by the tester on 1 January 2027. A new partition for the new year became an ordinary table in the upgraded
 // database, that was proven, and the first row of the new year was refused.
 describe('Reading a partitioned table and its partitions', () => {

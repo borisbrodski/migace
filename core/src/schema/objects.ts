@@ -70,16 +70,17 @@ function objectsOfTable(table: Table): SchemaObject[] {
             'generated': column.generated,
             'comment': column.comment,
         })),
-        ...(table.primaryKey ? [inTable('primary key', table.primaryKey.name, { columns: list(table.primaryKey.columns) })] : []),
-        ...table.uniques.map(unique => inTable('unique constraint', unique.name, { columns: list(unique.columns) })),
+        ...(table.primaryKey ? [inTable('primary key', table.primaryKey.name, { columns: list(table.primaryKey.columns), definition: table.primaryKey.definition })] : []),
+        ...table.uniques.map(unique => inTable('unique constraint', unique.name, { columns: list(unique.columns), definition: unique.definition })),
         ...table.foreignKeys.map(key => inTable('foreign key', key.name, {
             'columns': list(key.columns),
             'references': `${key.target} (${list(key.targetColumns)})`,
             'on update': key.onUpdate,
             'on delete': key.onDelete,
             'deferrable': key.deferrable,
+            'definition': key.definition,
         })),
-        ...table.checks.map(check => inTable('check constraint', check.name, { expression: check.expression })),
+        ...table.checks.map(check => inTable('check constraint', check.name, { expression: check.expression, definition: check.definition })),
         ...table.indexes.map(index => ({ ...indexObject(table.name, index), table: table.name })),
         ...table.triggers.map(trigger => inTable('trigger', trigger.name, {
             timing: trigger.timing, events: list(trigger.events), level: trigger.level,
@@ -99,7 +100,7 @@ function objectsOfMaterializedView(view: MaterializedView): SchemaObject[] {
 
 function indexObject(owner: string, index: Index): SchemaObject {
     return object('index', `${owner}.${index.name}`, {
-        columns: list(index.columns), unique: yesNo(index.unique), method: index.method, condition: index.condition,
+        columns: list(index.columns), unique: yesNo(index.unique), method: index.method, condition: index.condition, definition: index.definition,
     });
 }
 

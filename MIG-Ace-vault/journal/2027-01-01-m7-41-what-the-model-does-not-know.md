@@ -30,3 +30,23 @@ Breaks: `tools/break-series/breaks/m7-41-partitions.json`, twelve, all noticed.
 ## The Windows job at its limit of time
 
 The run of `b3908bf` ended red with no test that failed: its Windows job was cancelled after 70 minutes, the limit of the build job, in the middle of a step. The three green runs before it took 42, 52 and 70 minutes on Windows. The long steps alone are 65 minutes there: 33 for the coverage run, 17 for the tests on a server, 7.5 for the Gradle plugin, 4 for the slow scenarios, 3 for the slow acceptance tests. So the job was at its limit at every run. The limit is 100 minutes now (`.github/workflows/build.yml`). That is no answer to how long the build takes: the coverage run on Windows grew from 21 to 33 minutes in a week, and wants a look of its own.
+
+## AC-03: the whole definition of a constraint and of an index
+
+[Finding](../test-findings/2027-01-01-options-of-a-constraint-are-lost-and-proven.md): `deferrable` of a unique constraint, `match full`, the columns of `on delete set null` and `include` were lost in an upgrade and proven, because the model had no place for them, and two of them let rows in that the rule forbids.
+
+**The model** has a `definition` beside the parts that it had (`core/src/schema/model.ts`), read as PostgreSQL prints it:
+
+- a primary key, a unique constraint and a foreign key: the whole text of `pg_get_constraintdef`, such as `UNIQUE (isbn) DEFERRABLE INITIALLY DEFERRED` and `FOREIGN KEY (author_id, other) REFERENCES author(id, other) MATCH FULL ON DELETE SET NULL (other)`;
+- a check: that text with `…` in place of its expression, `CHECK (…) NO INHERIT`. The expression has its own place in the model, in the form in which it stays (M7.29-AC-18), and would not stay in this text;
+- an index: the text of `pg_get_indexdef` from the method on, with `…` in place of its columns and without its condition, for the same reason: `USING btree (…) INCLUDE (title) WITH (fillfactor='70')`.
+
+So every word that PostgreSQL prints of a constraint or an index is in the model once, and a word that a later version adds is there without a change of MIG-Ace.
+
+**The comparison** has the definition as one more property of the five kinds of object, so the proof sees a difference in it. The golden files of the two bookshops got the lines.
+
+**`mig make` after a rename.** PostgreSQL prints the names of today in a definition. The model that `mig make` reads "as if the rename had happened" rewrites the definitions now (`withRenamedColumn`, `withRenamedTable` in `cli/src/make/changes.ts`): a column in the definitions of its own table and behind `REFERENCES` in the foreign keys that point to it, a table in the foreign keys that point to it, a name in quotes where PostgreSQL prints quotes. Without that a rename dropped and added every constraint of its column. Only one of 818 slow tests noticed, because a drop and an add reach the same schema; four tests of the comparison hold it now.
+
+**Not done here:** AC-04, what `mig make` writes for an option that MigQL has no word for, and AC-05, the table of the 53 statements. Until AC-04, `mig make` writes a constraint with such an option without it, and the proof now says so, where it said "Proven" before.
+
+Breaks: `tools/break-series/breaks/m7-41-the-whole-definition.json`, fourteen, all noticed.

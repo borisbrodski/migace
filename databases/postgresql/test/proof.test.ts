@@ -380,7 +380,7 @@ describe('The model of a schema has an expression in the form in which its text 
         const installed = await shelfOf(PLACES);
         const loaded = await shelfOf(LOADED[0]);
 
-        expect(installed.checks).toEqual([{ name: 'ck_place', expression: STAYS, columns: ['place'] }]);
+        expect(installed.checks).toEqual([{ name: 'ck_place', expression: STAYS, columns: ['place'], definition: 'CHECK (…)' }]);
         expect(loaded.checks).toEqual(installed.checks);
     });
 
@@ -431,7 +431,7 @@ describe('The model of a schema has an expression in the form in which its text 
         test('an index on an expression reads the same too, with its other columns in their order', async () => {
             const [installed, loaded] = [await shelfOf(shelf(LIST), index(LIST)), await shelfOf(shelf(AS_LOADED), index(AS_LOADED))];
 
-            expect(installed.indexes).toEqual([{ name: 'ix_known', unique: false, method: 'btree', columns: [`(${STAYS})`, 'id'] }]);
+            expect(installed.indexes).toEqual([{ name: 'ix_known', unique: false, method: 'btree', columns: [`(${STAYS})`, 'id'], definition: 'USING btree (…)' }]);
             expect(loaded.indexes).toEqual(installed.indexes);
         });
 

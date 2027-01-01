@@ -260,38 +260,51 @@ function withRenamedTable(model: SchemaModel, from: string, to: string): SchemaM
         tables: model.tables.map(table => ({
             ...table,
             name: table.name === from ? to : table.name,
-            foreignKeys: table.foreignKeys.map(foreignKey => (foreignKey.target === from ? { ...foreignKey, target: to } : foreignKey)),
+            foreignKeys: table.foreignKeys.map(foreignKey => (foreignKey.target === from
+                ? { ...foreignKey, target: to, ...(foreignKey.definition === undefined ? {} : { definition: foreignKey.definition.replace(` REFERENCES ${printed(from)}(`, ` REFERENCES ${printed(to)}(`) }) }
+                : foreignKey)),
         })),
     };
 }
+
+/** A name as PostgreSQL prints it in a definition: in quotes where it needs them. */
+const printed = (name: string) => (/^[a-z_][a-z0-9_]*$/.test(name) ? name : `"${name.replace(/"/g, '""')}"`);
 
 /** B after a column got a new name: its keys, foreign keys, checks and indexes name the column as PostgreSQL then does. */
 export function withRenamedColumn<Model extends Pick<SchemaModel, 'tables'>>(model: Model, owner: string, from: string, to: string): Model {
     const name = (column: string) => (column === from ? to : column);
     const word = new RegExp(`(?<![\\w"])"?${from.replace(/[^\w]/g, '\\$&')}"?(?![\\w"])`, 'g');
-    const inText = (text: string) => text.replace(word, /^[a-z_][a-z0-9_]*$/.test(to) ? to : `"${to.replace(/"/g, '""')}"`);
+    const inText = (text: string) => text.replace(word, printed(to));
+    // The definition that PostgreSQL prints names the columns of today. Of a foreign key, the text before REFERENCES is about
+    // the table of the key, and the text behind it about the table that it points to.
+    const defined = <T extends { definition?: string }>(each: T, rewritten: (definition: string) => string): T => (each.definition === undefined ? each : { ...each, definition: rewritten(each.definition) });
+    const ofAKey = (own: boolean, target: boolean) => (definition: string) => {
+        const at = definition.indexOf(' REFERENCES ');
+        const [before, behind] = [definition.substring(0, at), definition.substring(at)];
+        return `${own ? inText(before) : before}${target ? behind.replace(/^( REFERENCES [^(]*)(\([^)]*\))/, (_, head: string, columns: string) => `${head}${inText(columns)}`) : behind}`;
+    };
     return {
         ...model,
         tables: model.tables.map(table => {
-            const foreignKeys = table.foreignKeys.map(foreignKey => ({
+            const foreignKeys = table.foreignKeys.map(foreignKey => defined({
                 ...foreignKey,
                 ...(table.name === owner ? { columns: foreignKey.columns.map(name) } : {}),
                 ...(foreignKey.target === owner ? { targetColumns: foreignKey.targetColumns.map(name) } : {}),
-            }));
+            }, ofAKey(table.name === owner, foreignKey.target === owner)));
             if (table.name !== owner) {
                 return { ...table, foreignKeys };
             }
             return {
                 ...table,
                 columns: table.columns.map(column => (column.name === from ? { ...column, name: to } : column)),
-                ...(table.primaryKey ? { primaryKey: { ...table.primaryKey, columns: table.primaryKey.columns.map(name) } } : {}),
-                uniques: table.uniques.map(unique => ({ ...unique, columns: unique.columns.map(name) })),
+                ...(table.primaryKey ? { primaryKey: defined({ ...table.primaryKey, columns: table.primaryKey.columns.map(name) }, inText) } : {}),
+                uniques: table.uniques.map(unique => defined({ ...unique, columns: unique.columns.map(name) }, inText)),
                 foreignKeys,
                 checks: table.checks.map(check => ({ ...check, expression: inText(check.expression), ...(check.columns ? { columns: check.columns.map(name) } : {}) })),
-                indexes: table.indexes.map(index => ({
+                indexes: table.indexes.map(index => defined({
                     ...index, columns: index.columns.map(column => (column === from ? to : inText(column))),
                     ...(index.condition !== undefined ? { condition: inText(index.condition) } : {}),
-                })),
+                }, inText)),
             };
         }),
     };
