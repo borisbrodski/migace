@@ -54,3 +54,13 @@ The pages come from before the tool. The ones that were written from a run are h
 `node tests/field/manual/outputs.mjs`. It lists suspects: a line of numbers and names alone is one too.
 
 The snippet of *Complete example* is right to the letter: typed as printed, with the schema that the page describes, it is proven, and `mig make` finds nothing more. All links of the 47 pages lead to a page and a heading that is there, and all options in 183 commands are known to the tools (`tests/field/manual/check.mjs`).
+
+**More of them, on 4cb41ac, 2027-01-01.** I played *Statements*, *Snippets*, *Data migrations*, *Test data*, *Native SQL* and *Editor support* sentence by sentence (`tests/field/manual/pages.mjs`, `tests/field/editors/hover.mjs`). 50 of 54 promises hold, and every line of *Quick fixes* and *Hover and navigation*. These do not:
+
+| The page | Played |
+|---|---|
+| *Test data*: "In VS Code and IntelliJ IDEA, the quick fix on that error inserts a `testdata` entry that lists every column." | The editor does not show that error, and there is no such fix. *Quick fixes* in *Editor support* does not name it either. |
+| *Native SQL*: "In the editor, a quick fix does the move for you", a statement that belongs into a native part. | There is none. |
+| *Statements*, for a join in `update` or `delete` and for special indexes: "MIG-Ace tells you when a statement belongs there", in native SQL. | `Unexpected "from". The value is complete before it.`, and for `using gin`: `Expected "(", but found "using".` Only an unknown function is told: "Anything else belongs in a native part." |
+| *Native SQL*, "It cannot check the statement while you type. Mistakes show up when the proof loop runs it." | The other way round: the editor checks it while I type, with the right word, and *Editor support* says so. |
+| *Data migrations*: "MIG-Ace reports how many rows are wrong and shows the ids of a few of them." | `verify-after is not true: all: book.price_cents is not null`, [[2026-12-28-failed-check-names-no-rows]]. |
