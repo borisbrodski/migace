@@ -49,3 +49,9 @@ The proof asks PGlite. `mig compile` could take only names that are no alias, or
 ## The scenario as data
 
 `tests/field/values/zones.sh`, the last part, with `EST`. The names: `select name from pg_timezone_names` in PGlite and in the image.
+
+**Tried again on 23414e6 (repair efc77e4), 2027-01-01:** better, and not closed. I held the 598 names that the database of the proof knows against the setting and against the images `postgres:15` and `postgres:18`, which know 487.
+
+- **Eleven names still pass and are on no such server:** `EST`, the example of this finding, `CET`, `CST6CDT`, `EET`, `EST5EDT`, `HST`, `MET`, `MST`, `MST7MDT`, `PST8PDT`, `WET`. Since version 2024b of the time zone database they are links too.
+- **The case is a way past it.** `us/eastern`, `US/EASTERN` and `Us/Eastern` are accepted, and PostgreSQL does not look at the case of a zone either.
+- **Names of today are refused.** 48 of the 150 refused names are on both servers, and some are no old names at all: for `Europe/Bratislava` the message says "a second name of Europe/Prague, and many servers do not have such names. Write Europe/Prague"; so for `Europe/Vatican`, `Europe/Nicosia`, `Asia/Istanbul`, `Arctic/Longyearbyen`. Nobody is stopped for long, but a team in Bratislava reads something about its zone that is not so. `backward` of the time zone database has both kinds in one list.

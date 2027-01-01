@@ -43,3 +43,5 @@ Always, in a project with and without rolling upgrades.
 `node tests/field/editors/fixed.mjs 'cascade'` with `MIG=<path of mig.mjs>`, and `HA=1` for rolling upgrades.
 
 Proven after their fix: `column-set-not-null`, a foreign key without `on delete`, a check, a `#` and a colon in a value, a snippet without a uid, `former-names`. Not so good is one more: [[2027-01-01-quick-fix-of-a-check-writes-broken-yaml]].
+
+**Tried again on 23414e6 (repair efc77e4), 2027-01-01:** right. The action written by the quick fix keeps `on delete cascade`, and `mig test` proves it against the `schema/` that has the rule; *Actions* has the parameter `on-delete` in its table now.
