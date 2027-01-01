@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 6bcf214 (product as of 5031f46)
 spec: T10, two changes in two releases
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A unique constraint on a column that exists stops at the test rows that MIG-Ace wrote itself in an earlier release
