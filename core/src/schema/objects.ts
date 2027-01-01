@@ -59,7 +59,8 @@ function objectsOfTable(table: Table): SchemaObject[] {
     const inTable = (kind: ObjectKind, name: string, properties: Record<string, string | undefined>) =>
         ({ ...object(kind, `${table.name}.${name}`, properties), table: table.name });
     return [
-        { ...object('table', table.name, { comment: table.comment }), table: table.name },
+        // A partition and an ordinary table of one name hold other rows: what is one on one side is one on the other.
+        { ...object('table', table.name, { comment: table.comment, ...(table.partitioned ? { partitioned: 'yes' } : {}), ...(table.partition ? { partition: 'yes' } : {}) }), table: table.name },
         ...table.columns.map(column => inTable('column', column.name, {
             'type': column.type,
             'type details': column.typeDetails,

@@ -16,7 +16,7 @@ const columnNames = (numbers: string, table: string) => `(
     join pg_attribute a on a.attrelid = ${table} and a.attnum = k.number)`;
 
 export const TABLES = `
-    select c.relname as name, obj_description(c.oid, 'pg_class') as comment
+    select c.relname as name, obj_description(c.oid, 'pg_class') as comment, c.relkind = 'p' as partitioned, c.relispartition as partition
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
     where ${IN_SCHEMA} and c.relkind in ('r', 'p')
     order by c.relname`;
@@ -143,6 +143,8 @@ export const DOMAINS = `
 export const NOT_COMPARED_KINDS = [
     'foreign table', 'composite type', 'range type', 'base type', 'collation', 'operator', 'operator class', 'operator family',
     'text search configuration', 'text search dictionary', 'conversion', 'aggregate', 'window function',
+    // Of these the model has the table, and not this part of it.
+    'key of a partitioned table', 'bounds of a partition',
 ] as const;
 
 /** Where each kind is in the catalog: the catalog, its name and schema columns, and the condition for the kind. */
@@ -160,6 +162,8 @@ const OTHER_KINDS: Record<typeof NOT_COMPARED_KINDS[number], [string, string, st
     'conversion': ['pg_conversion', 'conname', 'connamespace'],
     'aggregate': ['pg_proc', 'proname', 'pronamespace', "o.prokind = 'a'"],
     'window function': ['pg_proc', 'proname', 'pronamespace', "o.prokind = 'w'"],
+    'key of a partitioned table': ['pg_class', 'relname', 'relnamespace', "o.relkind = 'p'"],
+    'bounds of a partition': ['pg_class', 'relname', 'relnamespace', "o.relispartition and o.relkind in ('r', 'p')"],
 };
 
 /** The objects of the schema of a kind that the model does not read, so that the proof can say it does not compare them. */

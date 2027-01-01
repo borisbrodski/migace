@@ -1,6 +1,6 @@
 ---
 type: spec
-status: open
+status: in work
 ---
 
 # M7.41 What the model does not know

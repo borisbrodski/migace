@@ -99,6 +99,8 @@ export class PostgresqlSchemaReader implements SchemaReader {
                 return {
                     name: text(row.name),
                     ...optional('comment', textOrNothing(row.comment)),
+                    ...(row.partitioned === true ? { partitioned: true as const } : {}),
+                    ...(row.partition === true ? { partition: true as const } : {}),
                     columns: of(columns, row.name).map(column),
                     ...(keys('p').length > 0 ? { primaryKey: keys('p')[0] } : {}),
                     uniques: keys('u'),

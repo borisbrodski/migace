@@ -33,6 +33,10 @@ export interface SyncedColumns {
 export interface Table {
     name: string;
     comment?: string;
+    /** The table is partitioned: its rows are in its partitions. The key and the bounds are not in the model. */
+    partitioned?: true;
+    /** The table is a partition of another table. Which one, and for which rows, is not in the model. */
+    partition?: true;
     /** The order of the columns has no meaning. */
     columns: Column[];
     primaryKey?: KeyConstraint;

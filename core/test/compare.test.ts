@@ -131,6 +131,11 @@ describe('Every single change is found, and it changes the fingerprint', () => {
             'different   trigger orders.trg_orders_total: events: expected insert, update, actual insert\n'],
         ['a comment on a table changed', model => { customer(model).comment = 'Customers'; },
             'different   table customer: comment: expected People who buy books, actual Customers\n'],
+        // M7.41-AC-01
+        ['a table is a partition on one side and an ordinary table on the other', model => { customer(model).partition = true; },
+            'different   table customer: partition: expected nothing, actual yes\n'],
+        ['a table is partitioned on one side and not on the other', model => { customer(model).partitioned = true; },
+            'different   table customer: partitioned: expected nothing, actual yes\n'],
         ['a comment on a column changed', model => { customer(model).columns[2].comment = 'E-mail'; },
             'different   column customer.mail: comment: expected The e-mail address, actual E-mail\n'],
         ['a label of an enum type added', model => model.enums[0].labels.push('PLATINUM'),

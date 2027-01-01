@@ -1,0 +1,35 @@
+{
+    "command": "cd core && npx vitest run test/compare.test.ts && cd ../databases/postgresql && npx vitest run test/reader.test.ts",
+    "breaks": [
+        {
+            "name": "partitions: the reader does not say that a table is partitioned",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "                    ...(row.partitioned === true ? { partitioned: true as const } : {}),\n",
+            "replacement": ""
+        },
+        {
+            "name": "partitions: the reader does not say that a table is a partition",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "                    ...(row.partition === true ? { partition: true as const } : {}),\n",
+            "replacement": ""
+        },
+        {
+            "name": "partitions: a partition and an ordinary table compare as equal",
+            "file": "core/src/schema/objects.ts",
+            "text": ", ...(table.partition ? { partition: 'yes' } : {}) }",
+            "replacement": " }"
+        },
+        {
+            "name": "partitions: a partitioned table and an ordinary one compare as equal",
+            "file": "core/src/schema/objects.ts",
+            "text": "...(table.partitioned ? { partitioned: 'yes' } : {}), ",
+            "replacement": ""
+        },
+        {
+            "name": "partitions: the bounds are not named as not compared",
+            "file": "databases/postgresql/src/catalog-queries.ts",
+            "text": "    'key of a partitioned table', 'bounds of a partition',\n] as const;",
+            "replacement": "    'key of a partitioned table',\n] as const;"
+        }
+    ]
+}

@@ -82,6 +82,24 @@ describe('Reading tables and columns', () => {
 });
 
 // M7.12 choices 1 and 2: what MIG-Ace creates for the time between the two phases of a rolling upgrade
+// M7.41-AC-01: found by the tester on 1 January 2027. A new partition for the new year became an ordinary table in the upgraded
+// database, that was proven, and the first row of the new year was refused.
+describe('Reading a partitioned table and its partitions', () => {
+    test('the model knows that a table is partitioned and that a table is a partition, and no more; an ordinary table says neither', async () => {
+        const model = await modelOf(`
+            create table sale (id bigint not null, sold date not null) partition by range (sold);
+            create table sale_2026 partition of sale for values from ('2026-01-01') to ('2027-01-01') partition by list (id);
+            create table sale_2026_one partition of sale_2026 for values in (1);
+            create table note (id bigint)`);
+
+        expect(model.tables.map(table => [table.name, table.partitioned, table.partition])).toEqual([
+            ['note', undefined, undefined], ['sale', true, undefined], ['sale_2026', true, true], ['sale_2026_one', undefined, true],
+        ]);
+        expect(Object.keys(model.tables[0])).not.toContain('partitioned');
+        expect(Object.keys(model.tables[0])).not.toContain('partition');
+    });
+});
+
 describe('Reading a table whose column a rolling upgrade renames', () => {
     const BETWEEN = [
         'create table customer (id bigint primary key, mail text, email text)',
@@ -343,6 +361,19 @@ describe('Reading other objects', () => {
 // M5.5-AC-12
 describe('The objects that the model does not read', () => {
     const notCompared = async (schema: string, database = { query }) => new PostgresqlSchemaReader(database.query, { schema }).notCompared();
+
+    // M7.41-AC-01: the model knows that a table is a partition, and not for which rows.
+    test('the bounds of the partitions are named as not compared, with the partitions, and the key of a partitioned table with the table', async () => {
+        const schema = await schemaWith(
+            'create table sale (id bigint not null, sold date not null) partition by range (sold)',
+            "create table sale_2026 partition of sale for values from ('2026-01-01') to ('2027-01-01')",
+            "create table sale_2025 partition of sale for values from ('2025-01-01') to ('2026-01-01')");
+
+        expect(await notCompared(schema)).toEqual([
+            { kind: 'key of a partitioned table', names: ['sale'] },
+            { kind: 'bounds of a partition', names: ['sale_2025', 'sale_2026'] },
+        ]);
+    });
 
     test('are listed by kind, in a fixed order, with their names sorted', async () => {
         const schema = await schemaWith(
