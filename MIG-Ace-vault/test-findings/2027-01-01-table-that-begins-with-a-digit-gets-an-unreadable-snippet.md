@@ -34,3 +34,5 @@ Every time.
 ## The scenario as data
 
 `node tests/field/odd/odd.mjs 'begins with a digit'`
+
+**Tried again on c956427, 2027-01-01:** corrected. A table `2fa_token` with a column `1st`, a foreign key and an index `9ix`, a sequence `3seq`, an enum `4kind`, a column `2nd` that becomes `3rd`: the parts are called `the-2fa-token-…`, all proven.

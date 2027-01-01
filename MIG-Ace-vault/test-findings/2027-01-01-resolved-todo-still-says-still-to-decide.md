@@ -44,3 +44,5 @@ Every time, for every `todo` of `mig make` without `--doc`, and with `--doc full
 ## The scenario as data
 
 `node tests/field/odd/odd.mjs 'names plain'` with `KEEP=<folder>`; the line is in `<folder>/0-names-plain/1.1.0.sql`.
+
+**Tried again on c956427, 2027-01-01:** corrected. A rename, a changed type and a new mandatory column: the question stands in the `todo` alone, in none of the `doc` lines and not in the head.

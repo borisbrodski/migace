@@ -16,3 +16,5 @@ Every time.
 ## The scenario as data
 
 `node tests/field/odd/odd.mjs 'small: a column of the type'`
+
+**Tried again on c956427, 2027-01-01:** corrected: `"char"` with and without `not null default` keeps its quotes, beside `char`, `char(5)` and `"varchar"`. (`"bit"` keeps them as well. For `bit` no test value is generated, and the message says so.)

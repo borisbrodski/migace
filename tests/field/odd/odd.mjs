@@ -14,7 +14,7 @@ import { Server, catalog, run } from '../search/play.mjs';
 import { MORE } from './catalog-more.mjs';
 import { CASES } from './cases.mjs';
 
-const MIG = path.resolve(import.meta.dirname, '../../../cli/bin/mig.mjs');
+const MIG = process.env.MIG ?? path.resolve(import.meta.dirname, '../../../cli/bin/mig.mjs');
 const FOLDER = process.env.KEEP ?? fs.mkdtempSync(path.join(os.tmpdir(), 'odd-'));
 const wanted = process.argv.slice(2), cases = CASES.filter(each => wanted.length === 0 || wanted.some(word => each.name.includes(word)));
 const server = new Server(Number(process.env.POSTGRESQL ?? 18), `odd-${process.pid}`);

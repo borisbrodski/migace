@@ -5,5 +5,12 @@
       "update customer set home_id = nextval('address_seq') where street is not null or zip is not null",
       "insert into address (id, street, zip) select home_id, street, zip from customer where home_id is not null"
     ]
-  }
+  },
+  "edits": [
+    [
+      "  - table: customer\\n    fill: all",
+      "  - table: address\n    as: own\n  - table: customer\n    fill: all\n    row: { home_id: own.id }"
+    ]
+  ],
+  "onceOnly": true
 }

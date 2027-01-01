@@ -42,3 +42,5 @@ Every time.
 ## The scenario as data
 
 `node tests/field/odd/odd.mjs 'small: a comment of a column of a view'`
+
+**Tried again on c956427, 2027-01-01:** corrected, for a view with names in quotes and for the column of a materialized view too, and after the view has changed.
