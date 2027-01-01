@@ -68,3 +68,7 @@ The script sets `default_transaction_read_only`, `search_path`, `lock_timeout` a
 ## The scenario as data
 
 `tests/field/poolers/what-stays.mjs` prints one line of JSON for each try: the exit code, the settings that stayed, the requests of the application and their errors.
+
+**Tried again on b268470, 2027-01-01:** right. The same PgBouncer 1.24.1, the same pool of 5 and the same application beside it: 40 times `status`, each with exit code 0, no setting left in a session and no failed request (before: 14 of 40 with failed requests). `check`, 27 times, the same. A dry run and every run are refused before anything is sent, in transaction, statement and session mode, with words that name the pooler, and the same command on the server itself goes through afterwards.
+
+What nothing can refuse is `psql`. Through a pool in transaction mode that others use it stopped in 10 of 10 upgrades, with `schema "pg_temp" does not exist`, and in 2 of 10 it left `lock_timeout = 500ms` in up to three of the five sessions of the pool, where the statements of the application then end after half a second of waiting. The page *With psql* says "never through a pooler in transaction mode"; that is all one can do. Without others on the pool, and in session mode, 30 of 30 went through and left nothing.
