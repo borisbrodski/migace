@@ -52,4 +52,30 @@ command that was run. One line per thing that was played.
 
 Found beside it: [a resolved `todo` still says "Still to decide"](2027-01-01-resolved-todo-still-says-still-to-decide.md) in the script of the customer.
 
-Not played yet from the spec: the larger sizes (snippet of 300 parts, native part of 5,000 lines, row of 2 MB, 60 releases, baseline of 500 MB); the states of a project; the two timing limits of the editor. The changes of Hibernate entities are T10.
+Not played from the spec: Windows and macOS, the editor on the large projects, and the changes of Hibernate entities, which are in [T9](t9-played.md) and [T10](t10-played.md). The sizes and the states of a project were played on 1 January 2027, see below.
+
+## Sizes, 1 January 2027
+
+`tests/field/odd/sizes.mjs`, product as of b268470, Node 22, PostgreSQL 18 in a container, on the Spark (20 cores, no other load but the play of the states during the last one). Seconds, and the largest memory of the process.
+
+| Project | `mig baseline` | `mig test` | `mig compile` | `mig release` | script | upgrade | fresh install |
+|---|---|---|---|---|---|---|---|
+| one table | 1.9 s, 810 MB | 2.6 s, 880 MB | 0.4 s | 0.4 s | 0.15 MB | 0.3 s | 0.3 s |
+| 500 tables, each with a reference, an index and a check | 6.3 s, 821 MB | 11.8 s, 796 MB (`mig make` 11.8 s) | 0.5 s | 0.6 s | 1.03 MB | 0.7 s | 2.4 s |
+| a snippet of 300 parts | | 3.7 s, 823 MB | 0.5 s | 0.5 s | 1.02 MB | 0.8 s | 0.5 s |
+| a native part of 5,000 lines | | 2.9 s, 934 MB | 0.4 s | 0.6 s | 0.60 MB | 0.4 s | 0.3 s |
+| a test row of 2 MB | | 2.7 s, 900 MB | 0.5 s | 0.7 s | 0.15 MB | 0.3 s | 0.3 s |
+| 60 releases, one snippet each | | 5.4 s, 832 MB | 0.5 s | 0.6 s, the same at the 20th and the 60th | 0.34 MB | 0.5 s | 0.4 s |
+| 2,000 snippets, not released yet | | 177 s, 1,088 MB | 3.4 s | 6.9 s | 6.56 MB | 4.5 s | 2.0 s |
+| a baseline of 49 MB | | 6.2 s, 1,279 MB | 0.4 s | | | | |
+| a baseline of 148 MB | | 17.6 s, 2,955 MB | 0.4 s | | | | |
+| a baseline of 494 MB, a million rows | | **red after 5.7 s**, 2,044 MB | 0.4 s | | | | |
+
+In every project the upgraded database is the same as a fresh one, and a second run has nothing to do in 0.2 to 0.3 s.
+
+- **2,000 snippets take 89 ms each** (200 take 11 s), so the time grows with their number and no faster. A snippet that a baseline has run costs nothing, so a team meets this only without a new baseline for years. `mig test` prints nothing for most of the three minutes.
+- **A baseline takes 17 times its size in memory.** The one of 494 MB is refused; the finding is [its message](2027-01-01-large-baseline-ends-in-the-words-of-a-parser.md).
+
+## States of a project, 1 January 2027
+
+`tests/field/odd/states.sh`: 58 states, `test`, `compile`, `release` and `make` in each. Findings: [files that are not UTF-8](2027-01-01-file-that-is-not-utf-8-writes-wrong-letters.md), which damages values, and [small things](2027-01-01-small-things-of-the-states-of-a-project.md). Everything else is refused with a message that names the file and the way out, or works: folders with spaces, quotes, Chinese letters and a path of a thousand letters, a link in place of a folder, CRLF, two snippets of one minute.
