@@ -201,6 +201,18 @@ describe('mig compile', () => {
         expect((await mig(['compile'], { cwd: project(files) })).stderr).toBe('');
     });
 
+    // M7.39-AC-06
+    test('the script sets the time zone of a run: UTC, or the zone that the project names in postgresql.time-zone', async () => {
+        const zoneOf = async (yaml: string) => {
+            const folder = project({ 'migace.yaml': yaml });
+            expect(await mig(['compile'], { cwd: folder })).toMatchObject({ code: 0 });
+            return /perform set_config\('timezone', '([^']+)', false\);/.exec(fs.readFileSync(path.join(folder, 'build/migace/migration-script-pg.sql'), 'utf8'))?.[1];
+        };
+
+        expect(await zoneOf('')).toBe('UTC');
+        expect(await zoneOf('postgresql:\n  time-zone: Europe/Berlin\n')).toBe('Europe/Berlin');
+    });
+
     // M7.21-AC-22, M7.21-AC-23
     test('in a project whose native SQL reads a backslash the old way, the script runs a native part so, and the build warns at every ordinary text with a backslash', async () => {
         const native = SNIPPET('20260303-0900-b', '01JG0000000000000000000002',

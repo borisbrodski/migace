@@ -11,6 +11,11 @@ export interface Plan {
      * `strings`, and a run says so on a database that reads it the other way.
      */
     nativeStrings?: 'off';
+    /**
+     * The time zone of a run, where the project names another one than UTC. A run sets its own zone for its session:
+     * what a statement means, such as the conversion of a time without a zone, does not depend on who sends the script.
+     */
+    timeZone?: string;
     /** In the order in which they run. */
     snippets: PlanSnippet[];
     /** The archived snippets, in the order of their names. Not there in a project without an archive. */

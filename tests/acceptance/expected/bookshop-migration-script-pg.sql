@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:d9a37c90ee800141bc0be8219996d02e083dc0b83a1383b41709cfe0ef5d8388
+-- @migace fingerprint s1:962fb7f91a87d0bff7df1cee868d9252a0507624a275b0bf54d1f1348468b650
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -20,6 +20,7 @@ select set_config('migace.session_search_path', current_setting('search_path'), 
     set_config('migace.session_statement_timeout', current_setting('statement_timeout'), false),
     set_config('migace.session_client_check', current_setting('client_connection_check_interval'), false),
     set_config('migace.session_strings', current_setting('standard_conforming_strings'), false),
+    set_config('migace.session_time_zone', current_setting('timezone'), false),
     set_config('migace.session_escape_warning', current_setting('escape_string_warning'), false),
     set_config('migace.session_read_only', current_setting('default_transaction_read_only'), false),
     set_config('migace.session_pid', pg_backend_pid()::text, false),
@@ -205,6 +206,23 @@ $migace$
 ;
 select set_config('standard_conforming_strings', 'on', false) where coalesce(current_setting('migace.session_pid', true), '') = pg_backend_pid()::text and coalesce(current_setting('migace.lock_taken', true), '') = 'yes' and exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.granted and l.pid = pg_backend_pid()
         and l.classid = 1296648001 and l.objsubid = 1 and l.database = (select oid from pg_database where datname = current_database()))
+;
+do $migace$
+begin
+    if not (coalesce(current_setting('migace.session_pid', true), '') = pg_backend_pid()::text and coalesce(current_setting('migace.lock_taken', true), '') = 'yes' and exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.granted and l.pid = pg_backend_pid()
+        and l.classid = 1296648001 and l.objsubid = 1 and l.database = (select oid from pg_database where datname = current_database()))) then
+        return;
+    end if;
+    -- Another zone is one that gives another time: GMT and UTC are two names of one, and so are many others. Two days
+    -- of a year, one in each half, tell zones with summer time apart.
+    if exists (select 1 from unnest(array[timestamp '2026-01-15 12:00:00', timestamp '2026-07-15 12:00:00']) as day
+            where day at time zone current_setting('migace.session_time_zone') <> day at time zone 'UTC') then
+        raise notice 'This session came with the time zone %. A run has a time zone of its own, UTC, so that a statement means the same whoever sends the script; the session has its own again after the run.',
+            current_setting('migace.session_time_zone');
+    end if;
+    perform set_config('timezone', 'UTC', false);
+end
+$migace$
 ;
 select set_config('migace.views', '{"v_order_totals":{"sql":"create view v_order_totals as\n  select o.customer_id,\n         count(*)           as orders,\n         sum(o.total_cents) as total_cents,\n         max(o.created_at)  as last_order_at\n  from orders o\n  group by o.customer_id","checksum":"v1:b96e7210e9ae9f220392021897630ec9185c449642d8010f8c6e32815d2dca72","extras":[]},"v_top_customers":{"sql":"-- Built on v_order_totals: a change of that view replaces this one in the same transaction.\ncreate view v_top_customers as\n  select t.customer_id, c.name, t.total_cents\n  from v_order_totals t\n  join customer c on c.id = t.customer_id\n  where t.total_cents >= 100000","checksum":"v1:a1c58dad6bbb5b5bc02cc4c8af0fc48b634830af88899d8a33082b26bd1128af","extras":["comment on view v_top_customers is ''Customers whose orders add up to 1000 or more''"]}}', false), set_config('migace.routines', '["function refresh_order_total()","function sum_order_total()","procedure cancel_open_orders(interval)"]', false)
 ;
@@ -3483,6 +3501,7 @@ begin
         perform set_config('search_path', current_setting('migace.session_search_path'), false),
             set_config('lock_timeout', current_setting('migace.session_lock_timeout'), false),
             set_config('statement_timeout', current_setting('migace.session_statement_timeout'), false),
+            set_config('timezone', current_setting('migace.session_time_zone'), false),
             set_config('default_transaction_read_only', current_setting('migace.session_read_only'), false);
         begin
             perform set_config('client_connection_check_interval', current_setting('migace.session_client_check'), false);
@@ -3536,5 +3555,5 @@ where current_setting('migace.session_saved', true) = 'yes'
 select set_config('migace.' || trim(name), '', false)
 from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'
 ;
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'again', 'decide_again', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away', 'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'undo', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'session_time_zone', 'again', 'decide_again', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away', 'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'undo', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
 ;

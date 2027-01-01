@@ -23,14 +23,15 @@ const NOT_BUILT = /^The Java runner is not built: this test needs clients\/java\
 
 // M7.16-AC-07
 describe('The Java program of a test on a server', () => {
-    test('is started with the runner and every file of the driver on its class path, and its options behind the address', () => {
+    test('is started with the runner and every file of the driver on its class path, in the time zone UTC on every computer, and its options behind the address', () => {
         const folder = build('libs/migace-runner.jar', 'driver/postgresql-42.7.5.jar', 'driver/checker.jar');
 
         const args = programArguments(CONNECTION, 'bookshop', ['--phase', 'start'], folder);
 
         expect(args[0]).toBe('-cp');
         expect(args[1].split(path.delimiter).map(each => path.relative(folder, each).split(path.sep).join('/')).sort()).toEqual(['driver/checker.jar', 'driver/postgresql-42.7.5.jar', 'libs/migace-runner.jar']);
-        expect(args.slice(2)).toEqual(['org.openbrod.migace.Main', '--url', 'jdbc:postgresql://localhost:5432/bookshop', '--user', 'shop', '--schema', 'public', '--phase', 'start']);
+        // M7.39-AC-06: the driver gives a session the time zone of its Java machine, and a run says when that is another one than its own.
+        expect(args.slice(2)).toEqual(['-Duser.timezone=UTC', 'org.openbrod.migace.Main', '--url', 'jdbc:postgresql://localhost:5432/bookshop', '--user', 'shop', '--schema', 'public', '--phase', 'start']);
     });
 
     test('says in one line what it needs when the runner or its driver is not built', () => {

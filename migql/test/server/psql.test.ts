@@ -5,12 +5,12 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { compare, differencesText } from '@openbrod/migace-core';
-import { fingerprintOf } from '@openbrod/migace-postgresql';
+import { fingerprintOf, runScript } from '@openbrod/migace-postgresql';
 import { temporaryFolder } from '../../../tools/testing/temporary-folder.js';
 import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, scriptOf, scriptWith } from '../script/support.js';
 import { hasJdk, programArguments } from './java-program.js';
 import { writeReport } from './report-file.js';
-import { LEDGER, RUN_PARAMETERS, useServer } from './support.js';
+import { executeOn, LEDGER, RUN_PARAMETERS, useServer } from './support.js';
 
 const { bookshop, connect, run, rows, model, server } = useServer();
 let databases = 0;
@@ -67,13 +67,13 @@ function messagesOf(errorOutput: string): Array<{ kind: string, text: string }> 
  * given with PGOPTIONS, and their names are the value of `migace.parameters`. Without a word of the test they are those
  * of the reference runner of these tests: the schema, and the permission to install.
  */
-function psql(database: string, file: string, parameters: Record<string, string> = RUN_PARAMETERS, options: string[] = []) {
+function psql(database: string, file: string, parameters: Record<string, string> = RUN_PARAMETERS, options: string[] = [], env: Record<string, string> = {}) {
     const { host, port, user } = server().connection(database);
     const program = path.join(server().installation.bin, process.platform === 'win32' ? 'psql.exe' : 'psql');
     const names = Object.keys(parameters);
     const settings = names.length === 0 ? [] : [`-c migace.parameters=${names.join(',')}`, ...names.map(name => `-c migace.${name}=${parameters[name]}`)];
     const result = spawnSync(program, ['-X', '-q', '-o', os.devNull, '-h', host, '-p', String(port), '-U', user, '-d', database, ...options, '-f', file],
-        { encoding: 'utf8', env: { ...process.env, PGOPTIONS: settings.join(' ') } });
+        { encoding: 'utf8', env: { ...process.env, ...env, PGOPTIONS: settings.join(' ') } });
     const messages = messagesOf(result.stderr);
     return {
         code: result.status, output: result.stdout, errorOutput: result.stderr,
@@ -513,3 +513,45 @@ describe('A part that a run left out, and whose condition has become true since'
     });
 });
 
+// M7.39-AC-08: PostgreSQL converts a time without a zone with the zone of the session. A driver of Java sets that to the
+// zone of its computer, and psql leaves the one of the server or takes the one of its environment.
+describe('The same script from clients of several time zones', () => {
+    const CONVERT = { '20261201-0900-meeting': ['parts:', '  - convert:', '      native:', '        postgresql: alter table meeting alter column at type timestamptz'] };
+    const MEETINGS = "create table meeting (id bigint primary key, at timestamp); insert into meeting values (1, timestamp '2026-06-01 12:00:00'), (2, timestamp '2026-12-01 23:30:00')";
+    const instants = (database: string) => rows(database, "select id::integer as id, to_char(at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') as utc from meeting order by id");
+
+    /** A bookshop with the table of the meetings, which holds times without a zone. */
+    async function withMeetings(): Promise<string> {
+        const database = await bookshop();
+        const client = await connect(database);
+        await client.query(MEETINGS);
+        await client.end();
+        return database;
+    }
+
+    test('leaves the same rows: the runner with three zones of its client, and psql with the zone of the server and with one of its own', async () => {
+        const script = await scriptWith(CONVERT);
+        const file = scriptFileOf(script);
+        const found: Record<string, unknown> = {};
+
+        for (const zone of ['UTC', 'Europe/Berlin', 'America/New_York']) {
+            const database = await withMeetings();
+            const client = await connect(database);
+            await client.query(`set timezone = '${zone}'`);
+            await runScript(script, executeOn(client), { parameters: RUN_PARAMETERS });
+            // The session has the zone of its client again.
+            expect((await client.query('show timezone')).rows[0].TimeZone).toBe(zone);
+            await client.end();
+            found[`the runner, ${zone}`] = await instants(database);
+        }
+        for (const [name, env] of [['the zone of the server', {}], ['America/New_York', { PGTZ: 'America/New_York' }]] as Array<[string, Record<string, string>]>) {
+            const database = await withMeetings();
+            expect(psql(database, file, RUN_PARAMETERS, [], env).errors).toEqual([]);
+            found[`psql, ${name}`] = await instants(database);
+        }
+
+        const asUtc = [{ id: 1, utc: '2026-06-01 12:00' }, { id: 2, utc: '2026-12-01 23:30' }];
+        expect(found).toEqual(Object.fromEntries(Object.keys(found).map(name => [name, asUtc])));
+        expect(Object.keys(found)).toHaveLength(5);
+    });
+});

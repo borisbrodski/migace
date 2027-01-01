@@ -21,7 +21,7 @@ const { bookshop, connect, run, rows, model, server } = useServer();
 function java(database: string, scriptFile: string) {
     const drivers = fs.readdirSync(DRIVER).map(file => path.join(DRIVER, file));
     const { host, port, user } = server().connection(database);
-    const result = spawnSync('java', ['-cp', [JAR, ...drivers].join(path.delimiter), 'org.openbrod.migace.Main',
+    const result = spawnSync('java', ['-cp', [JAR, ...drivers].join(path.delimiter), '-Duser.timezone=UTC', 'org.openbrod.migace.Main',
         '--url', `jdbc:postgresql://${host}:${port}/${database}`, '--user', user, '--schema', 'public', '--param', 'lock_timeout=30s', scriptFile], { encoding: 'utf8' });
     return { code: result.status, lines: result.stdout.split(/\r?\n/).filter(line => line.length > 0), errors: result.stderr };
 }
@@ -30,7 +30,7 @@ function java(database: string, scriptFile: string) {
 function programOf(database: string, options: string[], classPath: string[] = [], user?: string): string[] {
     const drivers = fs.readdirSync(DRIVER).map(file => path.join(DRIVER, file));
     const connection = server().connection(database);
-    return ['-cp', [JAR, ...drivers, ...classPath].join(path.delimiter), 'org.openbrod.migace.Main',
+    return ['-cp', [JAR, ...drivers, ...classPath].join(path.delimiter), '-Duser.timezone=UTC', 'org.openbrod.migace.Main',
         '--url', `jdbc:postgresql://${connection.host}:${connection.port}/${database}`, '--user', user ?? connection.user, '--schema', 'public', ...options];
 }
 

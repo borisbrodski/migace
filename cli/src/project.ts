@@ -4,7 +4,7 @@ import type { DatabaseProvider } from '@openbrod/migace-core';
 import { UsageError } from './errors.js';
 import type { Invocation, Option } from './command.js';
 import { schemasWarning } from './schemas.js';
-import { NATIVE_STRINGS, readSettings, type Settings } from './settings.js';
+import { NATIVE_STRINGS, readSettings, type Settings, TIME_ZONE } from './settings.js';
 import { version } from './version.js';
 
 /** The options of every command that works on a project. */
@@ -33,10 +33,11 @@ export interface Project {
  * What the settings of a project say to everything that compiles its snippets: a command that builds the script, the
  * plan of a release for the proof, and the parts of a snippet for an editor. One place, so that none of them misses a setting.
  */
-export function compileOptionsOf(project: Project): { ledgerPrefix: string, postgresqlVersion: number, ha: boolean, nativeStrings: 'on' | 'off' } {
+export function compileOptionsOf(project: Project): { ledgerPrefix: string, postgresqlVersion: number, ha: boolean, nativeStrings: 'on' | 'off', timeZone: string } {
     return {
         ledgerPrefix: project.settings.get('ledger.prefix'), postgresqlVersion: project.version, ha: project.settings.get<boolean>('ha.enabled'),
         nativeStrings: project.settings.get(NATIVE_STRINGS),
+        timeZone: project.settings.get<string>(TIME_ZONE),
     };
 }
 

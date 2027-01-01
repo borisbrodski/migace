@@ -22,6 +22,8 @@ const DEFAULTS = [
     ['postgresql.schema', 'public', 'default'],
     // M7.21-AC-22
     ['postgresql.native-sql.standard-conforming-strings', 'on', 'default'],
+    // M7.39-AC-06
+    ['postgresql.time-zone', 'UTC', 'default'],
     ['schema', 'schema/', 'default'],
     ['migrations', 'migrations/', 'default'],
     ['baselines', 'baselines/', 'default'],
@@ -126,6 +128,7 @@ describe('The project file', () => {
             ['postgresql.version', '16', 'migace.yaml'],
             ['postgresql.schema', 'Shop One', 'migace.yaml'],
             ['postgresql.native-sql.standard-conforming-strings', 'on', 'default'],
+            ['postgresql.time-zone', 'UTC', 'default'],
             ['schema', 'db/schema/', 'migace.yaml'],
             ['migrations', 'db/migrations/', 'migace.yaml'],
             ['baselines', 'db/baselines/', 'migace.yaml'],
@@ -134,7 +137,7 @@ describe('The project file', () => {
             // M7.3 choice 1
             ['archive', 'db/archive/', 'migace.yaml'],
             ['ledger.prefix', 'lg_', 'migace.yaml'],
-            ...DEFAULTS.slice(11),
+            ...DEFAULTS.slice(12),
         ]);
     });
 
@@ -153,7 +156,7 @@ describe('A key that this version does not know', () => {
 
         expect(code).toBe(2);
         expect(stderr).toBe('mig config: migace.yaml:2: there is no setting "migration". The settings: name, dialects, postgresql.version, postgresql.schema, postgresql.native-sql.standard-conforming-strings, ' +
-            'schema, migrations, baselines, releases, archive, ledger.prefix, ha.enabled, ha.baseline, ha.max-releases, ha.triggers.track, ha.triggers.allowed, ha.triggers.unknown, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc, editor.schema-state, editor.schema-state-seconds, editor.schema-state-memory.\n');
+            'postgresql.time-zone, schema, migrations, baselines, releases, archive, ledger.prefix, ha.enabled, ha.baseline, ha.max-releases, ha.triggers.track, ha.triggers.allowed, ha.triggers.unknown, color, llm.endpoint, llm.model, llm.api-key, llm.timeout, llm.context-length, make.doc, editor.schema-state, editor.schema-state-seconds, editor.schema-state-memory.\n');
     });
 
     // M7.9-AC-01, M7.9-AC-15
@@ -198,7 +201,7 @@ describe('A key that this version does not know', () => {
 describe('A value of the wrong kind', () => {
     test.each([
         ['just a text', 'migace.yaml:1: the file holds settings: one name and its value per line.'],
-        ['postgresql: 16', 'migace.yaml:1: postgresql takes the settings below it: postgresql.version, postgresql.schema, postgresql.native-sql.standard-conforming-strings, postgresql.server, postgresql.binaries.'],
+        ['postgresql: 16', 'migace.yaml:1: postgresql takes the settings below it: postgresql.version, postgresql.schema, postgresql.native-sql.standard-conforming-strings, postgresql.time-zone, postgresql.server, postgresql.binaries.'],
         // M7.21-AC-22
         ['postgresql:\n  native-sql:\n    standard-conforming-strings: sometimes', 'migace.yaml:3: postgresql.native-sql.standard-conforming-strings takes on or off.'],
         ['postgresql:\n  native-sql: off', 'migace.yaml:2: postgresql.native-sql takes the settings below it: postgresql.native-sql.standard-conforming-strings.'],

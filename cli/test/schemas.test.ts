@@ -18,6 +18,8 @@ const VALUES: Record<string, { right: unknown[], wrong: unknown[] }> = {
     'postgresql.schema': { right: ['public', 'shop'], wrong: ['', 7, null] },
     // M7.21-AC-22
     'postgresql.native-sql.standard-conforming-strings': { right: ['on', 'off', true, false], wrong: ['sometimes', 'ON', 1, null, ['off']] },
+    // M7.39-AC-06
+    'postgresql.time-zone': { right: ['UTC', 'Europe/Berlin', 'Etc/GMT+5'], wrong: ['', 'Berlin time', "UTC'; drop", 7, null] },
     'schema': { right: ['schema', 'db/schema/'], wrong: ['', '  ', 7] },
     'migrations': { right: ['migrations'], wrong: ['', true] },
     'baselines': { right: ['baselines'], wrong: ['', []] },

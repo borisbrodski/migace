@@ -319,6 +319,72 @@ describe('What a run leaves in its session', () => {
         await reset();
     });
 
+    // M7.39-AC-06: PostgreSQL converts a timestamp to a timestamptz with the zone of the session. The JDBC driver sets that
+    // to the zone of its Java machine, and psql leaves the one of the server: the same script gave 12:00, 11:00 and 17:00.
+    describe('the time zone', () => {
+        const MEETINGS = "create table meeting (id bigint primary key, at timestamp); insert into meeting values (1, timestamp '2026-06-01 12:00:00')";
+        const CONVERT = { '20260302-0900-a': ['parts:', '  - convert:', '      native:', '        postgresql: alter table meeting alter column at type timestamptz'] };
+        const instant = async () => (await rows("select to_char(at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') as utc from meeting"))[0].utc;
+        const inZone = async (zone: string, play: () => Promise<void>) => {
+            await session(`set timezone = '${zone}'`);
+            try {
+                await play();
+            } finally {
+                await session('reset timezone');
+            }
+        };
+
+        test.each(['America/New_York', 'Europe/Berlin', 'UTC'])('a run converts a time as UTC, whatever zone its session came with: %s', async zone => {
+            await bookshop(MEETINGS);
+            const script = await scriptWith(CONVERT);
+
+            await inZone(zone, async () => {
+                await run(script);
+                expect(await session('show timezone')).toEqual([{ TimeZone: zone }]);
+            });
+
+            expect(await instant()).toBe('2026-06-01 12:00');
+        });
+
+        test('a project can name another zone for its runs, and the script converts with it', async () => {
+            await bookshop(MEETINGS);
+            const script = writeScript({ ...await planOf(projectWith(CONVERT)), timeZone: 'Europe/Berlin' });
+
+            await inZone('America/New_York', () => run(script).then(() => undefined));
+
+            // Noon in Berlin in summer is ten o'clock in UTC.
+            expect(await instant()).toBe('2026-06-01 10:00');
+        });
+
+        test('says once when the session came with another zone than the run takes, and nothing where it is the same', async () => {
+            await bookshop(MEETINGS);
+            const script = await scriptWith(CONVERT);
+            let notices: string[] = [];
+
+            await inZone('America/New_York', async () => { notices = await run(script); });
+
+            expect(notices.filter(notice => /time zone/.test(notice))).toEqual([
+                'This session came with the time zone America/New_York. A run has a time zone of its own, UTC, so that a statement means the same whoever sends the script; the session has its own again after the run.',
+            ]);
+            // Another name of the same zone is no other zone.
+            for (const same of ['UTC', 'GMT', 'Etc/UTC']) {
+                await bookshop(MEETINGS);
+                await inZone(same, async () => { notices = await run(script); });
+                expect(notices.filter(notice => /time zone/.test(notice)), same).toEqual([]);
+            }
+        });
+
+        test('the session has its zone again after a run that failed', async () => {
+            await bookshop(MEETINGS);
+            const failing = await scriptWith({ '20260302-0900-a': ['parts:', '  - p:', '      do: delete from no_such_table'] });
+
+            await inZone('America/New_York', async () => {
+                await runFailing(failing);
+                expect(await session('show timezone')).toEqual([{ TimeZone: 'America/New_York' }]);
+            });
+        });
+    });
+
     // M7.21-AC-21
     test('in a session that reads a backslash the old way, the run reads its statements the standard way, and the session has its own way again after a good run and after a failure', async () => {
         await bookshop(CUSTOMERS);

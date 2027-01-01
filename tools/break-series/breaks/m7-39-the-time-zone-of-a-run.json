@@ -1,0 +1,48 @@
+{
+    "command": "cd migql && npx vitest run test/script/behaviour.test.ts && cd ../cli && npx vitest run test/compile.test.ts test/settings.test.ts",
+    "breaks": [
+        {
+            "name": "zone: a run keeps the zone of its session",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    perform set_config('timezone', ${literal(timeZoneOf(plan))}, false);\n",
+            "replacement": ""
+        },
+        {
+            "name": "zone: the zone of the project does not count",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "const timeZoneOf = (plan: Plan) => plan.timeZone ?? RUN_TIME_ZONE;",
+            "replacement": "const timeZoneOf = (_: Plan) => RUN_TIME_ZONE;"
+        },
+        {
+            "name": "zone: the session does not get its zone back",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            set_config('timezone', current_setting('migace.session_time_zone'), false),\n",
+            "replacement": ""
+        },
+        {
+            "name": "zone: another name of the same zone is called another zone",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if exists (select 1 from unnest(array[timestamp '2026-01-15 12:00:00', timestamp '2026-07-15 12:00:00']) as day\n            where day at time zone current_setting('migace.session_time_zone') <> day at time zone ${literal(timeZoneOf(plan))}) then",
+            "replacement": "    if current_setting('migace.session_time_zone') <> ${literal(timeZoneOf(plan))} then"
+        },
+        {
+            "name": "zone: nothing is said of another zone",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        raise notice 'This session came with the time zone %. A run has",
+            "replacement": "        raise debug 'This session came with the time zone %. A run has"
+        },
+        {
+            "name": "zone: the setting of the project does not reach the script",
+            "file": "cli/src/project.ts",
+            "text": "        timeZone: project.settings.get<string>(TIME_ZONE),\n",
+            "replacement": "        timeZone: 'UTC',\n"
+        },
+        {
+            "name": "zone: the setting takes any text",
+            "file": "cli/src/settings.ts",
+            "text": "            if (typeof value !== 'string' || !/^[A-Za-z0-9_+/-]+$/.test(value)) {\n                throw new WrongValue(`${TIME_ZONE}",
+            "replacement": "            if (typeof value !== 'string') {\n                throw new WrongValue(`${TIME_ZONE}",
+            "command": "cd cli && npx vitest run test/schemas.test.ts"
+        }
+    ]
+}

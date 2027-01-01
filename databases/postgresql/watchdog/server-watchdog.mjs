@@ -16,7 +16,8 @@ import process from 'node:process';
 
 const [pgCtl, dataFolder, port] = process.argv.slice(2);
 const logFile = `${dataFolder}.log`;
-const options = `-p ${port} -c listen_addresses=127.0.0.1 -c unix_socket_directories= -c fsync=off`;
+// The time zone is one for every computer: a session has that of its server unless its client names another, and a run says when it came with another than its own.
+const options = `-p ${port} -c listen_addresses=127.0.0.1 -c unix_socket_directories= -c fsync=off -c timezone=UTC`;
 
 // On Windows the folder of a server stays in use for a moment after the server has ended: the removal is tried again for
 // ten seconds there. A folder that stays is named and fails nothing; the watchdog has done its work when the server is stopped.

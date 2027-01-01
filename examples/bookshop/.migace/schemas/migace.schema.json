@@ -60,6 +60,12 @@
             }
           },
           "additionalProperties": false
+        },
+        "time-zone": {
+          "description": "The time zone that a run sets for its session, such as Europe/Berlin. PostgreSQL converts a time without a zone with the zone of the session; with a zone of its own, a run gives the same result whoever sends the script.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_+/-]+$",
+          "default": "UTC"
         }
       },
       "additionalProperties": false

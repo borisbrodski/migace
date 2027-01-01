@@ -21,7 +21,8 @@ export function programArguments(connection: { host: string, port: number, user:
         throw new Error('The Java runner is not built: this test needs clients/java/build/libs/migace-runner.jar and the PostgreSQL driver in clients/java/build/driver. '
             + 'Build them with "node tools/java.mjs jar copyDriver", or run "npm run test:server", which does.');
     }
-    return ['-cp', [jar, ...drivers].join(path.delimiter), 'org.openbrod.migace.Main',
+    // The driver sets the zone of a session to that of its Java machine: UTC here, so that a run says the same on every computer.
+    return ['-cp', [jar, ...drivers].join(path.delimiter), '-Duser.timezone=UTC', 'org.openbrod.migace.Main',
         '--url', `jdbc:postgresql://${connection.host}:${connection.port}/${database}`, '--user', connection.user, '--schema', 'public', ...options];
 }
 

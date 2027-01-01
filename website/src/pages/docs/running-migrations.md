@@ -211,6 +211,20 @@ If your schema uses something from another schema, such as a table of reference 
 --param extra_schemas=reference
 ```
 
+## One time zone, whoever runs the script
+
+PostgreSQL converts a time without a zone, a `timestamp`, into a time with one, a `timestamptz`, with the time zone of the session. A Java program gives its sessions the zone of its own computer, and `psql` leaves the zone of the server. The same script would turn `12:00` into another moment from a computer in Berlin than from one in New York, and nobody could tell afterwards which rows were shifted.
+
+So a run has a time zone of its own. It is `UTC`, unless the project names another one:
+
+```yaml
+# migace.yaml
+postgresql:
+  time-zone: Europe/Berlin
+```
+
+The script sets the zone for its session and gives the session its own zone back at its end. A run says once when the session came with another zone. The proof of `mig test` runs the same script, so it proves what a run does. If the times of a column were written in another zone than the run has, say so in the statement, such as `at time zone 'Europe/Berlin'`.
+
 ## Limits
 
 A migration sometimes has to wait: another session holds a lock on the table it wants to change. Every limit is a parameter of the run.

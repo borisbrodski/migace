@@ -95,6 +95,8 @@ export interface CompileOptions {
      * PostgreSQL before 9.1 (the setting `standard_conforming_strings`). Everything else of a run is read the standard way. Default: `on`.
      */
     nativeStrings?: 'on' | 'off';
+    /** The time zone of a run, where the project names one. Default: UTC. */
+    timeZone?: string;
     /** The project upgrades while older instances of the application run (`ha.enabled`): its parts have phases. Default: no. */
     ha?: boolean;
     /** With `ha`: the fingerprints of the releases from which the phase `start` of the script may run. Default: none. */
@@ -205,6 +207,7 @@ export async function compileProject(project: Project, options: CompileOptions =
         findings: findings.map(finding => finding.text),
         ...(options.ha ? { ha: { compatible: options.compatible ?? [], ...(options.compatibleNames ? { names: options.compatibleNames } : {}) } } : {}),
         ...(options.nativeStrings === 'off' ? { nativeStrings: 'off' as const } : {}),
+        ...(options.timeZone !== undefined && options.timeZone !== 'UTC' ? { timeZone: options.timeZone } : {}),
     };
     return { plan, findings, notes };
 }

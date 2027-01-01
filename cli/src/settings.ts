@@ -59,6 +59,9 @@ const folder = (name: string, doc: string): Definition => ({
 /** The setting that says how the native SQL of a project reads a backslash in an ordinary text: `on` or `off`. */
 export const NATIVE_STRINGS = 'postgresql.native-sql.standard-conforming-strings';
 
+/** The setting that names the time zone of a run. */
+export const TIME_ZONE = 'postgresql.time-zone';
+
 export const DEFINITIONS: Definition[] = [
     {
         // The name of the setup: every workload of a cluster that uses the schema carries it as the value of a label.
@@ -125,6 +128,19 @@ export const DEFINITIONS: Definition[] = [
                 throw new WrongValue(`${NATIVE_STRINGS} takes on or off.`);
             }
             return value === true ? 'on' : value === false ? 'off' : value;
+        },
+    },
+    {
+        // The zone with which a run converts a time without a zone. Not the zone of whoever sends the script.
+        name: TIME_ZONE, kind: 'project', default: 'UTC',
+        doc: 'The time zone that a run sets for its session, such as Europe/Berlin. PostgreSQL converts a time without a zone with the zone of the session; '
+            + 'with a zone of its own, a run gives the same result whoever sends the script.',
+        schema: { type: 'string', pattern: '^[A-Za-z0-9_+/-]+$' },
+        check: value => {
+            if (typeof value !== 'string' || !/^[A-Za-z0-9_+/-]+$/.test(value)) {
+                throw new WrongValue(`${TIME_ZONE} takes the name of a time zone, such as UTC or Europe/Berlin.`);
+            }
+            return value;
         },
     },
     folder('schema', 'The desired schema: the files that say how the database is to be.'),

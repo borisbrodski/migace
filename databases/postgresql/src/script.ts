@@ -63,7 +63,7 @@ export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'r
  */
 export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters',
-    'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only',
+    'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'session_time_zone',
     'again', DECIDE_AGAIN_PARAMETER, 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away',
     'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'undo', 'waited_since', 'replace_objects', 'install', DRY_RUN_PARAMETER, 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
 ] as const;
@@ -635,6 +635,10 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
     }
 }
 
+/** The time zone that a run sets for its session: UTC, unless the project names another one. */
+export const RUN_TIME_ZONE = 'UTC';
+const timeZoneOf = (plan: Plan) => plan.timeZone ?? RUN_TIME_ZONE;
+
 /** What a run says on a server that only reads. */
 const REPLICA = 'This server only reads: it is a replica, and a migration needs the primary, the server that takes writes. Nothing was changed and nothing was locked. Connect to the primary and start the run again. Its address is often the service whose name ends in -rw, or the port of the primary where a proxy has two.';
 /** What a run says when a statement finds itself in another session than the one in which the run began. */
@@ -914,6 +918,7 @@ $migace$`),
     set_config('migace.session_statement_timeout', current_setting('statement_timeout'), false),
     set_config('migace.session_client_check', current_setting('client_connection_check_interval'), false),
     set_config('migace.session_strings', current_setting('standard_conforming_strings'), false),
+    set_config('migace.session_time_zone', current_setting('timezone'), false),
     set_config('migace.session_escape_warning', current_setting('escape_string_warning'), false),
     set_config('migace.session_read_only', current_setting('default_transaction_read_only'), false),
     set_config('migace.session_pid', pg_backend_pid()::text, false),
@@ -1085,6 +1090,24 @@ $migace$`),
         // statement with a backslash in a text, and psql follows the value that the server reports. The sessions of
         // the application are not touched.
         statement(`select set_config('standard_conforming_strings', 'on', false) where ${OWN_SESSION}`),
+        // PostgreSQL converts a time without a zone with the zone of the session, which a driver sets to that of its
+        // computer and psql leaves as the server has it. A run has a zone of its own, so that a statement means the same
+        // whoever sends the script: UTC, or the one that the project names. A host is told once, where the session came with another.
+        statement(`do $migace$
+begin
+    if not (${OWN_SESSION}) then
+        return;
+    end if;
+    -- Another zone is one that gives another time: GMT and UTC are two names of one, and so are many others. Two days
+    -- of a year, one in each half, tell zones with summer time apart.
+    if exists (select 1 from unnest(array[timestamp '2026-01-15 12:00:00', timestamp '2026-07-15 12:00:00']) as day
+            where day at time zone current_setting('migace.session_time_zone') <> day at time zone ${literal(timeZoneOf(plan))}) then
+        raise notice 'This session came with the time zone %. A run has a time zone of its own, ${timeZoneOf(plan).replace(/'/g, "''")}, so that a statement means the same whoever sends the script; the session has its own again after the run.',
+            current_setting('migace.session_time_zone');
+    end if;
+    perform set_config('timezone', ${literal(timeZoneOf(plan))}, false);
+end
+$migace$`),
         // The first statement with a backslash in a text: what the plan knows of the views and routines of schema/.
         statement(`select set_config('migace.views', ${literal(viewsOf(plan))}, false), set_config('migace.routines', ${literal(routinesOf(plan))}, false)`),
         // A runner that is killed says nothing, and a server that works on a long statement does not look at its client
@@ -3027,6 +3050,7 @@ begin
         perform set_config('search_path', current_setting('migace.session_search_path'), false),
             set_config('lock_timeout', current_setting('migace.session_lock_timeout'), false),
             set_config('statement_timeout', current_setting('migace.session_statement_timeout'), false),
+            set_config('timezone', current_setting('migace.session_time_zone'), false),
             set_config('default_transaction_read_only', current_setting('migace.session_read_only'), false);
         begin
             perform set_config('client_connection_check_interval', current_setting('migace.session_client_check'), false);
