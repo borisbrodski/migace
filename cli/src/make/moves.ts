@@ -130,6 +130,16 @@ export function readByCopy(from: string, move: Move, after: SchemaModel, before:
 }
 
 /**
+ * The end of a copy whose new rows refer to the rows that it reads. The statement reads the rows as they were when it
+ * began, and the foreign key is checked against the rows of now: a row that the application deleted meanwhile stopped
+ * the copy with a message that reads like wrong data. With the lock such a delete waits for the copy.
+ */
+const HOLDS = ' for key share';
+
+/** Whether a proposed copy holds the rows that it reads. MigQL has no such clause, so its part is a native one. */
+export const holdsItsRows = (proposal: string) => proposal.endsWith(HOLDS);
+
+/**
  * A statement that copies the values of a move, as a proposal for the author. Into a new table it inserts the rows of
  * the old one; into a table that exists it sets the columns from the row of the old table that belongs to each row.
  * Which rows belong together says a foreign key between the two tables, where there is exactly one, in `after`, the
@@ -138,7 +148,7 @@ export function readByCopy(from: string, move: Move, after: SchemaModel, before:
 export function copyProposal(from: string, move: Move, after: SchemaModel, before: SchemaModel): string {
     const names = (columns: string[]) => columns.map(name).join(', ');
     if (move.link) {
-        return `insert into ${name(move.to)} (${names([move.link.own, move.link.other])}) select ${names([move.link.key, move.columns[0]])} from ${name(from)} where ${name(move.columns[0])} is not null`;
+        return `insert into ${name(move.to)} (${names([move.link.own, move.link.other])}) select ${names([move.link.key, move.columns[0]])} from ${name(from)} where ${name(move.columns[0])} is not null${HOLDS}`;
     }
     if (move.choice) {
         return `update ${name(move.to)} set ${name(move.columns[0])} = (select min(o.${name(move.choice.other)}) from ${name(from)} o where o.${name(move.choice.own)} = ${name(move.to)}.${name(move.choice.key)})`;
@@ -146,7 +156,7 @@ export function copyProposal(from: string, move: Move, after: SchemaModel, befor
     const { toFrom, fromTo } = joinOf(from, move, after, before);
     if (move.created) {
         const [into, select] = toFrom ? [[...toFrom.columns, ...move.columns], [...toFrom.targetColumns, ...move.columns]] : [move.columns, move.columns];
-        return `insert into ${name(move.to)} (${names(into)}) select ${names(select)} from ${name(from)}`;
+        return `insert into ${name(move.to)} (${names(into)}) select ${names(select)} from ${name(from)}${toFrom ? HOLDS : ''}`;
     }
     const joined = toFrom && !fromTo ? toFrom.columns.map((column, index) => `o.${name(toFrom.targetColumns[index])} = ${name(move.to)}.${name(column)}`).join(' and ')
         : fromTo && !toFrom ? fromTo.columns.map((column, index) => `o.${name(column)} = ${name(move.to)}.${name(fromTo.targetColumns[index])}`).join(' and ')

@@ -355,7 +355,7 @@ describe('The names of the indexes and constraints of a renamed column, in the l
 // M7.28-AC-06
 describe('The snippets of mig make for columns that move', () => {
     test.each([
-        ['a split: a column leaves a table for a new one', '- review-drop-column-review-text (todo)', 'insert into review_note (review_id, review_text) select id, review_text from review'],
+        ['a split: a column leaves a table for a new one', '- review-drop-column-review-text (todo)', 'insert into review_note (review_id, review_text) select id, review_text from review for key share'],
         ['a join: a table goes, and another table gets its column', '- review-note-drop-table (todo)', 'update review set review_text = (select o.review_text from review_note o where o.review_id = review.id)'],
         ['a column that moves to a table that exists', '- customer-drop-column-email (todo)', 'update book set email = (select o.email from customer o where o.? = book.?)'],
     ])('%s: one snippet, with the removal as its last part and as a todo that proposes the copy', async (name, removal, proposal) => {
@@ -366,7 +366,8 @@ describe('The snippets of mig make for columns that move', () => {
         expect(trip.parts.at(-1)).toBe(removal);
         expect(trip.parts.filter(part => part.endsWith('(todo)'))).toEqual([removal]);
         expect(trip.failure).toContain('a todo is left: Copy the rows first if their values move');
-        expect(trip.failure).toContain(`such as "${proposal}". Then take this todo away`);
+        expect(trip.failure).toContain(`such as "${proposal}". `);
+        expect(trip.failure).toContain('Then take this todo away');
     });
 
     // M7.40-AC-05: found by the tester on 1 January 2027. A book had one author and has several now; no book had an author after the upgrade, and nothing said so.
@@ -381,7 +382,7 @@ describe('The snippets of mig make for columns that move', () => {
         expect(trip.parts.filter(part => part.endsWith('(todo)'))).toEqual(['- book-drop-column-author-id (todo)']);
         expect(trip.parts.at(-1)).toBe('- book-drop-column-author-id (todo)');
         expect(trip.failure).toContain('a todo is left: Copy the links first if they stay. book loses author_id, a reference, and the new table book_author refers to both tables. '
-            + 'A part before this one can copy them, such as "insert into book_author (book_id, authors_id) select id, author_id from book where author_id is not null".');
+            + 'A part before this one can copy them, such as "insert into book_author (book_id, authors_id) select id, author_id from book where author_id is not null for key share". The statement holds the rows that it reads, so that a row which the application deletes meanwhile does not stop the copy; MigQL has no such clause, so write it as a native part.');
     });
 
     test('a table of links that becomes a reference: the removal of the table is a todo that says that a copy has to choose', async () => {
@@ -405,9 +406,10 @@ describe('The snippets of mig make for columns that move', () => {
         expect(removals).toEqual(['- payment-drop-column-digits (todo)', '- payment-drop-column-till (todo)', '- payment-drop-column-dtype']);
         const todos = trip.snippets.flatMap(snippet => snippet.parts).flatMap(part => (part.todo ? [part.todo] : []));
         expect(todos).toHaveLength(2);
-        expect(todos[0]).toContain('such as "insert into card (id, digits) select id, digits from payment". payment loses columns to card and cash, and a copy of every row into each of them is hardly meant. '
+        expect(todos[0]).toContain('such as "insert into card (id, digits) select id, digits from payment for key share". The statement holds the rows that it reads, so that a row which the application deletes meanwhile does not stop the copy; MigQL has no such clause, so write it as a native part. '
+            + 'payment loses columns to card and cash, and a copy of every row into each of them is hardly meant. '
             + 'payment also loses dtype, in a part behind the copies, which may tell which rows belong where');
-        expect(todos[1]).toContain('such as "insert into cash (id, till) select id, till from payment". payment loses columns to card and cash');
+        expect(todos[1]).toContain('such as "insert into cash (id, till) select id, till from payment for key share". ');
     });
 
     // M7.40-AC-07: found by the tester on 1 January 2027. An entity became an embedded value, and the copy that was put "before this part" read a column that an earlier part had dropped.

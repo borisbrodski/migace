@@ -22,11 +22,24 @@ describe('The todo of a copy for a table that loses columns to several tables', 
     });
 });
 
+// M7.40-AC-08
+describe('The todo of a copy that holds the rows it reads', () => {
+    test('says why, and that the part is a native one, because MigQL has no such clause', () => {
+        const held = 'A part before this one can copy them, such as "insert into card (id, digits) select id, digits from payment for key share". '
+            + 'The statement holds the rows that it reads, so that a row which the application deletes meanwhile does not stop the copy; MigQL has no such clause, so write it as a native part. ';
+
+        expect(TODO.copyFirst.text('payment', false, ['digits'], ['card'], ['insert into card (id, digits) select id, digits from payment for key share'], false, { held: true })).toContain(`${held}Then take this todo away`);
+        expect(TODO.copyLinks.text('book', 'author_id', 'book_author', 'insert into book_author … for key share')).toContain('such as "insert into book_author … for key share". '
+            + 'The statement holds the rows that it reads, so that a row which the application deletes meanwhile does not stop the copy; MigQL has no such clause, so write it as a native part. Then take');
+    });
+});
+
 // M7.40-AC-05
 describe('The todos of a link that moves', () => {
     test('say what goes and what comes, propose the statement, and say that many links cannot all become one', () => {
         expect(TODO.copyLinks.text('book', 'author_id', 'book_author', 'insert into book_author …')).toBe('Copy the links first if they stay. book loses author_id, a reference, and the new table book_author refers to both tables. '
-            + 'A part before this one can copy them, such as "insert into book_author …". Then take this todo away; take it away too if nothing is to copy');
+            + 'A part before this one can copy them, such as "insert into book_author …". The statement holds the rows that it reads, so that a row which the application deletes meanwhile does not stop the copy; '
+            + 'MigQL has no such clause, so write it as a native part. Then take this todo away; take it away too if nothing is to copy');
         expect(TODO.chooseLink.text('book_author', 'book', 'author_id', 'update book …')).toBe('Choose which link stays if the links move. book_author goes, and book gets the reference author_id. '
             + 'A row of book can have several links there and keeps one, so a copy has to choose, such as "update book …", which takes the smallest. Then take this todo away; take it away too if nothing is to copy');
     });

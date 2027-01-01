@@ -1,7 +1,7 @@
 import { type Column, type Domain, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, referringTables, type SchemaModel, type Sequence, type Table } from '@openbrod/migace-core';
 import { ADMINISTRATOR_TEXTS, expressionProblem, inSpelling, statementProblem } from '@openbrod/migace-migql';
 import type { Change, DescribedColumn, RenameQuestion } from './changes.js';
-import { copyProposal, readByCopy } from './moves.js';
+import { copyProposal, holdsItsRows, readByCopy } from './moves.js';
 import type { CheckQuestion } from './passing-rows.js';
 import { hasSqlValueWord, migqlDefault, migqlType, name, partSlug, postgresqlType, slug } from './sql.js';
 import { TODO } from './todos.js';
@@ -163,9 +163,9 @@ function copiedFirst(change: Change, changes: Change[], draft: Draft, schema: Sc
         return copies ? { ...draft, requires: [...draft.requires ?? [], KEY.copied(change.table)] } : draft;
     }
     const columns = [...new Set(change.moved.flatMap(move => move.columns))];
-    const more = { among: change.moved.find(move => move.among)?.among, alsoLost: change.moved.find(move => move.alsoLost)?.alsoLost };
     const [first] = change.moved;
     const proposals = change.moved.map(move => copyProposal(change.table, move, schema, reached));
+    const more = { among: change.moved.find(move => move.among)?.among, alsoLost: change.moved.find(move => move.alsoLost)?.alsoLost, held: proposals.some(holdsItsRows) };
     // M7.40-AC-05: a reference that becomes a table of links, or the other way round, which no name shows.
     const ofALink = first.link ? TODO.copyLinks.text(change.table, first.columns[0], first.to, proposals[0])
         : first.choice ? TODO.chooseLink.text(change.table, first.to, first.columns[0], proposals[0]) : undefined;

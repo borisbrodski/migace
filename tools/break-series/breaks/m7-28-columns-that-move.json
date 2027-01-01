@@ -112,8 +112,8 @@
         {
             "name": "copy: the names are written without their quotes",
             "file": "cli/src/make/moves.ts",
-            "text": "return `insert into ${name(move.to)} (${names(into)}) select ${names(select)} from ${name(from)}`;",
-            "replacement": "return `insert into ${move.to} (${into.join(', ')}) select ${select.join(', ')} from ${from}`;"
+            "text": "return `insert into ${name(move.to)} (${names(into)}) select ${names(select)} from ${name(from)}${toFrom ? HOLDS : ''}`;",
+            "replacement": "return `insert into ${move.to} (${into.join(', ')}) select ${select.join(', ')} from ${from}${toFrom ? HOLDS : ''}`;"
         },
         {
             "name": "order: a removal goes as soon as it can",

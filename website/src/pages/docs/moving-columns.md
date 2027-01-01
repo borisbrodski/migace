@@ -49,7 +49,7 @@ Tip: "mig make --single-snippet" writes all changes into one snippet.
 Removed without confirmation: column orders.ship_by.
 
 1 todo part:
-  migrations/20270111-0900-shipment.migql.yaml, part orders-drop-column-ship-by: Copy the rows first if their values move. orders loses ship_by, and shipment gets a column of the same name and type. A part before this one can copy them, such as "insert into shipment (order_id, ship_by) select id, ship_by from orders". Then take this todo away; take it away too if nothing is to copy
+  migrations/20270111-0900-shipment.migql.yaml, part orders-drop-column-ship-by: Copy the rows first if their values move. orders loses ship_by, and shipment gets a column of the same name and type. A part before this one can copy them, such as "insert into shipment (order_id, ship_by) select id, ship_by from orders for key share". The statement holds the rows that it reads, so that a row which the application deletes meanwhile does not stop the copy; MigQL has no such clause, so write it as a native part. Then take this todo away; take it away too if nothing is to copy
   The migration script cannot be built until every todo is resolved.
 ```
 
@@ -65,11 +65,25 @@ The part as `mig make` wrote it:
 ```yaml
   - orders-drop-column-ship-by:
       doc: Removes the column orders.ship_by and its values.
-      todo: Copy the rows first if their values move. orders loses ship_by, and shipment gets a column of the same name and type. A part before this one can copy them, such as "insert into shipment (order_id, ship_by) select id, ship_by from orders". Then take this todo away; take it away too if nothing is to copy
+      todo: Copy the rows first if their values move. orders loses ship_by, and shipment gets a column of the same name and type. A part before this one can copy them, such as "insert into shipment (order_id, ship_by) select id, ship_by from orders for key share". The statement holds the rows that it reads, so that a row which the application deletes meanwhile does not stop the copy; MigQL has no such clause, so write it as a native part. Then take this todo away; take it away too if nothing is to copy
       do: alter table orders drop column ship_by
 ```
 
 The `todo` names both tables and proposes the copy. `mig make` knows that `shipment.order_id` points to `orders`, so the proposal fills that column too. Whether every order gets a shipment is not a question of the schema: here only an order with a day does. You put the copy before the drop, with that condition, and take the `todo` away:
+
+<!-- in migrations/20270111-0900-shipment.migql.yaml, the part orders-drop-column-ship-by becomes -->
+```yaml
+  - shipment-copy-ship-by:
+      doc: Copies the day by which an order ships into shipment, one row for each order that has such a day.
+      native:
+        postgresql: insert into shipment (order_id, ship_by) select id, ship_by from orders where ship_by is not null for key share
+
+  - orders-drop-column-ship-by:
+      doc: Removes the column orders.ship_by and its values.
+      do: alter table orders drop column ship_by
+```
+
+The copy ends with `for key share`. Each new row of `shipment` refers to an order, and the statement reads the orders as they were when it began: without the lock, an order that the application deletes meanwhile stops the copy, with a message about a foreign key that reads like wrong data. With it such a delete waits until the copy is done. MigQL has no such clause, so the part is a native one; the `todo` proposes the statement in this form.
 
 The `todo` stands at the first part that takes away something that the proposed copy reads. Where a table is taken into the table that refers to it, that is the part which drops the reference, and the drop of the table follows it. So a copy that you put before the part with the `todo` finds every column that it names.
 
@@ -77,17 +91,6 @@ Where one table loses columns to several tables, such as a table of payments who
 
 ```sql
 insert into card (id, digits) select id, digits from payment where dtype = 'Card'
-```
-
-<!-- in migrations/20270111-0900-shipment.migql.yaml, the part orders-drop-column-ship-by becomes -->
-```yaml
-  - shipment-copy-ship-by:
-      doc: Copies the day by which an order ships into shipment, one row for each order that has such a day.
-      do: insert into shipment (order_id, ship_by) select id, ship_by from orders where ship_by is not null
-
-  - orders-drop-column-ship-by:
-      doc: Removes the column orders.ship_by and its values.
-      do: alter table orders drop column ship_by
 ```
 
 The test rows that `mig make` wrote need no change. `shipment` has the key of `orders` as its own, so each of its two test rows got an order of its own; [Test data](/docs/test-data/#a-table-whose-key-is-a-foreign-key) says why.
@@ -148,13 +151,14 @@ What is right is the copy once more in the phase `finish`, before the column goe
 ```yaml
   - shipment-copy-ship-by:
       doc: Copies the day by which an order ships into shipment, one row for each order that has such a day.
-      do: insert into shipment (order_id, ship_by) select id, ship_by from orders where ship_by is not null
+      native:
+        postgresql: insert into shipment (order_id, ship_by) select id, ship_by from orders where ship_by is not null for key share
 
   - shipment-copy-what-came-later:
       doc: Takes the days once more, with what the older version wrote between the phases.
       phase: finish
       native:
-        postgresql: insert into shipment (order_id, ship_by) select id, ship_by from orders where ship_by is not null on conflict (order_id) do update set ship_by = excluded.ship_by
+        postgresql: insert into shipment (order_id, ship_by) select id, ship_by from orders where ship_by is not null for key share on conflict (order_id) do update set ship_by = excluded.ship_by
 
   - orders-drop-column-ship-by:
       doc: Removes the column orders.ship_by and its values.

@@ -34,8 +34,8 @@
         {
             "name": "link: the copy inserts a row for a book without an author too",
             "file": "cli/src/make/moves.ts",
-            "text": " from ${name(from)} where ${name(move.columns[0])} is not null`;",
-            "replacement": " from ${name(from)}`;"
+            "text": " from ${name(from)} where ${name(move.columns[0])} is not null${HOLDS}`;",
+            "replacement": " from ${name(from)}${HOLDS}`;"
         },
         {
             "name": "link: the two columns of the new table are written the other way round",

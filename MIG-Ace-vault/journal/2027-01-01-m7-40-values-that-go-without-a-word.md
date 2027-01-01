@@ -87,3 +87,16 @@ The tester's schema is a test of the round trip, without its check of the kinds,
 **Not played:** `mig test` with the proposed copy in its place, on a project. The round trip holds the parts, the one snippet and the text of each `todo` for both directions.
 
 Page: *Generated snippets* has a row for each of the two kinds. Breaks: `tools/break-series/breaks/m7-40-a-link-that-moves.json`, twelve, all noticed.
+
+## Part three: a copy while the application deletes (AC-08)
+
+[Finding](../test-findings/2027-01-01-proposed-copy-fails-while-the-application-deletes.md): `insert … select` reads the rows as they were when it began, and the foreign key of the new table is checked against the rows of now. An order that the running version deleted in between stopped the phase `start`, with a message about a foreign key that reads like wrong data; at 100,000 orders five deletes a second were enough.
+
+- **The proposal.** A copy that inserts rows which refer to the rows that it reads ends with `for key share` (`HOLDS` and `holdsItsRows` in `cli/src/make/moves.ts`): the insert into a new table with the key that points back, and the copy of links of AC-05. An insert without such a key and an update do not.
+- **The `todo`** says why, and that the part is a native one, because MigQL has no such clause (`HELD` in `cli/src/make/todos.ts`). The tester met it: under `do:` the statement is refused at the word `for`.
+- **The page** *Moving columns* has its three copies as native parts with the lock, says in one paragraph what it is for and what it costs, a delete that waits until the copy is done, and its acceptance test proves them as before. Two paragraphs of AC-06 and AC-07 that stood between a sentence and its example are behind the example now.
+- **On a server:** `migql/test/server/copy-while-deleting-on-server.test.ts` takes the statement from the page and plays one delete that is committed while the copy waits for its row. Without the lock the copy stops at the foreign key and copies nothing; with it, the 99 orders that are there have their row.
+
+**Not done:** MigQL did not get the clause. It is PostgreSQL's alone, and whether the language takes it is a matter of its own; the native part is what the finding proposes. The wait of a delete behind a long copy is not measured.
+
+Breaks: `tools/break-series/breaks/m7-40-a-copy-while-the-application-deletes.json`, six, all noticed.

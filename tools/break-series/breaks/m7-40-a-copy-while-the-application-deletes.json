@@ -1,0 +1,41 @@
+{
+    "command": "cd cli && npx vitest run test/make/moves.test.ts test/make/todos.test.ts test/make/parts.test.ts && npx vitest run --config vitest.slow.config.ts test/make/round-trip.slow.test.ts -t \"columns that move\"",
+    "breaks": [
+        {
+            "name": "held: an insert whose rows refer to what it reads holds nothing",
+            "file": "cli/src/make/moves.ts",
+            "text": " from ${name(from)}${toFrom ? HOLDS : ''}`;",
+            "replacement": " from ${name(from)}`;"
+        },
+        {
+            "name": "held: every insert holds its rows, also one that refers to nothing",
+            "file": "cli/src/make/moves.ts",
+            "text": " from ${name(from)}${toFrom ? HOLDS : ''}`;",
+            "replacement": " from ${name(from)}${HOLDS}`;"
+        },
+        {
+            "name": "held: the copy of the links holds nothing",
+            "file": "cli/src/make/moves.ts",
+            "text": " is not null${HOLDS}`;",
+            "replacement": " is not null`;"
+        },
+        {
+            "name": "held: the todo does not say that the part is a native one",
+            "file": "cli/src/make/parts.ts",
+            "text": ", held: proposals.some(holdsItsRows) };",
+            "replacement": " };"
+        },
+        {
+            "name": "held: every todo of a copy says that it holds its rows",
+            "file": "cli/src/make/todos.ts",
+            "text": "            + (more.held ? HELD : '')\n",
+            "replacement": "            + HELD\n"
+        },
+        {
+            "name": "held: the todo of the links does not say it",
+            "file": "cli/src/make/todos.ts",
+            "text": "such as \"${proposal}\". ${HELD}Then take this todo away",
+            "replacement": "such as \"${proposal}\". Then take this todo away"
+        }
+    ]
+}

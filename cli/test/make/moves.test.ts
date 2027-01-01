@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { ForeignKey, SchemaModel, Table } from '@openbrod/migace-core';
 import type { Change } from '../../src/make/changes.js';
-import { copyProposal, readByCopy, withMoves } from '../../src/make/moves.js';
+import { copyProposal, holdsItsRows, readByCopy, withMoves } from '../../src/make/moves.js';
 import { column, ID, model, table } from './models.js';
 
 const STREET = column('street', 'character varying', '200');
@@ -56,7 +56,7 @@ describe('A reference that goes while a table comes that refers to both tables',
     });
 
     test('the copy of the links inserts a row for every reference that is there, and the copy that chooses takes one of the links', () => {
-        expect(copyProposal('book', toMany, after, before)).toBe('insert into book_author (book_id, authors_id) select id, author_id from book where author_id is not null');
+        expect(copyProposal('book', toMany, after, before)).toBe('insert into book_author (book_id, authors_id) select id, author_id from book where author_id is not null for key share');
         expect(copyProposal('book_author', toOne, before, after)).toBe('update book set author_id = (select min(o.authors_id) from book_author o where o.book_id = book.id)');
         expect(readByCopy('book', toMany, after, before)).toEqual(['book.id']);
         expect(readByCopy('book_author', toOne, before, after)).toEqual(['book.id']);
@@ -135,7 +135,18 @@ describe('The copy that the todo of such a removal proposes', () => {
 
     test('into a new table: an insert from the old table, with the column of the foreign key that points back to it', () => {
         expect(copyProposal('customer', { to: 'address', columns: ['street', 'city'], created: true }, after, model([CUSTOMER_WITH_ADDRESS])))
-            .toBe('insert into address (customer_id, street, city) select id, street, city from customer');
+            .toBe('insert into address (customer_id, street, city) select id, street, city from customer for key share');
+    });
+
+    // M7.40-AC-08: found by the tester on 1 January 2027. The copy reads the rows as they were when it began, and the foreign key of
+    // the new table is checked against the rows of now: a row that the application deleted meanwhile stopped the phase start.
+    test('holds the rows that it reads where the new rows refer to them, and only there', () => {
+        const alone = model([CUSTOMER, { ...ADDRESS, foreignKeys: [] }]);
+        const inserted = { to: 'address', columns: ['street'], created: true };
+
+        expect(holdsItsRows(copyProposal('customer', inserted, after, model([CUSTOMER_WITH_ADDRESS])))).toBe(true);
+        expect(holdsItsRows(copyProposal('customer', inserted, alone, model([CUSTOMER_WITH_ADDRESS])))).toBe(false);
+        expect(holdsItsRows(copyProposal('customer', { ...inserted, created: false }, after, model([CUSTOMER_WITH_ADDRESS, ADDRESS])))).toBe(false);
     });
 
     test('into a new table without a foreign key to the old one: the columns alone', () => {
