@@ -2,7 +2,7 @@
 
 # Round of 31 December 2026
 
-**Engine: rootless Podman 4.9.3, not Docker.** PostgreSQL 15 to 18 from the official images, 768 MB each, `fsync=off`. Commit e2daf2d, product as of 0c224df (with M7.31). Every installation was moved by a host with `migace-runner start` and `finish`; **none ran in the cluster yet**.
+**Engine: rootless Podman 4.9.3, not Docker.** PostgreSQL 15 to 18 from the official images, 768 MB each, `fsync=off`. Commit e2daf2d, product as of 0c224df (with M7.31). Every installation was moved by a host with `migace-runner start` and `finish`; five more installations [ran in the cluster](#five-installations-in-the-cluster-with-the-chart).
 
 ## For the owner
 
@@ -95,6 +95,8 @@ What the developer met:
 | | | | 2.2.0 → 3.2.0 | 6,278 | 0 | 95 ms | 26,891 | 29 s |
 
 **67,328 requests, 0 failed.** After each of the 11 moves every value that a pod of any release had written last was there (values of earlier moves are compared again), the schema was that of a fresh install, nothing was left behind, and no pod had been restarted. The first release has no phases yet and was installed with `migace.rolling=false`; the first rolling upgrade from it goes through like the others.
+
+**Played again on 1 January 2027, product as of 22c694d** (M7.40-AC-01 to AC-09), with a tree built by that product: the same five installations and 12 steps, 11 moves and the refusal. 62,213 requests, 0 failed, the longest 248 ms; 158,966 values compared, all there; pods replaced in 19 to 33 s.
 
 **The refusal:** the Job of `start` fails, `helm upgrade` ends with an error, and the three pods of 1.3.0 go on without a lost request. Then I followed the message and ran 3.4.0 in full, which is refused as "too old", and replaced a pod of 1.3.0: it [does not come up again](2026-12-31-too-old-locks-out-the-version-that-serves.md).
 

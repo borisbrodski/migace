@@ -61,3 +61,18 @@ Three places would need it: the page, the statement in the `todo` of `mig make` 
 ## The scenario as data
 
 `tests/field/values/copy-race.mjs`; `ROWS`, `PER` (deletes a second) and `LOCK=1` (with the lock) are its options.
+
+**Tried again on 22c694d, 2027-01-01:** right. With `for key share` no `start` failed: 0 of 43, at 100,000 and at 1,000,000 orders, with one order for each transaction and with several in any order from up to twelve sessions at once.
+
+The price is measured now, with one order for each transaction. A delete of an order that is already copied waits for the rest of the copy:
+
+| Orders | `start` took | The longest delete |
+|---|---|---|
+| 100,000 | 0.6 s | 0.3 s |
+| 1,000,000 | 3.7 to 5.4 s | 3.4 to 4.7 s |
+
+One session meets this once. The page says that such a delete waits; a number would help whoever has ten million rows.
+
+**Where one transaction deletes several orders, the copy and the transaction can wait for each other.** The half second of a try ends that in favour of the application: the copy gives way, says "waiting for a lock", and begins again five seconds later. In five plays that kept every kind of error, 21,287 transactions, none was ended by a deadlock. At a million orders, with four sessions that delete three orders each, 6 of 22 starts needed more than one try; five of these took 9 to 12 s, and one took 32 s, which was longer than the deletes went on. With twelve sessions and five orders each, 120 transactions a second together, 5 of 10 starts needed more than one try, and the longest took 17 s.
+
+The example of the page still has what [[2026-12-31-new-table-stops-the-deletes-of-the-old-version]] tells: `fk_shipment_order` has no `on delete`, so between the phases the older version cannot delete an order that was copied. In this play about nine of ten deletes were refused after `start`. *Zero downtime* says it, *Moving columns* does not.
