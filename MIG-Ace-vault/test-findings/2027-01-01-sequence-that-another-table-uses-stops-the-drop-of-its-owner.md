@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 90394fb (product as of b8e28a2)
 spec: tricky shapes around a bigserial that goes
 severity: rough
-status: new
+status: corrected
 ---
 
 # A table cannot go when another table takes its numbers from its bigserial

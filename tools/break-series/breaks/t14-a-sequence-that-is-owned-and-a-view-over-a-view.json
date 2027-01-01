@@ -16,8 +16,8 @@
         {
             "name": "owned: a sequence whose column stays is not dropped either",
             "file": "cli/src/make/changes.ts",
-            "text": "    return table !== undefined && !byName(a.tables, table.name)?.columns.some(column => `${table.name}.${column.name}` === owner);",
-            "replacement": "    return table !== undefined;"
+            "text": "    const stays = table === undefined || byName(a.tables, table.name)?.columns.some(column => `${table.name}.${column.name}` === owner);",
+            "replacement": "    const stays = table === undefined;"
         },
         {
             "name": "owned: who owns a sequence is a change of the sequence",
@@ -60,6 +60,24 @@
             "file": "cli/src/make/parts.ts",
             "text": "[KEY.TABLES, ...(change.on ?? []).map(KEY.viewThere)]);",
             "replacement": "[KEY.TABLES]);"
+        },
+        {
+            "name": "let go: a sequence that stays is not let go before its owner goes",
+            "file": "cli/src/make/changes.ts",
+            "text": "        ...letGo(reached, a),\n",
+            "replacement": ""
+        },
+        {
+            "name": "let go: a sequence that schema/ drops is let go too",
+            "file": "cli/src/make/changes.ts",
+            "text": "before.sequences.filter(sequence => byName(a.sequences, sequence.name)).flatMap(",
+            "replacement": "before.sequences.flatMap("
+        },
+        {
+            "name": "let go: the part does not say that it comes before the drop",
+            "file": "cli/src/make/parts.ts",
+            "text": "            provides: [KEY.unreferenced(change.table), KEY.unconstrained(change.table)],\n        }];\n        case 'drop-sequence'",
+            "replacement": "        }];\n        case 'drop-sequence'"
         }
     ]
 }

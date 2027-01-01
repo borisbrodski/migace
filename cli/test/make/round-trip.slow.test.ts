@@ -176,6 +176,11 @@ comment on index ix_shelf_place is 'by place';
         before: shop(['', '\ncreate table device (id bigserial primary key, label varchar(20));\n'], ['  stock       integer      not null,', '  stock       integer      not null,\n  nr bigserial,']),
         after: SHOP, questions: YES,
     },
+    // Found by the tester on 1 January 2027: the table could not go, because the sequence that it owned stays for another table.
+    'a table with a bigserial that goes while another table goes on with its numbers': {
+        before: shop(['', "\ncreate table device (id bigserial primary key);\ncreate table gadget (id bigint default nextval('device_id_seq') primary key);\n"]),
+        after: shop(['', "\ncreate sequence device_id_seq;\ncreate table gadget (id bigint default nextval('device_id_seq') primary key);\n"]), questions: YES,
+    },
     'a column that is not a rename: one added, one removed': { after: shop([EMAIL, '  mail_address varchar(255),\n']), questions: NO },
     'a renamed table: its constraints and indexes follow': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']) },
     // M7.28-AC-06: not a rename, so the rows may still move: the removal is a todo that proposes the copy. Here the author takes it away.

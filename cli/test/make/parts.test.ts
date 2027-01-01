@@ -974,6 +974,8 @@ describe('What a part gives and needs, for the order', () => {
         }
         expect((await needs({ kind: 'create-materialized-view', view }))[0].slice(1)).toEqual([['view-there:mv'], ['tables']]);
         expect((await needs({ kind: 'drop-materialized-view', name: 'mv' }))[0].slice(1)).toEqual([['materialized-views-gone', 'view-gone:mv'], []]);
+        // Found by the tester on 1 January 2027: a sequence that stays is let go before the table or the column that owns it goes.
+        expect((await needs({ kind: 'sequence-of-its-own', name: 's', table: 'device', column: 'id' }))[0][1]).toEqual(expect.arrayContaining(['unreferenced:device', 'unconstrained:device']));
         // Found by the tester on 1 January 2027: one that is built on another goes before it and comes behind it.
         expect((await needs({ kind: 'create-materialized-view', view, on: ['lower'] }))[0][2]).toEqual(['tables', 'view-there:lower']);
         expect((await needs({ kind: 'drop-materialized-view', name: 'mv', under: ['upper'] }))[0][2]).toEqual(['view-gone:upper']);

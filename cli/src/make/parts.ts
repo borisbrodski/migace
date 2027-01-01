@@ -389,6 +389,11 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
             provides: [KEY.sequence(change.to)],
         }];
         case 'change-sequence': return [native(change.to.name, 'change-sequence', '~', `Changes the sequence ${change.to.name}.`, sequenceSql('alter', change.to))];
+        case 'sequence-of-its-own': return [{
+            ...native(change.name, 'sequence-of-its-own', '~', `Lets the sequence ${change.name} go from the column ${change.table}.${change.column}, which goes, so that the sequence stays.`,
+                `alter sequence ${name(change.name)} owned by none`),
+            provides: [KEY.unreferenced(change.table), KEY.unconstrained(change.table)],
+        }];
         case 'drop-sequence': return [native(change.name, 'drop-sequence', '-', `Removes the sequence ${change.name}.`, `drop sequence ${name(change.name)}`)];
         case 'create-enum': return [{
             ...native(change.enum.name, 'create-enum', '+', `Creates the enum ${change.enum.name}.`, `create type ${name(change.enum.name)} as enum (${change.enum.labels.map(literal).join(', ')})`),

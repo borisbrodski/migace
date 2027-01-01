@@ -57,6 +57,8 @@ export type Change =
     /** `under`: the materialized views that are built on this one and go in this run, before it. */
     | { kind: 'drop-materialized-view', name: string, under?: string[] }
     | { kind: 'drop-sequence' | 'drop-enum' | 'drop-domain', name: string }
+    /** A sequence that schema/ keeps while the column that owns it, or its table, goes: it is let go first, or PostgreSQL refuses the drop. */
+    | { kind: 'sequence-of-its-own', name: string, table: string, column: string }
     /** A table that is a partition, or partitioned, on one side alone: the model does not know of which table or for which rows, so a person writes the part. */
     | { kind: 'partition-by-hand', table: string, what: 'comes' | 'goes' | 'changes' }
     | { kind: 'left-to-schema', what: string }
@@ -152,6 +154,7 @@ export async function changesBetween(wanted: SchemaModel, reached: SchemaModel, 
     const comesFirst = (change: Change) => change.kind !== 'create-materialized-view' && (change.kind.startsWith('create-') || change.kind.startsWith('change-'));
     const goesLast = (change: Change) => change.kind.startsWith('drop-') && change.kind !== 'drop-materialized-view';
     return withMoves([
+        ...letGo(reached, a),
         ...objects.filter(comesFirst),
         ...objects.filter(change => change.kind === 'drop-materialized-view'),
         ...renames,
@@ -183,12 +186,26 @@ function withoutTheirComments(model: SchemaModel): SchemaModel {
  * goes. A part that dropped the sequence behind them found none.
  */
 function goesWithItsColumn(sequence: string, before: SchemaModel, a: SchemaModel): boolean {
+    return ownerThatGoes(sequence, before, a) !== undefined;
+}
+
+/** The column that owns a sequence and that goes, alone or with its table. */
+function ownerThatGoes(sequence: string, before: SchemaModel, a: SchemaModel): { table: string, column: string } | undefined {
     const owner = before.sequences.find(each => each.name === sequence)?.ownedBy;
     if (owner === undefined) {
-        return false;
+        return undefined;
     }
     const table = before.tables.find(each => owner.startsWith(`${each.name}.`) && each.columns.some(column => `${each.name}.${column.name}` === owner));
-    return table !== undefined && !byName(a.tables, table.name)?.columns.some(column => `${table.name}.${column.name}` === owner);
+    const stays = table === undefined || byName(a.tables, table.name)?.columns.some(column => `${table.name}.${column.name}` === owner);
+    return stays ? undefined : { table: table!.name, column: owner.slice(table!.name.length + 1) };
+}
+
+/** The sequences that schema/ keeps and whose owner goes: each is let go before the drop, which would take it along or be refused. */
+function letGo(before: SchemaModel, a: SchemaModel): Change[] {
+    return before.sequences.filter(sequence => byName(a.sequences, sequence.name)).flatMap(sequence => {
+        const owner = ownerThatGoes(sequence.name, before, a);
+        return owner ? [{ kind: 'sequence-of-its-own' as const, name: sequence.name, ...owner }] : [];
+    });
 }
 
 /** What has a comment of this kind in a model, each with its comment: the constraints and indexes of the tables, the sequences and the types. */

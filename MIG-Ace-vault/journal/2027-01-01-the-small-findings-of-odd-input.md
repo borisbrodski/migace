@@ -92,3 +92,9 @@ Breaks: `tools/break-series/breaks/t14-a-schema-of-pg-dump.json`, three, all not
 The rule reads the query as a text. A name that stands in it as a word and means something else, such as a column of the same name, makes one view go and come that need not; nothing is lost by it, the view is filled again.
 
 Cases of the round trip hold both. Breaks: `tools/break-series/breaks/t14-a-sequence-that-is-owned-and-a-view-over-a-view.json`.
+
+# A table that goes while another table goes on with its numbers
+
+[Finding](../test-findings/2027-01-01-sequence-that-another-table-uses-stops-the-drop-of-its-owner.md): a table with a `bigserial` goes, `schema/` keeps the sequence for another table, and PostgreSQL refuses the drop of the table because the default of the other table hangs on the sequence that would go with it. `mig make` writes a part before the drop now, `alter sequence … owned by none` (change `sequence-of-its-own`, `letGo` in `cli/src/make/changes.ts`), for a column that goes as for a table. The part gives the keys that the drop of the table and of the column wait for, so the order does not rest on its place in the list. A case of the round trip holds it; the breaks are in the file of the sequence that is owned.
+
+Four findings of the same push are not repaired yet. A materialized view that reads a view of `schema/` is question 199. A comment that is taken from a function, a function that returns the rows of a view, and a plain view over a materialized view change the script and come next.

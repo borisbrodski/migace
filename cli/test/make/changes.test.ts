@@ -414,6 +414,15 @@ describe('A sequence that a column owns', () => {
         expect((await changes(withSequences([CUSTOMER]), withSequences([CUSTOMER], sequence('free_seq')))).map(each => each.kind)).toEqual(['drop-sequence']);
     });
 
+    // Found by the tester on 1 January 2027: another table takes its numbers from the sequence, and schema/ keeps it.
+    test('is let go before its table or its column goes, where schema/ keeps the sequence', async () => {
+        const without = { ...DEVICE, columns: [ID] };
+
+        expect(await changes(withSequences([CUSTOMER], sequence('device_nr_seq')), withSequences([CUSTOMER, DEVICE], sequence('device_nr_seq', 'device.nr'))))
+            .toEqual([{ kind: 'sequence-of-its-own', name: 'device_nr_seq', table: 'device', column: 'nr' }, expect.objectContaining({ kind: 'drop-table' })]);
+        expect((await changes(withSequences([without], sequence('device_nr_seq')), withSequences([DEVICE], sequence('device_nr_seq', 'device.nr')))).map(each => each.kind)).toEqual(['sequence-of-its-own', 'drop-column']);
+    });
+
     test('is the same sequence as one that no column owns: who owns it is no change', async () => {
         expect(await changes(withSequences([DEVICE], sequence('device_nr_seq', 'device.nr')), withSequences([DEVICE], sequence('device_nr_seq')))).toEqual([]);
     });
