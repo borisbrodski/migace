@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { compare, differencesText } from '@openbrod/migace-core';
 import { fingerprintOf, runScript } from '@openbrod/migace-postgresql';
 import { BOOKSHOP_MIGRATIONS, BOOKSHOP_SCHEMA, emptyLedgerScript, scriptOf, scriptWith } from '../script/support.js';
-import { executeOn, RUN_PARAMETERS, useServer } from './support.js';
+import { EVERY_STATEMENT, executeOn, RUN_PARAMETERS, useServer } from './support.js';
 import { happensWithin } from '../../../tools/testing/time.js';
 
 const { bookshop, connect, run, rows, model, server } = useServer();
@@ -89,7 +89,7 @@ describe('A run whose connection is closed', () => {
         const expectedDone = await doneRows(reference);
         expect(statements).toBeGreaterThan(50);
 
-        for (let last = 1; last < statements; last++) {
+        for (let last = 1; last < statements; last += EVERY_STATEMENT) {
             const database = await bookshop();
             const client = await connect(database);
             let sent = 0;

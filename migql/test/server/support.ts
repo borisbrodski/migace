@@ -17,6 +17,13 @@ async function release100() {
 /** The tests run on databases that they made themselves, and many of them install: every run may. */
 export const RUN_PARAMETERS = { schema: 'public', install: 'yes' };
 
+/**
+ * The step of a test that ends a run after each of its statements in turn. On Windows in the workflow a database
+ * takes several times as long to make as elsewhere, and such a test came to its limit of ten minutes when the script
+ * got a few statements more: there every third statement is taken. Linux and macOS take each.
+ */
+export const EVERY_STATEMENT = process.platform === 'win32' ? 3 : 1;
+
 type Row = Record<string, unknown>;
 
 /** A database of the interface of `core/` over a connection of the PostgreSQL driver. A server database is not dumped here. */

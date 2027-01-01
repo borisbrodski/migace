@@ -55,3 +55,7 @@ Breaks: `tools/break-series/breaks/t12-parameters-and-the-first-release.json`, f
 # One of T13: the language server ended at a snippet without a name
 
 [Finding](../test-findings/2027-01-01-language-server-ends-at-migration-without-a-name.md). `migration:` without a name is how every snippet begins. The parser mends the tree and leaves the name of the entry out, and `slugOf` of `migql/src/model/snippet.ts` asked the name for its text; the exception came out of the building of the document and ended the process. It gives no slug for such an entry now. The guard around the work on one document, which the tester also names, is question 185 (b).
+
+# The Windows job once more: two tests at their limit
+
+The run of `53c4908` was red on Windows alone: `hard-cases.test.ts` and `objects-on-server.test.ts` each end a run after every statement of the bookshop's script in turn, with a new database for each, and both reached their limit of ten minutes. In the last green run the first had taken 357 seconds on Windows and 55 on Linux. The script has a few statements more since M7.39, and each is one more database. On Windows these two tests take every third statement now (`EVERY_STATEMENT` in `migql/test/server/support.ts`); Linux and macOS take each, so every statement is still cut somewhere in every run of the workflow.
