@@ -1,3 +1,4 @@
+import { readText } from '@openbrod/migace-core';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { releaseFileSchema, SNIPPET_SCHEMA_FILE, snippetSchema } from '@openbrod/migace-migql';
@@ -218,7 +219,7 @@ const WRITTEN_BY = /"\$comment": "Written by \\"mig schemas\\" of MIG-Ace (\S+)\
 export function schemasWarning(project: string, version: string): string | undefined {
     const folder = path.join(project, SCHEMAS_FOLDER);
     const versions = Object.values(SCHEMA_FILES).filter(file => fs.existsSync(path.join(folder, file)))
-        .map(file => WRITTEN_BY.exec(fs.readFileSync(path.join(folder, file), 'utf8'))?.[1]);
+        .map(file => WRITTEN_BY.exec(readText(path.join(folder, file)))?.[1]);
     const other = versions.filter(each => each !== version);
     if (other.length === 0) {
         return undefined;
@@ -250,7 +251,7 @@ export function schemaProblems(project: string, version: string): Array<{ file: 
         if (!fs.existsSync(at)) {
             return [{ file, problem: 'missing' }];
         }
-        return fs.readFileSync(at, 'utf8') === text ? [] : [{ file, problem: 'different' }];
+        return readText(at) === text ? [] : [{ file, problem: 'different' }];
     });
 }
 

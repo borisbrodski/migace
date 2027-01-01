@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { DatabaseProvider } from '@openbrod/migace-core';
+import { type DatabaseProvider, readText, textOf } from '@openbrod/migace-core';
 import { fingerprintOf, writeScript } from '@openbrod/migace-postgresql';
 import { definitionsOfObjects, guardSnippets, readReleaseFile, readReleases, RELEASE_ENDING, type ReleasedSnippet, type ReleaseFile, releaseObjectsOf, shortChecksum, toRelease, versionProblem, withoutChanged, writeReleaseFile } from '@openbrod/migace-migql';
 import { sameChecksum } from '@openbrod/migace-migql';
@@ -119,13 +119,14 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
                 .map(each => path.join(migrations, each.file));
             const dry = options.has('dry-run');
             if (!dry) {
-                const before = new Map(changed.map(each => [each, fs.readFileSync(each, 'utf8')]));
+                // As bytes: a file that is taken back is what it was, whatever it holds.
+                const before = new Map(changed.map(each => [each, fs.readFileSync(each)]));
                 // The release file first: a run that stops after it leaves a project that the guard still passes.
                 writeFile(file, releaseText(project, file, release));
                 for (const each of compiled.loaded.snippets) {
                     const snippetFile = path.join(migrations, each.file);
                     if (changed.includes(snippetFile)) {
-                        fs.writeFileSync(snippetFile, withoutChanged(before.get(snippetFile)!, each.snippet));
+                        fs.writeFileSync(snippetFile, withoutChanged(textOf(before.get(snippetFile)!, snippetFile), each.snippet));
                     }
                 }
                 // The script of a release is the script of its commit: what the project builds from the files as they are
@@ -135,7 +136,7 @@ export function releaseCommand(databases: DatabaseProvider, sources: ReleaseSour
                 // A project that does not build now says why at its next command: only another script is a defect of the release.
                 if (after !== undefined && after !== fingerprint) {
                     fs.rmSync(file);
-                    before.forEach((text, each) => fs.writeFileSync(each, text));
+                    before.forEach((bytes, each) => fs.writeFileSync(each, bytes));
                     environment.stderr.write(`mig release: the files of the release ${version} give another script than the release recorded: the release has ${fingerprint}, `
                         + `and the project builds ${after} now. Every file is as it was before. This is a defect of MIG-Ace. Please report it.\n`);
                     return EXIT.tool;
@@ -176,7 +177,7 @@ const NOT_HA_RELEVANT = 'not-ha-relevant';
  */
 async function completed(version: string, at: string, file: string, shown: string, project: Project, databases: DatabaseProvider, invocation: Invocation): Promise<number> {
     const { stdout, stderr } = invocation.environment;
-    const read = readReleaseFile(fs.readFileSync(file, 'utf8'));
+    const read = readReleaseFile(readText(file));
     if (!read.file) {
         throw new UsageError(`${shown} cannot be read: ${read.problems[0]?.message ?? 'it is no release file'}`);
     }
@@ -264,7 +265,7 @@ async function askRelevance(environment: Environment, version: string): Promise<
 
 /** Changes the key `ha-relevant` of a release file that exists, and nothing else of it. Returns what the command says. */
 export function changeRelevance(file: string, shown: string, relevant: boolean): string {
-    const text = fs.readFileSync(file, 'utf8');
+    const text = readText(file);
     const read = readReleaseFile(text);
     if (!read.file) {
         throw new UsageError(`${shown} cannot be read: ${read.problems[0]?.message ?? 'it is no release file'}`);

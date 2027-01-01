@@ -1,6 +1,6 @@
 ---
 type: spec
-status: open
+status: in work
 ---
 
 # M7.40 The sixth batch: values that go without a word

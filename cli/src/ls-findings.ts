@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { DatabaseProvider } from '@openbrod/migace-core';
+import { type DatabaseProvider, readText } from '@openbrod/migace-core';
 import { loadProject, type Message, type Project as LoadedProject } from '@openbrod/migace-migql';
 import { checkAgain, onSaved, onTyped, openFiles, publish, type StartedServer, typedText, uriOfFile } from '@openbrod/migace-migql/server';
 import { gather } from './compile-command.js';
@@ -110,7 +110,8 @@ export class ProjectsOfAnEditor {
             gathered.warnings.forEach(add(2));
             return { files: loaded.files.map(file => uriOfFile(path.join(migrations, file))), findings };
         } catch (error) {
-            if (error instanceof UsageError) {
+            // A file that is not UTF-8 refuses the project as a wrong setting does.
+            if (error instanceof UsageError || (error instanceof Error && error.name === 'NotUtf8')) {
                 return { files: [], findings: new Map(), refused: refusalOf(folder, error.message) };
             }
             throw error;
@@ -131,7 +132,7 @@ function refusalOf(folder: string, message: string): { file: string, finding: Ed
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function read(file: string): string {
-    return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+    return fs.existsSync(file) ? readText(file) : '';
 }
 
 /** The word of a text at a line and a column, both counted from 1, as a range of an editor: one character where there is no word. */

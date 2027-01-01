@@ -1,33 +1,33 @@
 {
-    "command": "cd migql && npx vitest run test/text-file.test.ts && cd ../cli && npx vitest run test/compile.test.ts",
+    "command": "cd core && npx vitest run test/text-file.test.ts && cd ../cli && npx vitest run test/compile.test.ts && cd .. && npx vitest run --config tools/vitest.config.ts tools/text-files tools/website/the-encoding-of-the-files.test.ts",
     "breaks": [
         {
             "name": "utf-8: a byte that is no part of a letter is read all the same",
-            "file": "migql/src/text-file.ts",
+            "file": "core/src/text-file.ts",
             "text": "    if (wrong !== undefined) {",
             "replacement": "    if (wrong !== undefined && false) {"
         },
         {
             "name": "utf-8: a letter that is cut off at the end of a file is taken",
-            "file": "migql/src/text-file.ts",
+            "file": "core/src/text-file.ts",
             "text": "if (byte === undefined || byte < from || byte > to) {",
             "replacement": "if (byte !== undefined && (byte < from || byte > to)) {"
         },
         {
             "name": "utf-8: two bytes for a letter that needs one are taken",
-            "file": "migql/src/text-file.ts",
+            "file": "core/src/text-file.ts",
             "text": ": first >= 0xc2 && first <= 0xdf ? [1, 0x80, 0xbf]",
             "replacement": ": first >= 0xc0 && first <= 0xdf ? [1, 0x80, 0xbf]"
         },
         {
             "name": "utf-8: a half of a pair is taken",
-            "file": "migql/src/text-file.ts",
+            "file": "core/src/text-file.ts",
             "text": "first === 0xed ? [2, 0x80, 0x9f] : ",
             "replacement": ""
         },
         {
             "name": "utf-8: the line is counted from the end of the file",
-            "file": "migql/src/text-file.ts",
+            "file": "core/src/text-file.ts",
             "text": "const line = 1 + bytes.subarray(0, wrong).reduce(",
             "replacement": "const line = 1 + bytes.reduce("
         },
@@ -48,6 +48,42 @@
             "file": "cli/src/runner.ts",
             "text": "    if (error instanceof UsageError || (error instanceof Error && error.name === 'NotUtf8')) {",
             "replacement": "    if (error instanceof UsageError) {"
+        },
+        {
+            "name": "utf-8: the project file is read as before",
+            "file": "cli/src/settings.ts",
+            "text": "parseDocument(readText(file, shown), { lineCounter: lines, uniqueKeys: true });",
+            "replacement": "parseDocument(fs.readFileSync(file, 'utf8'), { lineCounter: lines, uniqueKeys: true });"
+        },
+        {
+            "name": "utf-8: a byte order mark stays in the text",
+            "file": "core/src/text-file.ts",
+            "text": ".toString('utf8').replace(/^\\uFEFF/, '');",
+            "replacement": ".toString('utf8');"
+        },
+        {
+            "name": "utf-8: every byte order mark is left out, not only the one at the start",
+            "file": "core/src/text-file.ts",
+            "text": ".replace(/^\\uFEFF/, '');",
+            "replacement": ".replace(/\\uFEFF/g, '');"
+        },
+        {
+            "name": "utf-8: the column counts bytes",
+            "file": "core/src/text-file.ts",
+            "text": "const column = 1 + Buffer.from(bytes.buffer, bytes.byteOffset + start, wrong - start).toString('utf8').length;",
+            "replacement": "const column = 1 + wrong - start;"
+        },
+        {
+            "name": "utf-8: a command reads a release file with the encoding of Node",
+            "file": "cli/src/release-command.ts",
+            "text": "    const read = readReleaseFile(readText(file));",
+            "replacement": "    const read = readReleaseFile(fs.readFileSync(file, 'utf8'));"
+        },
+        {
+            "name": "utf-8: the message says another thing than the page",
+            "file": "core/src/text-file.ts",
+            "text": ") is no part of a letter. `",
+            "replacement": ") is not a letter. `"
         }
     ]
 }

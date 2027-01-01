@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { closeNames, type Database, type DatabaseProvider, type SchemaNames, type SchemaObjects } from '@openbrod/migace-core';
+import { closeNames, readText, type Database, type DatabaseProvider, type SchemaNames, type SchemaObjects } from '@openbrod/migace-core';
 import { partsOfSnippet, placeInText, readReleases, RENAME_WITHOUT_DESCRIPTION, type SnippetPart, statementsOf } from '@openbrod/migace-migql';
 import {
     copyLine, doneParts, type Failure, hasLedger, loadStatements, type MissingName, openForNames, type PartToRun, psqlCommand, runParts, StatementFailed, statesOfParts, withoutRestrict,
@@ -199,7 +199,7 @@ export class NamesOfAnEditor {
             if (stopped && at && !('skipped' in at.run)) {
                 const part = snippets.find(each => each.name === at.snippet)!.parts.find(each => each.name === at.part)!;
                 const absolute = fileOf(at.snippet);
-                const text = texts(absolute) ?? fs.readFileSync(absolute, 'utf8');
+                const text = texts(absolute) ?? readText(absolute);
                 findings.set(absolute, [stopped.missing ? missing(part, stopped.missing, before[stopped.part], text) : failure(part, stopped, at.run, text)]);
             }
             return { files: [...new Set(behind.map(each => fileOf(each.snippet)))], findings };
@@ -265,7 +265,7 @@ export class NamesOfAnEditor {
         if (known?.mtimeMs === mtimeMs && known.size === size) {
             return known;
         }
-        const text = fs.readFileSync(file, 'utf8');
+        const text = readText(file);
         const read = { mtimeMs, size, text, digest: keyOf(text) };
         this.dumps.set(file, read);
         return read;
@@ -384,7 +384,7 @@ export class NamesOfAnEditor {
                 reached[each.index] &&= ran || tried || place === last;
             }
         });
-        const text = texts(file) ?? fs.readFileSync(file, 'utf8');
+        const text = texts(file) ?? readText(file);
         // One sentence at every part of this snippet with a condition: what the editor took, and why.
         const findings: NameFinding[] = edited.flatMap((each, place): NameFinding[] => {
             if (each.index === undefined || place >= last || 'skipped' in each.run || each.run.when === undefined) {

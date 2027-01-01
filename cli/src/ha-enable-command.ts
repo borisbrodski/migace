@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { DatabaseProvider } from '@openbrod/migace-core';
+import { type DatabaseProvider, readText } from '@openbrod/migace-core';
 import { haRange, readSchemaFolder, RELEASE_ENDING, type ReleaseFile, TRIGGERS_PAGE } from '@openbrod/migace-migql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { compileCommand } from './compile-command.js';
@@ -268,7 +268,7 @@ async function tried(project: Project, invocation: Invocation, databases: Databa
                 walks: baseline === undefined ? [] : haRange(releasesOfCopy(project, copy), baseline).releases.map(file => file.release),
                 left,
                 proven: wanted.proves ? proof.stdout.trimEnd().split('\n').at(-1)! : '',
-                files: files.map(file => ({ file: file.split(path.sep).join('/'), text: fs.readFileSync(path.join(copy, file), 'utf8') })),
+                files: files.map(file => ({ file: file.split(path.sep).join('/'), text: readText(path.join(copy, file), file.split(path.sep).join('/')) })),
             };
         }
         environment.stdout.write(['With no relevant release as the HA baseline the proof passes:', ...left.flatMap(each => [`  ${each.release}:`, ...each.reason.map(line => `    ${line}`)]), ''].join('\n'));
@@ -367,7 +367,7 @@ function planText(plan: Plan, project: Project, shown: (release: string) => stri
  */
 function writeAll(folder: string, files: Plan['files']): void {
     const next = (file: string) => `${path.join(folder, file)}.new`;
-    const before = files.map(each => ({ ...each, was: fs.readFileSync(path.join(folder, each.file), 'utf8') }));
+    const before = files.map(each => ({ ...each, was: fs.readFileSync(path.join(folder, each.file)) }));
     const replaced: typeof before = [];
     try {
         for (const each of files) {

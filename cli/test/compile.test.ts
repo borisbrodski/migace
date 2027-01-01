@@ -205,6 +205,7 @@ describe('mig compile', () => {
     test.each([
         ['a file of schema/', 'schema/10-tables.sql', "-- The orders of M\xfcller\n"],
         ['a snippet', 'migrations/20260303-0900-b.migql.yaml', "migration: 20260303-0900-b\nuid: 01JG0000000000000000000002\nparts:\n  - p:\n      do: update orders set note = 'K\xf6ln'\n"],
+        ['the project file', 'migace.yaml', "# the shop in K\xf6ln\n"],
     ])('stops at %s that is not UTF-8, names the file and its line, and writes nothing', async (_, file, latin) => {
         const folder = project();
         fs.appendFileSync(path.join(folder, file), Buffer.from(latin, 'latin1'));
@@ -212,10 +213,25 @@ describe('mig compile', () => {
 
         const { code, stderr } = await mig(['compile'], { cwd: folder });
 
-        expect(stderr).toMatch(new RegExp(`^mig compile: ${file.replace(/\./g, '\\.')}:${line}: the file is not UTF-8: its byte \\d+ \\((fc|f6)\\) is no part of a letter\\. `));
+        expect(stderr).toMatch(new RegExp(`^mig compile: ${file.replace(/\./g, '\\.')}:${line}:\\d+: the file is not UTF-8: its byte \\d+ \\((fc|f6)\\) is no part of a letter\\. `));
         expect(stderr).toContain('Save the file as UTF-8.');
         expect(code).toBe(2);
         expect(fs.existsSync(path.join(folder, 'build'))).toBe(false);
+    });
+
+    // M7.40-AC-01
+    test('a byte order mark at the start of a schema file, of a snippet and of the project file is left out: the script is the one without it', async () => {
+        const plain = project();
+        const marked = project();
+        for (const file of ['schema/10-tables.sql', 'migrations/20260302-0900-order-note.migql.yaml', 'migace.yaml']) {
+            fs.writeFileSync(path.join(marked, file), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), fs.readFileSync(path.join(marked, file))]));
+        }
+
+        expect(await mig(['compile'], { cwd: plain })).toMatchObject({ code: 0 });
+        expect(await mig(['compile'], { cwd: marked })).toMatchObject({ code: 0, stderr: '' });
+
+        const withoutBuild = (folder: string) => fs.readFileSync(path.join(folder, SCRIPT), 'utf8').replace(/^-- @migace built .*$/m, '');
+        expect(withoutBuild(marked)).toBe(withoutBuild(plain));
     });
 
     // M7.39-AC-06

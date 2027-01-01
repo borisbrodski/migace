@@ -73,14 +73,6 @@ Breaks: `tools/break-series/breaks/t13-a-zone-and-a-quick-fix.json`, three, all 
 
 Two other findings of the evening are question 189.
 
-# A file that is not UTF-8, on 2 January
+# A file that is not UTF-8
 
-[Finding](../test-findings/2027-01-01-file-that-is-not-utf-8-writes-wrong-letters.md): a schema file or a snippet in Latin-1 was read with the sign for "not readable" in place of every letter that is no UTF-8, and that sign went into the script and into the rows of a customer, "M�ller" for "Müller", with every command saying that all is well. The proof could not see it: both sides read the file in the same wrong way.
-
-The files that carry what reaches a database are read strictly now (`readText` and `textOf` in `migql/src/text-file.ts`): the files of `schema/`, the snippets, the release files, the baselines and the file of rows of `mig baseline --rows`. A byte that is no part of a letter of UTF-8 ends the command with the code 2 and one line: the file, the line, the number of the byte and its value, why MIG-Ace stops, and "Save the file as UTF-8." The sign U+FFFD itself, written in valid UTF-8, is taken. A short form of a letter and a half of a pair are refused, as the standard says.
-
-A byte order mark at the start of a file is left out by the same reader; a schema file that began with one was a syntax error at a word that looked right ([finding](../test-findings/2027-01-01-small-things-of-the-states-of-a-project.md)).
-
-**Not read so:** what an editor has typed (the language server gets a text, not bytes), the settings files, and the files that the language server reads for its names.
-
-Breaks: `tools/break-series/breaks/t5-a-file-that-is-not-utf-8.json`, eight, all noticed. The other findings of the night are question 193.
+The finding of the night of 1 January, a file in Latin-1 whose letters reached the rows of a customer as the sign for "not readable", and the byte order mark at the start of a schema file, were repaired at once and became M7.40-AC-01 while the repair was written; see the [journal of M7.40](2027-01-01-m7-40-values-that-go-without-a-word.md). The other findings of that night are question 193.

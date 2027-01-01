@@ -1,4 +1,5 @@
 export * from './schema/model.js';
+export { NotUtf8, readText, textOf } from './text-file.js';
 export { canonicalForm, fingerprint } from './schema/canonical.js';
 export {
     DESCRIBED_KINDS, DESCRIPTION_FORMAT, describeSchema, descriptionText, type FormsOf, oneSpaceOutsideTexts,

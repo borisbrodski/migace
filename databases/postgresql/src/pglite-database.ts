@@ -1,3 +1,4 @@
+import { readText } from '@openbrod/migace-core';
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
@@ -135,7 +136,7 @@ export function installedPackage(name: string): { version: string, peerDependenc
     for (;;) {
         const file = path.join(folder, 'package.json');
         if (fs.existsSync(file)) {
-            const found = JSON.parse(fs.readFileSync(file, 'utf8')) as { name?: string, version: string };
+            const found = JSON.parse(readText(file)) as { name?: string, version: string };
             if (found.name === name) {
                 return found;
             }

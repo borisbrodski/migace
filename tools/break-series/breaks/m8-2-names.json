@@ -1624,8 +1624,8 @@
     {
       "name": "behind: the later snippet is read from the disk though it is typed",
       "file": "cli/src/ls-names.ts",
-      "text": "const text = texts(absolute) ?? fs.readFileSync(absolute, 'utf8');\n                findings.set(",
-      "replacement": "const text = fs.readFileSync(absolute, 'utf8');\n                findings.set(",
+      "text": "const text = texts(absolute) ?? readText(absolute);\n                findings.set(",
+      "replacement": "const text = readText(absolute);\n                findings.set(",
       "command": "cd cli && npx vitest run --config vitest.both.config.ts test/ls-names.slow.test.ts"
     },
     {

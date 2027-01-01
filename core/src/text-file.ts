@@ -41,8 +41,11 @@ export function textOf(bytes: Uint8Array, file: string): string {
     const wrong = firstWrongByte(bytes);
     if (wrong !== undefined) {
         const line = 1 + bytes.subarray(0, wrong).reduce((count, byte) => count + (byte === 0x0a ? 1 : 0), 0);
-        throw new NotUtf8(`${file}:${line}: the file is not UTF-8: its byte ${wrong + 1} (${bytes[wrong].toString(16).padStart(2, '0')}) is no part of a letter. `
-            + 'MIG-Ace reads every file as UTF-8 and stops here: read all the same, each such letter would become the sign for "not readable", in the script and in the rows of a database. '
+        // The column counts letters: the bytes of the line before the wrong one are UTF-8.
+        const start = bytes.lastIndexOf(0x0a, wrong) + 1;
+        const column = 1 + Buffer.from(bytes.buffer, bytes.byteOffset + start, wrong - start).toString('utf8').length;
+        throw new NotUtf8(`${file}:${line}:${column}: the file is not UTF-8: its byte ${wrong + 1} (${bytes[wrong].toString(16).padStart(2, '0')}) is no part of a letter. `
+            + 'The files of a project are UTF-8, and MIG-Ace stops here: read all the same, each such letter would become the sign for "not readable", in the script and in the rows of a database. '
             + 'Save the file as UTF-8.');
     }
     // A byte order mark at the start is no part of the text: some editors on Windows write one, and PostgreSQL would read it as the start of the first word.

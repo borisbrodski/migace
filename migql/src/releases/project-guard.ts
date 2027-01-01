@@ -1,3 +1,4 @@
+import { readText } from '@openbrod/migace-core';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { type AstNode, DocumentState, type LangiumDocument, type LangiumDocuments, URI } from 'langium';
@@ -204,7 +205,7 @@ export class ReleaseGuard {
 /** The setting `releases` of a project file. A file that cannot be read is the matter of the commands; here it gives the default. */
 function settingOf(file: string): string {
     try {
-        const settings = parse(fs.readFileSync(file, 'utf8')) as { releases?: unknown } | null;
+        const settings = parse(readText(file)) as { releases?: unknown } | null;
         return typeof settings?.releases === 'string' && settings.releases.trim() !== '' ? settings.releases.replace(/[\\/]+$/, '') : DEFAULT_FOLDER;
     } catch {
         return DEFAULT_FOLDER;

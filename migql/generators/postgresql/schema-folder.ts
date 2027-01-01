@@ -1,4 +1,4 @@
-import { readText } from '../../src/text-file.js';
+import { readText } from '@openbrod/migace-core';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';

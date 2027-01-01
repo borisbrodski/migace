@@ -26,8 +26,8 @@ describe('The text of a file', () => {
         const latin = bytes("insert into author (name) values ('Ada');\ninsert into author (name) values ('M", [0xfc], "ller');\n");
 
         expect(() => textOf(latin, 'schema/130-authors.sql')).toThrow(NotUtf8);
-        expect(() => textOf(latin, 'schema/130-authors.sql')).toThrow('schema/130-authors.sql:2: the file is not UTF-8: its byte 79 (fc) is no part of a letter. '
-            + 'MIG-Ace reads every file as UTF-8 and stops here: read all the same, each such letter would become the sign for "not readable", in the script and in the rows of a database. '
+        expect(() => textOf(latin, 'schema/130-authors.sql')).toThrow('schema/130-authors.sql:2:37: the file is not UTF-8: its byte 79 (fc) is no part of a letter. '
+            + 'The files of a project are UTF-8, and MIG-Ace stops here: read all the same, each such letter would become the sign for "not readable", in the script and in the rows of a database. '
             + 'Save the file as UTF-8.');
     });
 
@@ -41,12 +41,16 @@ describe('The text of a file', () => {
         expect(() => textOf(content, 'a.sql')).toThrow(NotUtf8);
     });
 
+    test('names the column in letters, not in bytes: a letter of two bytes before it counts once', () => {
+        expect(() => textOf(bytes('-- Köln, M', [0xfc], 'nchen'), 'a.sql')).toThrow('a.sql:1:11: the file is not UTF-8: its byte 12 (fc)');
+    });
+
     test('is read from a file, and a file that is not UTF-8 is named as the caller names it', () => {
         const folder = temporaryFolder('migace-text-');
         fs.writeFileSync(path.join(folder, 'good.sql'), 'select 1; -- Köln\n');
         fs.writeFileSync(path.join(folder, 'bad.sql'), bytes('-- K', [0xf6], 'ln\n'));
 
         expect(readText(path.join(folder, 'good.sql'))).toBe('select 1; -- Köln\n');
-        expect(() => readText(path.join(folder, 'bad.sql'), 'schema/bad.sql')).toThrow('schema/bad.sql:1: the file is not UTF-8: its byte 5 (f6) is no part of a letter.');
+        expect(() => readText(path.join(folder, 'bad.sql'), 'schema/bad.sql')).toThrow('schema/bad.sql:1:5: the file is not UTF-8: its byte 5 (f6) is no part of a letter.');
     });
 });

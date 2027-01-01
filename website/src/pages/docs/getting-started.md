@@ -56,6 +56,14 @@ bookshop/
 
 A project that starts with MIG-Ace today makes its first [baseline](/docs/proof-loop/#baselines-where-the-migration-starts) once, with `mig baseline 1.0.0`: an install of `schema/` as it is, with rows in every table. The rows pass the checks that MIG-Ace can read, such as the list of values that Hibernate writes for an enum. Where a check asks for more, the command says which rows it could not make and takes them from a file of yours, with `--rows`; see [Rows that `mig baseline` cannot make](/docs/proof-loop/#rows-that-mig-baseline-cannot-make).
 
+Every file of a project is UTF-8. A command stops at a file in another encoding and names the file, the line and the column:
+
+```text
+mig compile: schema/130-authors.sql:2:37: the file is not UTF-8: its byte 79 (fc) is no part of a letter. The files of a project are UTF-8, and MIG-Ace stops here: read all the same, each such letter would become the sign for "not readable", in the script and in the rows of a database. Save the file as UTF-8.
+```
+
+A byte order mark at the start of a file is left out.
+
 ## Step 1: change the entity
 
 The bookshop wants a loyalty level for every customer.

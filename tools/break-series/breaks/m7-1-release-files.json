@@ -327,7 +327,7 @@
     {
       "name": "release: changed stays in the snippet",
       "file": "cli/src/release-command.ts",
-      "text": "fs.writeFileSync(snippetFile, withoutChanged(before.get(snippetFile)!, each.snippet));",
+      "text": "fs.writeFileSync(snippetFile, withoutChanged(textOf(before.get(snippetFile)!, snippetFile), each.snippet));",
       "replacement": "",
       "command": "cd cli && npx vitest run test/release-command.test.ts test/release-bookshop.test.ts"
     },

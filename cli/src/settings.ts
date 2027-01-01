@@ -1,3 +1,4 @@
+import { readText } from '@openbrod/migace-core';
 import { nameOfToday } from './time-zone-names.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -452,7 +453,7 @@ export function readSettings(environment: Environment, project: string | undefin
 /** Writes one setting into the project file. The rest of the file stays as it is, with its comments. */
 export function writeProjectSetting(folder: string, name: string, value: string | boolean): void {
     const file = path.join(folder, PROJECT_FILE);
-    const document = parseDocument(fs.readFileSync(file, 'utf8'));
+    const document = parseDocument(readText(file, PROJECT_FILE));
     document.setIn(name.split('.'), value);
     fs.writeFileSync(file, document.toString({ lineWidth: 0 }));
 }
@@ -518,7 +519,7 @@ function fromVariables(environment: Environment): Map<string, Written> {
 /** The settings of a YAML file, by name, with the line where each is written. */
 function readFile(file: string, shown: string, kind: Kind): Map<string, Written> {
     const lines = new LineCounter();
-    const document = parseDocument(fs.readFileSync(file, 'utf8'), { lineCounter: lines, uniqueKeys: true });
+    const document = parseDocument(readText(file, shown), { lineCounter: lines, uniqueKeys: true });
     const line = (node: YamlNode) => lines.linePos(node.range![0]).line;
     if (document.errors.length > 0) {
         const [error] = document.errors;

@@ -1,3 +1,4 @@
+import { readText } from '@openbrod/migace-core';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { LangiumDocument } from 'langium';
@@ -39,7 +40,7 @@ export class EditorChecks {
 /** The settings of a project file that the checks of an editor need. A file that cannot be read is the matter of the commands; here it gives nothing. */
 function settingsOf(file: string): { ha?: { enabled?: unknown }, archive?: unknown } | undefined {
     try {
-        const settings: unknown = parse(fs.readFileSync(file, 'utf8'));
+        const settings: unknown = parse(readText(file));
         return typeof settings === 'object' && settings !== null ? settings : undefined;
     } catch {
         return undefined;

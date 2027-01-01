@@ -1,4 +1,4 @@
-import { readText } from './text-file.js';
+import { readText } from '@openbrod/migace-core';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { GrammarUtils, type LangiumDocument, URI } from 'langium';

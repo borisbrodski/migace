@@ -1,4 +1,4 @@
-import * as fs from 'node:fs';
+import { readText } from '@openbrod/migace-core';
 import * as path from 'node:path';
 import { parse, stringify } from 'yaml';
 import type { Invocation } from './command.js';
@@ -27,7 +27,7 @@ const normal = (text: string) => text.replace(/\r\n/g, '\n').split('\n').map(lin
 
 /** The fake: it knows the exact questions of its file, and refuses any other with the entry to paste. */
 export function fakeModel(file: string): LanguageModel & { unasked(): Entry[] } {
-    const entries = (parse(fs.readFileSync(file, 'utf8')) as Entry[] | null) ?? [];
+    const entries = (parse(readText(file)) as Entry[] | null) ?? [];
     const asked = new Set<Entry>();
     return {
         async ask(system, question) {

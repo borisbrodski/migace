@@ -34,7 +34,7 @@
         {
             "name": "proof: the snippets stay without their reason after a failed proof",
             "file": "cli/src/release-command.ts",
-            "text": "                    before.forEach((text, each) => fs.writeFileSync(each, text));\n",
+            "text": "                    before.forEach((bytes, each) => fs.writeFileSync(each, bytes));\n",
             "replacement": ""
         },
         {
@@ -46,8 +46,8 @@
         {
             "name": "proof: a dry run writes and proves",
             "file": "cli/src/release-command.ts",
-            "text": "            if (!dry) {\n                const before",
-            "replacement": "            if (true) {\n                const before"
+            "text": "            if (!dry) {\n",
+            "replacement": "            if (true) {\n"
         },
         {
             "name": "at its release: a newest release that is not relevant is not looked at",
