@@ -67,6 +67,11 @@ function objectsOfTable(table: Table): SchemaObject[] {
             'nullable': yesNo(column.nullable),
             'default': column.default,
             'identity': column.identity,
+            // The step and the bounds of an identity, where they are not the ones that the database gives: the text of an ordinary
+            // schema stays what it was. Where the numbers stand is no matter of the schema, and the cache none of the rows.
+            'identity increment': notThe('1', column.identityOptions?.increment),
+            'identity minimum': notThe('1', column.identityOptions?.min),
+            'identity maximum': notThe(LARGEST[column.type], column.identityOptions?.max),
             'generated': column.generated,
             'comment': column.comment,
         })),
@@ -103,6 +108,10 @@ function indexObject(owner: string, index: Index): SchemaObject {
         columns: list(index.columns), unique: yesNo(index.unique), method: index.method, condition: index.condition, definition: index.definition,
     });
 }
+
+/** The largest number of the types that an identity can have. */
+const LARGEST: Record<string, string> = { smallint: '32767', integer: '2147483647', bigint: '9223372036854775807' };
+const notThe = (usual: string | undefined, value: string | undefined) => (value === usual ? undefined : value);
 
 function object(kind: ObjectKind, name: string, properties: Record<string, string | undefined>): SchemaObject {
     const set = Object.entries(properties).filter((entry): entry is [string, string] => entry[1] !== undefined);

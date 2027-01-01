@@ -1,5 +1,5 @@
 import { printed } from './changes.js';
-import { type Column, type Domain, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, referringTables, type SchemaModel, type Sequence, type Table } from '@openbrod/migace-core';
+import { type Column, type IdentityOptions, type Domain, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, referringTables, type SchemaModel, type Sequence, type Table } from '@openbrod/migace-core';
 import { ADMINISTRATOR_TEXTS, expressionProblem, inSpelling, statementProblem } from '@openbrod/migace-migql';
 import type { Change, DescribedColumn, RenameQuestion } from './changes.js';
 import { copyProposal, holdsItsRows, readByCopy } from './moves.js';
@@ -275,6 +275,13 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
         }];
         case 'drop-default': return [await alterColumn(change.table, change.column, 'drop-default', 'drop default', `Removes the default of the column ${change.table}.${change.column}.`)];
         case 'change-identity': return [changeIdentity(change)];
+        case 'identity-options': {
+            const words = OPTIONS_OF_AN_IDENTITY.filter(([key]) => change.from[key] !== change.to[key]).map(([key, word]) => (key === 'cycle' ? (change.to.cycle ? 'set cycle' : 'set no cycle') : `set ${word} ${String(change.to[key])}`));
+            return [{
+                owner: change.table, ...named(change.table, 'identity-options', change.column), sign: '~', sentence: `Changes how the database numbers the column ${change.table}.${change.column}.`,
+                body: { native: `alter table ${name(change.table)} alter column ${name(change.column)} ${words.join(' ')}` }, requires: [KEY.column(change.table, change.column)],
+            }];
+        }
         case 'change-generated': return [{
             owner: change.table, ...named(change.table, 'change-generated', change.column.name, 'change generated column'), sign: '~',
             sentence: `Changes how the database computes the column ${change.table}.${change.column.name}.`, body: { native: '?' },
@@ -427,7 +434,7 @@ const columnNeeds = (column: Column) => [KEY.type(column.type.replace(/\[\]$/, '
  * database numbers or computes.
  */
 function columnForms(column: Column): { migql?: string, native: string } {
-    const computed = column.generated !== undefined ? [`generated always as ${inParentheses(column.generated)} stored`] : column.identity ? [`generated ${column.identity} as identity`] : [];
+    const computed = column.generated !== undefined ? [`generated always as ${inParentheses(column.generated)} stored`] : column.identity ? [`generated ${column.identity} as identity${identityWords(column.type, column.identityOptions)}`] : [];
     const form = (type: string, value: string | undefined) =>
         [name(column.name), type, ...computed, ...(column.nullable ? [] : ['not null']), ...(value !== undefined ? [`default ${value}`] : [])].join(' ');
     const value = column.default === undefined ? undefined : migqlDefault(column.default);
@@ -596,6 +603,19 @@ async function alterColumn(owner: string, column: string, what: string, change: 
 
 /** The two types of a moment: one that is written without a zone, and one that is a moment everywhere. */
 const ZONED = ['timestamp without time zone', 'timestamp with time zone'];
+/** The options of an identity in the order in which a statement names them, each with its words. */
+const OPTIONS_OF_AN_IDENTITY: Array<[keyof IdentityOptions, string]> = [['start', 'start with'], ['increment', 'increment by'], ['min', 'minvalue'], ['max', 'maxvalue'], ['cache', 'cache'], ['cycle', 'cycle']];
+const LARGEST_OF_A_TYPE: Record<string, string> = { smallint: '32767', integer: '2147483647', bigint: '9223372036854775807' };
+
+/** The options of an identity behind its words, in parentheses: those that are not the ones that PostgreSQL gives. Nothing where all are. */
+function identityWords(type: string | undefined, options: IdentityOptions | undefined): string {
+    if (options === undefined) {
+        return '';
+    }
+    const usual: IdentityOptions = { start: '1', increment: '1', min: '1', max: type === undefined ? options.max : LARGEST_OF_A_TYPE[type] ?? options.max, cache: '1', cycle: false };
+    const words = OPTIONS_OF_AN_IDENTITY.filter(([key]) => options[key] !== usual[key]).map(([key, word]) => (key === 'cycle' ? 'cycle' : `${word} ${String(options[key])}`));
+    return words.length === 0 ? '' : ` (${words.join(' ')})`;
+}
 /** The definition of a check without an option, as the model has it. */
 const PLAIN_CHECK = 'CHECK (…)';
 
@@ -653,7 +673,7 @@ async function changeType(change: Extract<Change, { kind: 'change-type' }>, ques
 function changeIdentity(change: Extract<Change, { kind: 'change-identity' }>): Draft {
     const { table: owner, column, from, to } = change;
     const [what, action, sentence] = to === undefined ? ['drop-identity', 'drop identity', `The database no longer numbers the column ${owner}.${column}.`]
-        : from === undefined ? ['add-identity', `add generated ${to} as identity`, `Lets the database number the column ${owner}.${column}.`]
+        : from === undefined ? ['add-identity', `add generated ${to} as identity${identityWords(undefined, change.options)}`, `Lets the database number the column ${owner}.${column}.`]
             : ['set-identity', `set generated ${to}`, `Changes whether a value can be given for the identity column ${owner}.${column}.`];
     return {
         owner, ...named(owner, what, column), sign: '~', sentence, body: { native: `alter table ${name(owner)} alter column ${name(column)} ${action}` },

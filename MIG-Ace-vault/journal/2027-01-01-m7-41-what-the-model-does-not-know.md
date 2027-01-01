@@ -60,3 +60,17 @@ With the definitions in the model, `mig make` compares what MigQL would make wit
 Two cases of the round trip hold the tester's options: added to tables that exist, and in a new table.
 
 **Not done:** the description of M7.29 does not take its options from the definitions yet, and AC-05, the table of the 53 statements, is open.
+
+## AC-06: the options of an identity
+
+[Finding](../test-findings/2027-01-01-options-of-an-identity-are-lost-and-proven.md): `generated … as identity (start with 1000 increment by 10)` became an identity that starts at 1 and counts by 1 in the upgraded database, and that was proven.
+
+- **The model** has `identityOptions` on an identity column: the start, the increment, the bounds, the cache and the cycle, as a sequence has them (`IdentityOptions` in `core/src/schema/model.ts`). The reader takes them from the sequence that the database keeps behind the column.
+- **The comparison** has the increment and the two bounds, and says them only where they are not the ones that PostgreSQL gives, so the text of an ordinary schema stays what it was. The start and the cache are no difference: where the numbers stand is a matter of the rows, and the cache changes none.
+- **`mig make`** writes the options behind `as identity`, those that differ from what PostgreSQL gives, in a new table, in a new column and for a column that becomes an identity. Options that change are one part, `alter column … set increment by … set maxvalue …` (`identity-options`).
+
+**A limit that the round trip showed:** PostgreSQL refuses a smallest number above the place where the identity stands. `mig make` writes the statement all the same, and the proof stops there with PostgreSQL's words; the place is the author's to set.
+
+**Not done:** the position of an identity by M7.40-AC-15. The check of sequences knows a sequence by the default of a column or by its name, and an identity has neither; it waits for the answer to question 197, which is about that check.
+
+Breaks: `tools/break-series/breaks/m7-41-the-options-of-an-identity.json`, nine, all noticed after one more case.

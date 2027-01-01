@@ -28,6 +28,11 @@ export const COLUMNS = `
            case when a.attgenerated = '' then pg_get_expr(d.adbin, d.adrelid) end as "default",
            case when a.attgenerated <> '' then pg_get_expr(d.adbin, d.adrelid) end as generated,
            a.attidentity as identity,
+           (select json_build_object('start', s.seqstart::text, 'increment', s.seqincrement::text, 'min', s.seqmin::text, 'max', s.seqmax::text,
+                                     'cache', s.seqcache::text, 'cycle', s.seqcycle)::text
+            from pg_depend dep join pg_sequence s on s.seqrelid = dep.objid
+            where dep.classid = 'pg_class'::regclass and dep.refclassid = 'pg_class'::regclass and dep.refobjid = a.attrelid
+              and dep.refobjsubid = a.attnum and dep.deptype = 'i') as identity_options,
            col_description(c.oid, a.attnum) as comment
     from pg_attribute a
     join pg_class c on c.oid = a.attrelid

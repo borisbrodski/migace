@@ -58,6 +58,8 @@ export interface Column {
     default?: string;
     /** Set for an identity column. Its sequence belongs to the column and is not listed. */
     identity?: 'always' | 'by default';
+    /** For an identity column: where its numbers start, their step and their bounds, as a sequence has them. */
+    identityOptions?: IdentityOptions;
     /** The expression of a column that the database computes from other columns and stores. Such a column has no default. */
     generated?: string;
     comment?: string;
@@ -130,6 +132,9 @@ export interface Trigger {
     function: string;
     condition?: string;
 }
+
+/** What an identity column has of a sequence: everything but a name and a type, which are those of its column. */
+export type IdentityOptions = Omit<Sequence, 'name' | 'type'>;
 
 export interface Sequence {
     name: string;

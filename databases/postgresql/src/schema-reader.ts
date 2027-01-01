@@ -1,6 +1,6 @@
 import { arrayCastsAsReloaded } from './array-casts.js';
 import type {
-    CheckConstraint, Column, Domain, EnumType, ForeignKey, Index, MaterializedView, MaterializedViewColumn, Routine, SchemaModel, SchemaReader, Sequence,
+    CheckConstraint, IdentityOptions, Column, Domain, EnumType, ForeignKey, Index, MaterializedView, MaterializedViewColumn, Routine, SchemaModel, SchemaReader, Sequence,
     Table, Trigger, View,
 } from '@openbrod/migace-core';
 import * as catalog from './catalog-queries.js';
@@ -137,6 +137,7 @@ function column(row: Row): Column {
         nullable: row.nullable === true,
         ...optional('default', textOrNothing(row.default)),
         ...optional('identity', IDENTITIES[text(row.identity)]),
+        ...(row.identity_options ? { identityOptions: JSON.parse(text(row.identity_options)) as IdentityOptions } : {}),
         ...optional('generated', textOrNothing(row.generated)),
         ...optional('comment', textOrNothing(row.comment)),
     };

@@ -502,6 +502,16 @@ describe('The changes of a column that the database fills', () => {
         expect(await changes(model([CUSTOMER]), model([customerWith('id', { identity: 'always' })]))).toEqual([{ kind: 'change-identity', table: 'customer', column: 'id', from: 'always' }]);
     });
 
+    // M7.41-AC-06
+    test('an identity whose options differ is changed, and one that appears brings its options', async () => {
+        const options = (increment: string) => ({ start: '1', increment, min: '1', max: '9223372036854775807', cache: '1', cycle: false });
+        const numbered = (increment: string) => customerWith('id', { identity: 'always', identityOptions: options(increment) });
+
+        expect(await changes(model([numbered('10')]), model([numbered('1')]))).toEqual([{ kind: 'identity-options', table: 'customer', column: 'id', from: options('1'), to: options('10') }]);
+        expect(await changes(model([numbered('10')]), model([numbered('10')]))).toEqual([]);
+        expect(await changes(model([numbered('10')]), model([CUSTOMER]))).toEqual([{ kind: 'change-identity', table: 'customer', column: 'id', to: 'always', options: options('10') }]);
+    });
+
     test('an expression by which a column is computed, new, changed or gone', async () => {
         const computed = customerWith('mail', { generated: 'lower(name)' });
 

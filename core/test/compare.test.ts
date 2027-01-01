@@ -79,6 +79,16 @@ describe('Comparison', () => {
 });
 
 // M2-AC-08, M2-AC-12
+// M7.41-AC-06
+describe('An identity that starts elsewhere or has another cache', () => {
+    test('is no difference of the schema: where the numbers stand is held in its own way, and the cache changes no row', () => {
+        const changed = bookshop();
+        changed.tables.find(table => table.name === 'orders')!.columns[0].identityOptions = { start: '1000', increment: '1', min: '1', max: '9223372036854775807', cache: '20', cycle: false };
+
+        expect(compare(bookshop(), changed)).toEqual([]);
+    });
+});
+
 describe('Every single change is found, and it changes the fingerprint', () => {
     test.each<[string, (model: SchemaModel) => void, string]>([
         ['a column added', model => orders(model).columns.push({ name: 'ship_by', type: 'date', nullable: true }),
@@ -140,6 +150,11 @@ describe('Every single change is found, and it changes the fingerprint', () => {
             'different   check constraint orders.ck_orders_total: definition: expected nothing, actual CHECK (…) NO INHERIT\n'],
         ['an index that includes a column', model => { orders(model).indexes[0].definition = 'USING btree (…) INCLUDE (status)'; },
             'different   index orders.ix_orders_customer: definition: expected nothing, actual USING btree (…) INCLUDE (status)\n'],
+        // M7.41-AC-06: the proof compares the increment and the bounds of an identity.
+        ['an identity with another increment', model => { orders(model).columns[0].identityOptions = { start: '1', increment: '10', min: '1', max: '9223372036854775807', cache: '1', cycle: false }; },
+            'different   column orders.id: identity increment: expected nothing, actual 10\n'],
+        ['an identity with other bounds', model => { orders(model).columns[0].identityOptions = { start: '1', increment: '1', min: '100', max: '999', cache: '1', cycle: false }; },
+            'different   column orders.id: identity maximum: expected nothing, actual 999\n' + 'different   column orders.id: identity minimum: expected nothing, actual 100\n'],
         // M7.41-AC-01
         ['a table is a partition on one side and an ordinary table on the other', model => { customer(model).partition = true; },
             'different   table customer: partition: expected nothing, actual yes\n'],

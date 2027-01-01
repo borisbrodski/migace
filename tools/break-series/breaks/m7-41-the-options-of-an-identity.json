@@ -1,0 +1,59 @@
+{
+    "command": "cd core && npx vitest run test/compare.test.ts && cd ../databases/postgresql && npx vitest run test/reader.test.ts && cd ../../cli && npx vitest run test/make/changes.test.ts test/make/parts.test.ts && npx vitest run --config vitest.slow.config.ts test/make/round-trip.slow.test.ts -t \"identity\"",
+    "breaks": [
+        {
+            "name": "identity: the reader does not read the options",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "        ...(row.identity_options ? { identityOptions: JSON.parse(text(row.identity_options)) as IdentityOptions } : {}),\n",
+            "replacement": ""
+        },
+        {
+            "name": "identity: the comparison leaves the increment out",
+            "file": "core/src/schema/objects.ts",
+            "text": "            'identity increment': notThe('1', column.identityOptions?.increment),\n",
+            "replacement": ""
+        },
+        {
+            "name": "identity: the comparison leaves the largest number out",
+            "file": "core/src/schema/objects.ts",
+            "text": "            'identity maximum': notThe(LARGEST[column.type], column.identityOptions?.max),\n",
+            "replacement": ""
+        },
+        {
+            "name": "identity: the comparison leaves the smallest number out",
+            "file": "core/src/schema/objects.ts",
+            "text": "            'identity minimum': notThe('1', column.identityOptions?.min),\n",
+            "replacement": ""
+        },
+        {
+            "name": "identity: mig make writes a new identity without its options",
+            "file": "cli/src/make/parts.ts",
+            "text": "as identity${identityWords(column.type, column.identityOptions)}`] : [];",
+            "replacement": "as identity`] : [];"
+        },
+        {
+            "name": "identity: an identity that a column gets has no options",
+            "file": "cli/src/make/parts.ts",
+            "text": "as identity${identityWords(undefined, change.options)}`,",
+            "replacement": "as identity`,"
+        },
+        {
+            "name": "identity: options that differ are no change",
+            "file": "cli/src/make/changes.ts",
+            "text": "        ...(a.identity && b.identity && a.identityOptions && b.identityOptions && !same(a.identityOptions, b.identityOptions)",
+            "replacement": "        ...(false"
+        },
+        {
+            "name": "identity: every option is written, also those that PostgreSQL gives",
+            "file": "cli/src/make/parts.ts",
+            "text": "    const words = OPTIONS_OF_AN_IDENTITY.filter(([key]) => options[key] !== usual[key]).map(",
+            "replacement": "    const words = OPTIONS_OF_AN_IDENTITY.map("
+        },
+        {
+            "name": "identity: a cycle that goes is not written",
+            "file": "cli/src/make/parts.ts",
+            "text": "(change.to.cycle ? 'set cycle' : 'set no cycle')",
+            "replacement": "'set cycle'"
+        }
+    ]
+}

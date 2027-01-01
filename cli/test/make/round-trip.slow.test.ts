@@ -137,6 +137,12 @@ create index ix_book_author on book (author) include (title) with (fillfactor = 
     'a new table with a key that is deferrable and a check that is not inherited': { after: shop(['', `
 create table shelf (id bigint not null, place varchar(20), constraint shelf_pkey primary key (id) deferrable, constraint ck_shelf check (place <> '') no inherit);
 `]) },
+    // M7.41-AC-06: found by the tester on 1 January 2027. The identity started at 1 and counted by 1 in the upgraded database, and that was proven.
+    'a new table whose key is an identity with a start and an increment of its own': { after: shop(['', '\ncreate table invoice (id bigint generated always as identity (start with 1000 increment by 10 maxvalue 999999), note varchar(50), primary key (id));\n']) },
+    'an identity that gets another increment and another largest number': {
+        before: shop(['', '\ncreate table invoice (id bigint generated always as identity, note varchar(50), primary key (id));\n']),
+        after: shop(['', '\ncreate table invoice (id bigint generated always as identity (increment by 10 maxvalue 999999), note varchar(50), primary key (id));\n']),
+    },
     'a column that is not a rename: one added, one removed': { after: shop([EMAIL, '  mail_address varchar(255),\n']), questions: NO },
     'a renamed table: its constraints and indexes follow': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']) },
     // M7.28-AC-06: not a rename, so the rows may still move: the removal is a todo that proposes the copy. Here the author takes it away.

@@ -1,6 +1,6 @@
 import { keyFedBy } from './fed-key.js';
 import { ofOneFamily } from './type-families.js';
-import { type CheckConstraint, type Column, type Domain, type EnumType, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, ringsOf, type SchemaModel, type Sequence, type Table } from '@openbrod/migace-core';
+import { type CheckConstraint, type Column, type IdentityOptions, type Domain, type EnumType, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, ringsOf, type SchemaModel, type Sequence, type Table } from '@openbrod/migace-core';
 import { type Move, withMoves } from './moves.js';
 
 /**
@@ -24,7 +24,9 @@ export type Change =
     | { kind: 'drop-not-null', table: string, column: string }
     | { kind: 'set-default', table: string, column: string, default: string }
     | { kind: 'drop-default', table: string, column: string }
-    | { kind: 'change-identity', table: string, column: string, from?: Column['identity'], to?: Column['identity'] }
+    /** `options`: what the identity that comes has of a sequence. */
+    | { kind: 'change-identity', table: string, column: string, from?: Column['identity'], to?: Column['identity'], options?: IdentityOptions }
+    | { kind: 'identity-options', table: string, column: string, from: IdentityOptions, to: IdentityOptions }
     /** The expression of a generated column: new, another one, or none any more. */
     | { kind: 'change-generated', table: string, column: Column, from?: string }
     | { kind: 'set-comment', table: string, column?: string, comment?: string }
@@ -398,7 +400,10 @@ function changesOfColumn(table: string, a: Column, b: Column): Change[] {
         ...(a.type !== b.type || a.typeDetails !== b.typeDetails ? [{ kind: 'change-type' as const, table, column, from: b, to: a, wider: isWider(b, a) }] : []),
         ...(a.nullable !== b.nullable ? [a.nullable ? { kind: 'drop-not-null' as const, table, column } : { kind: 'set-not-null' as const, table, column: a }] : []),
         ...(a.default !== b.default ? [a.default === undefined ? { kind: 'drop-default' as const, table, column } : { kind: 'set-default' as const, table, column, default: a.default }] : []),
-        ...(a.identity !== b.identity ? [{ kind: 'change-identity' as const, table, column, ...(b.identity ? { from: b.identity } : {}), ...(a.identity ? { to: a.identity } : {}) }] : []),
+        ...(a.identity !== b.identity ? [{ kind: 'change-identity' as const, table, column, ...(b.identity ? { from: b.identity } : {}), ...(a.identity ? { to: a.identity } : {}),
+            ...(a.identityOptions && !b.identity ? { options: a.identityOptions } : {}) }] : []),
+        ...(a.identity && b.identity && a.identityOptions && b.identityOptions && !same(a.identityOptions, b.identityOptions)
+            ? [{ kind: 'identity-options' as const, table, column, from: b.identityOptions, to: a.identityOptions }] : []),
         ...(a.comment !== b.comment ? [{ kind: 'set-comment' as const, table, column, ...(a.comment !== undefined ? { comment: a.comment } : {}) }] : []),
     ];
 }

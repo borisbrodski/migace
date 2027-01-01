@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: a455563 (product as of a455563)
 spec: T5
 severity: misleads
-status: in a spec
+status: corrected
 ---
 
 # An identity that starts at 1000 starts at 1 after an upgrade, and the proof does not say so
