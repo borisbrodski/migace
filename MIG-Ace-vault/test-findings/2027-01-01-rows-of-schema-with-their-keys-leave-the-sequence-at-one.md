@@ -39,7 +39,7 @@ The command fails where the application of every new customer will fail, and tak
 
 **In the next release the proof is red,** at a row that `mig make` wrote: `the test row at …-pets.migql.yaml:12 failed on baseline 1.0.0, ERROR: duplicate key value violates unique constraint "pets_pkey"`. From there it is a long way to `130-data.sql`; it took me six tries, and I knew what to look for.
 
-The application of PetClinic has the same in its own database: the first 13 saves of an owner or a pet end with an error 500. Its team repaired it in April 2022 (5ecaccf), by leaving the keys out. A database from before that still has it: after the upgrade the first four visits were refused, by the newest application.
+The application of PetClinic has the same in its own database: the first ten saves of an owner and the first thirteen of a pet end with an error 500. Its team repaired it in April 2022 (5ecaccf), by leaving the keys out. A database from before that still has it: after the upgrade the first four visits were refused, by the newest application.
 
 What heals it: a line in `schema/`, behind the rows, and both commands are right at once.
 

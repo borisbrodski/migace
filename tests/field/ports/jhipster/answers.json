@@ -1,0 +1,38 @@
+{
+  "3.0.0": [
+    [
+      "set email = \\?",
+      "set email = login || '@localhost'"
+    ]
+  ],
+  "3.12.0": [
+    [
+      "^( *do: alter table \\w+ alter column (\\w+) type varchar\\((\\d+)\\))$",
+      "$1 using substring($2, 1, $3)"
+    ]
+  ],
+  "4.0.0": [
+    [
+      "^(  - jhi-persistent-token-change-type-series:)$",
+      "  - tokens-that-are-too-long-go:\n      doc: A session whose token does not fit any more ends, and the user logs in again.\n      do: delete from jhi_persistent_token where length(series) > 20 or length(token_value) > 20\n\n$1"
+    ]
+  ],
+  "5.0.0": [
+    [
+      "set password_hash = \\?",
+      "set password_hash = '!'"
+    ]
+  ],
+  "6.0.0": [
+    [
+      "^( *do: alter table \\w+ alter column (\\w+) type varchar\\((\\d+)\\))$",
+      "$1 using substring($2, 1, $3)"
+    ]
+  ],
+  "7.0.1": [
+    [
+      "^( *postgresql: )select setval\\('sequence_generator'.*$",
+      "$1select setval('sequence_generator', max(id)) from (select id from jhi_user union all select id from bank_account union all select id from label union all select id from operation) k having max(id) >= 1050"
+    ]
+  ]
+}

@@ -1,0 +1,3 @@
+# build.sh <folder outside this repository> — the sample application of JHipster (Apache License 2.0) from its official repository, and the backends of the first version with PostgreSQL and of the newest, without the web client
+set -e; mkdir -p "$1"; cd "$1"; [ -d source ] || git clone -q https://github.com/jhipster/jhipster-sample-app.git source
+for v in v7.0.1 v10.0.0-beta.0; do [ -d at-$v ] || git -C source worktree add -q ../at-$v $v; (cd at-$v; ls target/*.jar 2>/dev/null || MAVEN_OPTS="-Xmx800m" sh ./mvnw -q -B -Pprod,-webapp -DskipTests -Denforcer.skip -Dcheckstyle.skip -Dmodernizer.skip -Djacoco.skip -Dmaven.repo.local=../m2 package); done
