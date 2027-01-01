@@ -65,3 +65,5 @@ It is the sister of [one value twice into a unique column](2026-12-31-make-write
 ## The scenario as data
 
 `MIG=<mig.mjs> node tests/field/stories/unique-later.mjs`, eleven ways; it needs no runner.
+
+**A real project meets it at once, 2027-01-01, ac82f09** (T14). Spring PetClinic: 1.1.0 makes `pets.owner_id` optional, 1.2.0 makes the name of a pet unique for each owner. `mig test` of 1.2.0 is red, `could not create unique index "unique_owner_pet_name"`, at the test rows of 1.1.0. It is the third of four releases. What helped was a name of its own in the row of 1.1.0, written at the time of 1.1.0, when nobody had a reason to.
