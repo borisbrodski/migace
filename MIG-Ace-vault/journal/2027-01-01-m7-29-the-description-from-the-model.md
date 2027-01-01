@@ -86,3 +86,13 @@ AC-04 puts the description into the migration script. Three things follow, and e
 - **The description in the script has to be the same on every computer,** so the settings of the session that read it are fixed (AC-20).
 
 So the order is: the fixed settings of the reader (AC-20); the description as a file beside the script, which changes no fingerprint; then the description in the script with the procedure that reads it (AC-05), in one step, with the fingerprints of the bookshop and of its release files written again.
+
+## The fixed settings of the reading (AC-20, the half of the build)
+
+`readModel` reads with the settings of the measurement and gives the session its own back, also when the reading fails (`READ_SETTINGS` and `withReadSettings` in `databases/postgresql/src/read-settings.ts`): the date style `ISO, MDY`, the interval style `postgres`, the time zone `UTC`, `standard_conforming_strings` on, `quote_all_identifiers` off, and the schema alone in the search path. A test reads one table in a session of the German date style, intervals by ISO 8601, the zone of Tokyo and all names in quotes, and gets the same defaults as in a plain session.
+
+For a project whose schema is not in the search path of its database, the model names the tables of the schema without the schema from now on, in foreign keys and in views; both sides of every comparison are read the same way, so nothing differs.
+
+The other half of AC-20, the same list as settings of the function of the script (`create function … set datestyle = …`), comes with the procedure (AC-05).
+
+Breaks: `tools/break-series/breaks/m7-29-the-fixed-settings.json`, four, all noticed.

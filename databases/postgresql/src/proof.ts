@@ -1,4 +1,5 @@
 import { withStayingExpressions } from './expression-forms.js';
+import { withReadSettings } from './read-settings.js';
 import type { CheckToAsk, Database, SchemaModel } from '@openbrod/migace-core';
 import { runScript, ScriptFailed } from './runner.js';
 import { DECIDE_AGAIN_PARAMETER, DRY_RUN_PARAMETER } from './script.js';
@@ -85,12 +86,18 @@ export async function hasLedger(database: Database, schema: string, prefix: stri
     return row.found === true;
 }
 
+/** The model as the session of the database gives it, with the expressions of its tables in the form in which their text stays. */
+async function readAsItIs(database: Database, schema: string, prefix: string): Promise<SchemaModel> {
+    return withStayingExpressions(database, schema, await new PostgresqlSchemaReader((sql, parameters) => database.query(sql, parameters), { schema, ledgerPrefix: prefix }).read());
+}
+
 /**
  * The model of the schema, without the tables of the ledger. An expression of a table is in the form in which its text
- * stays, so that a schema that was installed and one that was loaded from a dump read alike.
+ * stays, so that a schema that was installed and one that was loaded from a dump read alike. It is read with the fixed
+ * settings of `READ_SETTINGS`, whatever the session was set to, and the session has its own again afterwards.
  */
 export async function readModel(database: Database, schema: string, prefix: string): Promise<SchemaModel> {
-    return withStayingExpressions(database, schema, await new PostgresqlSchemaReader((sql, parameters) => database.query(sql, parameters), { schema, ledgerPrefix: prefix }).read());
+    return withReadSettings(database, schema, () => readAsItIs(database, schema, prefix));
 }
 
 /** The objects of the schema of a kind that the model does not read. */

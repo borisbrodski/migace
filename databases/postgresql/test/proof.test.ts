@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 import type { Database, Plan, PlanPart } from '@openbrod/migace-core';
 import { PGLITE } from '../src/pglite-database.js';
 import { formsOfWhatWasRead } from '../src/expression-forms.js';
+import { READ_SETTINGS } from '../src/read-settings.js';
 import { applied, takenAway, buildSchema, checksThatHoldWhenEmpty, copyLine, dryRunBefore, hasLedger, loadStatements, psqlCommand, readModel, runOn, secondRun, StatementFailed, withoutRestrict } from '../src/proof.js';
 import { writeScript } from '../src/script.js';
 
@@ -326,6 +327,41 @@ describe('The dry run before a run of the proof', () => {
 
 
 // M7.29-AC-18, M7.29-AC-19: PostgreSQL reads its own text of an expression back into another text, and from then on the text stays.
+// M7.29-AC-20: what a catalog gives back depends on the session that asks. The build reads with the settings of the measurement.
+describe('The model of a schema is read with fixed settings of the session', () => {
+    const OPENED = "create table shop (id bigint primary key, opened date default date '2020-01-31', seen timestamptz default timestamptz '2026-01-01 00:00:00+00', "
+        + "pause interval default interval '1 day', path text default 'C:\\new')";
+    const ODD = ["set datestyle = 'German, DMY'", "set intervalstyle = 'iso_8601'", "set timezone = 'Asia/Tokyo'", 'set quote_all_identifiers = on', 'set search_path to public, extensions'];
+    const defaultsOf = async (...before: string[]) => {
+        const target = await database();
+        await target.send(OPENED);
+        for (const setting of before) {
+            await target.send(setting);
+        }
+        const model = await readModel(target, 'public', 'mig_');
+        return { target, defaults: Object.fromEntries(model.tables[0].columns.filter(column => column.default !== undefined).map(column => [column.name, column.default])) };
+    };
+
+    test('a date, a moment, an interval and a name read the same whatever the session was set to', async () => {
+        const plain = await defaultsOf();
+        const odd = await defaultsOf(...ODD);
+
+        expect(plain.defaults).toEqual({ opened: "'2020-01-31'::date", seen: "'2026-01-01 00:00:00+00'::timestamp with time zone", pause: "'1 day'::interval", path: "'C:\\new'::text" });
+        expect(odd.defaults).toEqual(plain.defaults);
+    });
+
+    test('the session has its own settings again afterwards', async () => {
+        const { target } = await defaultsOf(...ODD);
+
+        expect(await target.query("select current_setting('datestyle') as date, current_setting('intervalstyle') as interval, current_setting('timezone') as zone, current_setting('quote_all_identifiers') as quotes, current_setting('search_path') as path"))
+            .toEqual([{ date: 'German, DMY', interval: 'iso_8601', zone: 'Asia/Tokyo', quotes: 'on', path: '"public", "extensions"' }]);
+    });
+
+    test('the settings are one list in the code, the one of the measurement', () => {
+        expect(READ_SETTINGS).toEqual({ datestyle: 'ISO, MDY', intervalstyle: 'postgres', timezone: 'UTC', standard_conforming_strings: 'on', quote_all_identifiers: 'off' });
+    });
+});
+
 describe('The model of a schema has an expression in the form in which its text stays', () => {
     const PLACES = "create table shelf (id bigint primary key, place varchar(10) not null, stars integer default (1 + 1), constraint ck_place check (place in ('HALL', 'CELLAR')))";
     const INDEX = "create index ix_hall on shelf (id) where place in ('HALL', 'CELLAR')";

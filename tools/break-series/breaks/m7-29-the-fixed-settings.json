@@ -1,0 +1,29 @@
+{
+    "command": "cd databases/postgresql && npx vitest run test/proof.test.ts",
+    "breaks": [
+        {
+            "name": "settings: the model is read with the settings of its session",
+            "file": "databases/postgresql/src/read-settings.ts",
+            "text": "    for (const [name, value] of Object.entries(READ_SETTINGS)) {\n        await set(name, value);\n    }\n",
+            "replacement": ""
+        },
+        {
+            "name": "settings: the session keeps the settings of the reading",
+            "file": "databases/postgresql/src/read-settings.ts",
+            "text": "        for (const row of before) {\n            await set(String(row.name), String(row.value));\n        }",
+            "replacement": ""
+        },
+        {
+            "name": "settings: the search path of the session is not given back",
+            "file": "databases/postgresql/src/read-settings.ts",
+            "text": "const names = [...Object.keys(READ_SETTINGS), 'search_path'];",
+            "replacement": "const names = [...Object.keys(READ_SETTINGS)];"
+        },
+        {
+            "name": "settings: the time zone of the reading is that of the session",
+            "file": "databases/postgresql/src/read-settings.ts",
+            "text": "    timezone: 'UTC',\n",
+            "replacement": ""
+        }
+    ]
+}
