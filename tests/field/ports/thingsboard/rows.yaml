@@ -1,0 +1,23 @@
+# Rows of 3.5.1 that mig baseline cannot make up: texts that hold something of a form.
+testdata:
+  - table: tenant_profile
+    fill: all
+    row: { profile_data: '{"configuration":{"type":"DEFAULT","maxDevices":0}}' }
+  - table: resource
+    fill: all
+    row: { data: 'aGFsbG8=' }
+  - table: resource
+    fill: required
+    row: { resource_key: 'two', title: 'two' }
+  - table: rule_chain
+    fill: required
+  - table: rule_node
+    fill: all
+    row: { type: 'org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode', configuration: '{"scope":"SERVER_SCOPE","notifyDevice":false}' }
+  - table: tenant
+    fill: required
+  - table: tb_user
+    fill: required
+  - table: user_settings
+    fill: all
+    row: { settings: '{"lang":"de_DE"}' }

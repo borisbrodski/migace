@@ -1,54 +1,4 @@
 {
- "*": [
-  [
-   "^  - table: alarm_comment\\n(?:    .*\\n?)+",
-   ""
-  ],
-  [
-   "^  - table: audit_log\\n(?:    .*\\n?)+",
-   ""
-  ],
-  [
-   "^  - table: edge_event\\n(?:    .*\\n?)+",
-   ""
-  ],
-  [
-   "^  - table: error_event\\n(?:    .*\\n?)+",
-   ""
-  ],
-  [
-   "^  - table: lc_event\\n(?:    .*\\n?)+",
-   ""
-  ],
-  [
-   "^  - table: notification\\n(?:    .*\\n?)+",
-   ""
-  ],
-  [
-   "^  - table: rule_chain_debug_event\\n(?:    .*\\n?)+",
-   ""
-  ],
-  [
-   "^  - table: rule_node_debug_event\\n(?:    .*\\n?)+",
-   ""
-  ],
-  [
-   "^  - table: stats_event\\n(?:    .*\\n?)+",
-   ""
-  ],
-  [
-   "^  - table: cf_debug_event\\n(?:    .*\\n?)+",
-   ""
-  ],
-  [
-   "^  - table: ts_kv\\n(?:    .*\\n?)+",
-   ""
-  ],
-  [
-   "^testdata:\\n(?!  )",
-   ""
-  ]
- ],
  "3.6.4?": [
   [
    "rename of",
@@ -61,12 +11,57 @@
  ],
  "3.6.4": [
   [
-   "set delivery_method = \\?",
-   "set delivery_method = 'WEB'"
+   "^parts:\\n  - alarm-comment-rest-partition:[\\s\\S]*$",
+   "parts:\n  - alarm-comment-rest:\n      doc: The partition for the rows that no other one takes.\n      native:\n        postgresql: |\n          create table if not exists alarm_comment_rest partition of alarm_comment default\n\n  - audit-log-rest:\n      doc: The partition for the rows that no other one takes.\n      native:\n        postgresql: |\n          create table if not exists audit_log_rest partition of audit_log default\n\n  - edge-event-rest:\n      doc: The partition for the rows that no other one takes.\n      native:\n        postgresql: |\n          create table if not exists edge_event_rest partition of edge_event default\n\n  - error-event-rest:\n      doc: The partition for the rows that no other one takes.\n      native:\n        postgresql: |\n          create table if not exists error_event_rest partition of error_event default\n\n  - lc-event-rest:\n      doc: The partition for the rows that no other one takes.\n      native:\n        postgresql: |\n          create table if not exists lc_event_rest partition of lc_event default\n\n  - notification-rest:\n      doc: The partition for the rows that no other one takes.\n      native:\n        postgresql: |\n          create table if not exists notification_rest partition of notification default\n\n  - rule-chain-debug-event-rest:\n      doc: The partition for the rows that no other one takes.\n      native:\n        postgresql: |\n          create table if not exists rule_chain_debug_event_rest partition of rule_chain_debug_event default\n\n  - rule-node-debug-event-rest:\n      doc: The partition for the rows that no other one takes.\n      native:\n        postgresql: |\n          create table if not exists rule_node_debug_event_rest partition of rule_node_debug_event default\n\n  - stats-event-rest:\n      doc: The partition for the rows that no other one takes.\n      native:\n        postgresql: |\n          create table if not exists stats_event_rest partition of stats_event default\n\n  - ts-kv-indefinite:\n      doc: The partition for the rows that no other one takes.\n      native:\n        postgresql: |\n          create table if not exists ts_kv_indefinite partition of ts_kv default\n\ntestdata:\n  - table: alarm_comment\n    fill: all\n  - table: alarm_comment\n    fill: required\n  - table: audit_log\n    fill: all\n  - table: audit_log\n    fill: required\n  - table: edge_event\n    fill: all\n  - table: edge_event\n    fill: required\n  - table: error_event\n    fill: all\n  - table: error_event\n    fill: required\n  - table: lc_event\n    fill: all\n  - table: lc_event\n    fill: required\n  - table: notification\n    fill: all\n  - table: notification\n    fill: required\n  - table: rule_chain_debug_event\n    fill: all\n  - table: rule_chain_debug_event\n    fill: required\n  - table: rule_node_debug_event\n    fill: all\n  - table: rule_node_debug_event\n    fill: required\n  - table: stats_event\n    fill: all\n  - table: stats_event\n    fill: required\n  - table: ts_kv\n    fill: all\n  - table: ts_kv\n    fill: required\n"
   ],
   [
-   "^(  - resource-change-type-data:)$",
-   "  - resource-data-is-base64:\n      doc: Nothing but base64 is in the column.\n      native:\n        postgresql: |\n          do $$$$ begin if exists (select 1 from resource where data !~ '^[A-Za-z0-9+/=[:space:]]*$$') then raise exception 'a resource is not base64'; end if; end $$$$\n\n$1"
+   "^[\\s\\S]*$",
+   "",
+   "- audit-log-rest-partition:"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- edge-event-rest-partition:"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- error-event-rest-partition:"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- lc-event-rest-partition:"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- notification-rest-partition:"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- rule-chain-debug-event-rest-partition:"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- rule-node-debug-event-rest-partition:"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- stats-event-rest-partition:"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- ts-kv-indefinite-partition:"
+  ],
+  [
+   "set delivery_method = \\?",
+   "set delivery_method = 'WEB'"
   ],
   [
    "^      do: (alter table resource alter column data type \\w+)$",

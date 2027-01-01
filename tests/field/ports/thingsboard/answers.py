@@ -12,17 +12,22 @@ def snippet(version, name, parts, rows=''): ANSWERS.setdefault(version + '+', []
 def edit(version, pattern, text, where=None): ANSWERS.setdefault(version, []).append([pattern, text] + ([where] if where else []))
 def say(version, *pairs): ANSWERS[version + '?'] = [list(p) for p in pairs] + [["\\[[yY]/[nN]\\]", "y"]]
 def before(version, old, *parts): edit(version, f"^(  - {old}:)$", ''.join(part(*p) for p in parts).replace('$', '$$') + "$1")
+def row(table, fill, **values): return f"  - table: {table}\n    fill: {fill}\n" + (("    row: { " + ', '.join(f"{k}: {v}" for k, v in values.items()) + " }\n") if values else '')
 def using(version, table, column, how): edit(version, f"^(      do: alter table {table} alter column {column} type \\w+)$", "$1 using " + how)
 def native(version, table, column, how): edit(version, f"^      do: (alter table {table} alter column {column} type \\w+)$", "      native:\n        postgresql: $1 using " + how)
 
-# The application makes the partitions of these while it runs, so no database that MIG-Ace builds has one, and no test row goes in.
-for t in ('alarm_comment', 'audit_log', 'edge_event', 'error_event', 'lc_event', 'notification', 'rule_chain_debug_event', 'rule_node_debug_event', 'stats_event', 'cf_debug_event', 'ts_kv'): ANSWERS.setdefault('*', []).append([f"^  - table: {t}\\n(?:    .*\\n?)+", ""])
-ANSWERS['*'].append(["^testdata:\\n(?!  )", ""])
+# The application makes the partitions of these while it runs, so no database that MIG-Ace builds has one, and no test row goes in. With 3.6.4 each gets a default partition, and what mig make writes for that one later goes.
+PARTITIONED = ('alarm_comment', 'audit_log', 'edge_event', 'error_event', 'lc_event', 'notification', 'rule_chain_debug_event', 'rule_node_debug_event', 'stats_event', 'cf_debug_event', 'ts_kv')
+def rest(t): return t + ('_indefinite' if t == 'ts_kv' else '_rest')
+def without_rest(version): [edit(version, r"^[\s\S]*$", "", f"- {rest(t).replace('_', '-')}-") for t in PARTITIONED]
 
 V = '3.6.4'
 say(V, ("rename of", "n"))
+# The first snippet makes the ten partitions, each with its two test rows, and the snippets that mig make wrote for them go.
+OLD = [t for t in PARTITIONED if t != 'cf_debug_event']
+edit(V, r"^parts:\n  - alarm-comment-rest-partition:[\s\S]*$", ("parts:\n" + ''.join(part(rest(t).replace('_', '-'), 'The partition for the rows that no other one takes.', f"create table if not exists {rest(t)} partition of {t} default", True) for t in OLD) + "testdata:\n" + ''.join(row(t, 'all') + row(t, 'required') for t in OLD)).replace('$', '$$'))
+for t in OLD[1:]: edit(V, r"^[\s\S]*$", "", f"- {rest(t).replace('_', '-')}-partition:")
 edit(V, r"set delivery_method = \?", "set delivery_method = 'WEB'")
-before(V, 'resource-change-type-data', ('resource-data-is-base64', 'Nothing but base64 is in the column.', "do $$ begin if exists (select 1 from resource where data !~ '^[A-Za-z0-9+/=[:space:]]*$') then raise exception 'a resource is not base64'; end if; end $$", True))
 native(V, 'resource', 'data', "decode(data, 'base64')"); using(V, 'user_settings', 'settings', 'cast(settings as jsonb)')
 before(V, 'resource-add-column-descriptor', ('resource-fill-etag', 'The sum of the content, as the application writes it.', "update resource set etag = encode(sha256(data), 'hex') where data is not null", True))
 before(V, 'widget-type-drop-column-alias', ('widget-type-fill-fqn', 'The full name is the name of the bundle and the old name.', "update widget_type set fqn = concat(bundle_alias, '.', alias)", True))

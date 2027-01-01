@@ -56,3 +56,32 @@ create table book (id bigint primary key, cover varchar(10));
 -- next release
 create table book (id bigint primary key, cover varchar(10) check (cover in ('HARD','SOFT')));
 ```
+
+**Played again on 544097e (product as of b8e28a2), 2027-01-02: a correction, and a second shape.**
+
+*The correction.* Above I wrote that `--rows` is a way that works. For a plain table it is not, on 8cfdb90 as well as today. A given row comes **in addition**, the made-up ones are made all the same, also when the file gives both the `all` and the `required` row:
+
+```text
+mig baseline 1.0.0 --rows rows.yaml        # book: fill all, row { cover: 'HARD' }; fill required
+INSERT INTO public.book VALUES (9223372036854775807, 'HARD');
+INSERT INTO public.book VALUES (9223372036854775806, NULL);
+INSERT INTO public.book VALUES (9223372036854775805, 'covercover');
+INSERT INTO public.book VALUES (9223372036854775804, NULL);
+```
+
+So there is **one** way, the word changed by hand in `baselines/1.0.0/1.0.0.sql`. If the file gave both rows of a table, and the command then made none of its own for it, `--rows` would be the way that I took it for.
+
+*The second shape: a text gets the type that it always had in mind.* `varchar` to `jsonb`, `date`, `integer` or `uuid`, with the conversion that `mig make` asks for, `using cast(wishes as jsonb)`:
+
+| | as it comes | the `all` row given | both rows given | baseline edited by hand |
+|---|---|---|---|---|
+| to `jsonb`, `date`, `integer`, `uuid` | red | red | red | proven |
+
+```text
+✗ part reader-change-type-wishes failed on baseline 1.0.0
+  ERROR: invalid input syntax for type json
+```
+
+ThingsBoard does this twice between 3.5.1 and 3.6.4: `user_settings.settings` from `varchar` to `jsonb`, and `resource.data` from base64 in a `varchar` to `bytea`. A developer who believes the message writes a conversion that swallows a value that is no JSON, and with it loses a customer's value silently.
+
+`MIG= node tests/field/make/text-with-a-form.mjs`
