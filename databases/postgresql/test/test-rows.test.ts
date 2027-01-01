@@ -143,6 +143,28 @@ describe('A key that the database does not give', () => {
         expect([first, second].map(each => [each.id, each.code])).toEqual([[2147483647, 'codec1'], [2147483645, 'c2']]);
     });
 
+    // Found by the tester on 1 January 2027: the lines of an order, and the history tables of Hibernate Envers. Only the first
+    // column of a key got another value in each row, and a foreign key takes the row that is there.
+    test('a key that begins with a foreign key is made different by its first column that refers to nothing', async () => {
+        const target = await database('create table orders (id bigint primary key)', 'insert into orders values (7)',
+            'create table order_line (order_id bigint not null references orders, line integer not null, amount integer, primary key (order_id, line))');
+        const writer = rowWriter(target, 'shop');
+
+        const lines = [await writer.insert(row('order_line', 'all')), await writer.insert(row('order_line', 'required'))];
+
+        expect(lines.map(each => [Number(each.order_id), each.line])).toEqual([[7, 2147483647], [7, 2147483646]]);
+    });
+
+    test('a key that does not begin with a foreign key is made different by its first column, as ever, and the others have plain values', async () => {
+        const target = await database('create table orders (id bigint primary key)', 'insert into orders values (7)',
+            'create table note (no integer not null, order_id bigint not null references orders, part integer not null, primary key (no, order_id, part))');
+        const writer = rowWriter(target, 'shop');
+
+        const notes = [await writer.insert(row('note', 'all')), await writer.insert(row('note', 'all'))];
+
+        expect(notes.map(each => [each.no, Number(each.order_id), each.part])).toEqual([[2147483647, 7, 1], [2147483646, 7, 1]]);
+    });
+
     test('are the same in two proofs of the same rows', async () => {
         const rows = async () => {
             const target = await database(CUSTOMER);

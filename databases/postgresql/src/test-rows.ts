@@ -285,7 +285,10 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
             if (missing) {
                 throw new RowRefused(`The table ${row.table} has no column ${missing} ${moment}.`);
             }
-            const keyColumns = new Set(table.keys.map(key => key[0]));
+            // The column that makes a key another one in each row: its first column that refers to nothing, because a
+            // column of a foreign key takes the row that is there. A key of foreign keys alone has none.
+            const refers = new Set(table.foreignKeys.flatMap(key => key.columns));
+            const keyColumns = new Set(table.keys.flatMap(key => key.filter(column => !refers.has(column)).slice(0, 1)));
             const parameters: unknown[] = [];
             const values = new Map<string, string>();
             const generated = new Set<string>();

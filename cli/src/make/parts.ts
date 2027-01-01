@@ -163,6 +163,32 @@ function behindItsRename(change: Change, changes: Change[], draft: Draft): Draft
     return rename?.kind === 'rename-column' ? { ...draft, requires: [...(draft.requires ?? []), KEY.column(rename.table, rename.to)] } : draft;
 }
 
+/**
+ * An expression in parentheses, as the statement of a computed column needs it. PostgreSQL gives `(net * 2)` with them
+ * and `upper((name)::text)` without: they belong to the statement, not to the expression. An expression whose first
+ * parenthesis closes at its end has them already.
+ */
+function inParentheses(expression: string): string {
+    const text = expression.trim();
+    let depth = 0;
+    let quoted = false;
+    for (let index = 0; index < text.length; index++) {
+        const character = text[index];
+        if (character === "'") {
+            quoted = !quoted;
+        } else if (!quoted && character === '(') {
+            depth += 1;
+        } else if (!quoted && character === ')') {
+            depth -= 1;
+        }
+        // Outside every parenthesis before the end: the first one, if there is one, does not hold the whole.
+        if (depth === 0 && index < text.length - 1) {
+            return `(${text})`;
+        }
+    }
+    return text.startsWith('(') ? text : `(${text})`;
+}
+
 const partName = (owner: string, what: string, object = '') => partSlug([slug(owner), what, slug(object)].filter(each => each !== '').join('-'));
 
 /**
@@ -357,7 +383,7 @@ const columnNeeds = (column: Column) => [KEY.type(column.type.replace(/\[\]$/, '
  * database numbers or computes.
  */
 function columnForms(column: Column): { migql?: string, native: string } {
-    const computed = column.generated !== undefined ? [`generated always as ${column.generated} stored`] : column.identity ? [`generated ${column.identity} as identity`] : [];
+    const computed = column.generated !== undefined ? [`generated always as ${inParentheses(column.generated)} stored`] : column.identity ? [`generated ${column.identity} as identity`] : [];
     const form = (type: string, value: string | undefined) =>
         [name(column.name), type, ...computed, ...(column.nullable ? [] : ['not null']), ...(value !== undefined ? [`default ${value}`] : [])].join(' ');
     const value = column.default === undefined ? undefined : migqlDefault(column.default);

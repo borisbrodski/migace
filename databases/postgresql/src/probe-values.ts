@@ -146,7 +146,7 @@ export async function probeValues(database: Database, schema: string, prefix: st
         }
         const condition = 'e.value like any($1::text[]) or case when e.value ~ \'^-?[0-9]+(\\.[0-9]+)?$\' then e.value::numeric = any($2::numeric[]) else false end';
         const found = await database.query(names.map(name =>
-            `select ${`'${name.replace(/'/g, "''")}'`} as t, e.key as c, e.value as v from ${quoted(schema)}.${quoted(name)} x, jsonb_each_text(to_jsonb(x)) e where ${condition}`).join(' union all '),
+            `select ${`'${name.replace(/'/g, "''")}'`} as t, e.key as c, e.value as v from ${quoted(schema)}.${quoted(name)} migace_row, jsonb_each_text(to_jsonb(migace_row.*)) e where ${condition}`).join(' union all '),
         [patterns, numbers]);
         return found.map(row => ({ place: `${String(row.t)}.${String(row.c)}`, text: String(row.v) }));
     };

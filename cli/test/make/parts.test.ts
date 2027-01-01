@@ -551,7 +551,12 @@ describe('The parts of a column that the database fills', () => {
         expect(await body({ kind: 'add-column', table: 'customer', column: column('number', 'bigint', undefined, { nullable: false, identity: 'always' }) }, questions))
             .toEqual([['customer-add-column-number', { native: 'alter table customer add column number bigint generated always as identity not null' }]]);
         expect(await body({ kind: 'add-column', table: 'customer', column: column('shout', 'text', undefined, { nullable: false, generated: 'upper((name)::text)' }) }, questions))
-            .toEqual([['customer-add-column-shout', { native: 'alter table customer add column shout text generated always as upper((name)::text) stored not null' }]]);
+            .toEqual([['customer-add-column-shout', { native: 'alter table customer add column shout text generated always as (upper((name)::text)) stored not null' }]]);
+        // Found by the tester on 1 January 2027: PostgreSQL gives the expression of a function without the parentheses that the statement needs.
+        const generated = async (expression: string) => (await body({ kind: 'add-column', table: 'customer', column: column('c', 'text', undefined, { generated: expression }) }, questions))[0][1];
+        expect(await generated("(name)::text || ('a')::text")).toEqual({ native: "alter table customer add column c text generated always as ((name)::text || ('a')::text) stored" });
+        expect(await generated("(lower((name)::text) || ')')")).toEqual({ native: "alter table customer add column c text generated always as (lower((name)::text) || ')') stored" });
+        expect(await generated("'(' || name || ')'")).toEqual({ native: "alter table customer add column c text generated always as ('(' || name || ')') stored" });
         expect(questions.asked).toEqual([]);
     });
 

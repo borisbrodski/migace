@@ -70,9 +70,11 @@ export const INDEXES = `
 /** Triggers that the author created. Triggers behind foreign keys are internal. */
 export const TRIGGERS = `
     select c.relname as "table", t.tgname as name, t.tgtype::integer as type,
-           -- The arguments of the trigger, as texts: the catalog keeps them with a zero byte after each.
-           (select json_agg(convert_from(argument, 'UTF8') order by position)::text
-            from regexp_split_to_table(encode(t.tgargs, 'hex'), '00') with ordinality as each (hex, position), decode(each.hex, 'hex') as argument
+           -- The arguments of the trigger, as texts: the catalog keeps them with a zero byte after each. The bytes are
+           -- written as two digits and a space, so that "00 " is a zero byte and never the end of one byte with the start
+           -- of the next: the letter p is 70, and "7000" has a 00 one digit too early.
+           (select json_agg(convert_from(decode(replace(each.hex, ' ', ''), 'hex'), 'UTF8') order by position)::text
+            from regexp_split_to_table(regexp_replace(encode(t.tgargs, 'hex'), '(..)', '\\1 ', 'g'), '00 ') with ordinality as each (hex, position)
             where each.hex <> '') as arguments,
            p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as function,
            pg_get_triggerdef(t.oid, true) as definition

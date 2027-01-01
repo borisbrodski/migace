@@ -1,0 +1,53 @@
+{
+    "command": "cd databases/postgresql && npx vitest run test/reader.test.ts test/test-rows.test.ts && cd ../../cli && npx vitest run test/make/parts.test.ts && npx vitest run --config vitest.slow.config.ts test/probe-values.slow.test.ts",
+    "breaks": [
+        {
+            "name": "x: the row of the search has a name that a column can have",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": " migace_row, jsonb_each_text(to_jsonb(migace_row.*)) e where",
+            "replacement": " x, jsonb_each_text(to_jsonb(x)) e where"
+        },
+        {
+            "name": "x: the row is named without its star",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "jsonb_each_text(to_jsonb(migace_row.*)) e where",
+            "replacement": "jsonb_each_text(to_jsonb(migace_row)) e where"
+        },
+        {
+            "name": "computed: the expression is written as the catalog gives it",
+            "file": "cli/src/make/parts.ts",
+            "text": "`generated always as ${inParentheses(column.generated)} stored`",
+            "replacement": "`generated always as ${column.generated} stored`"
+        },
+        {
+            "name": "computed: a first parenthesis counts as one around everything",
+            "file": "cli/src/make/parts.ts",
+            "text": "        if (depth === 0 && index < text.length - 1) {\n            return `(${text})`;\n        }\n",
+            "replacement": ""
+        },
+        {
+            "name": "computed: a parenthesis inside a text counts",
+            "file": "cli/src/make/parts.ts",
+            "text": "        } else if (!quoted && character === ')') {",
+            "replacement": "        } else if (character === ')') {"
+        },
+        {
+            "name": "p: the arguments of a trigger are split wherever two zeros stand in the digits",
+            "file": "databases/postgresql/src/catalog-queries.ts",
+            "text": "regexp_split_to_table(regexp_replace(encode(t.tgargs, 'hex'), '(..)', '\\\\1 ', 'g'), '00 ')",
+            "replacement": "regexp_split_to_table(encode(t.tgargs, 'hex'), '00')"
+        },
+        {
+            "name": "key: the first column of a key makes it another one, also where it refers",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "key.filter(column => !refers.has(column)).slice(0, 1)));",
+            "replacement": "key.slice(0, 1)));"
+        },
+        {
+            "name": "key: the last column that refers to nothing is taken",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "key.filter(column => !refers.has(column)).slice(0, 1)));",
+            "replacement": "key.filter(column => !refers.has(column)).slice(-1)));"
+        }
+    ]
+}

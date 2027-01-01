@@ -50,6 +50,19 @@ describe('The values that a proof writes into a column that goes', () => {
         expect(await probes.lost()).toEqual([{ table: 'orders', column: 'ship_by', part: '20270111-0900-shipment, part shipment-copy-ship-by', arrived: ['shipment.ship_by'], missing: ['added', 'changed'] }]);
     });
 
+    // Found by the tester on 1 January 2027: the search called each row "x" and asked for to_jsonb(x), which PostgreSQL reads as a column of that name.
+    test('a table with a column that has the name of the row in the search, x, is searched like every other', async () => {
+        const database = await databaseWith(ORDERS, 'create table place (id bigint primary key, x date, migace_row date)');
+        const probes = await probeValues(database, 'public', 'mig_', SHIP_BY, all);
+
+        await database.send('insert into place (id, x, migace_row) select id, ship_by, ship_by from orders');
+        await probes.afterPart('20270111-0900-place, part copy');
+        await probes.writeBetween();
+        await database.send('alter table orders drop column ship_by');
+
+        expect(await probes.lost()).toEqual([{ table: 'orders', column: 'ship_by', part: '20270111-0900-place, part copy', arrived: ['place.migace_row', 'place.x'], missing: ['added', 'changed'] }]);
+    });
+
     test('a second copy that takes new rows and not the changed ones loses the change alone; one that takes both loses nothing; and a column whose values go nowhere is no finding', async () => {
         const play = async (...finish: string[]) => {
             const database = await databaseWith(ORDERS);

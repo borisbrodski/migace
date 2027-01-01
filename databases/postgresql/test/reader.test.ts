@@ -103,6 +103,16 @@ describe('Reading a table whose column a rolling upgrade renames', () => {
         expect(await modelOf('create table customer (id bigint primary key, mail text)')).not.toHaveProperty('synced');
     });
 
+    // Found by the tester on 1 January 2027: the catalog keeps the names with a zero byte behind each, and the letter p is
+    // the byte 70. Who looks for 00 in the digits finds it one digit too early in "…7000", and the rest cannot be read.
+    test.each([['zip', 'postal_code'], ['shop', 'step'], ['line10', 'voilà'], ['p', '0'], ['a0', 'àp']])('reads the two names whatever their last byte is: %s and %s', async (from, to) => {
+        const model = await modelOf(`create table customer (id bigint primary key, "${from}" text, "${to}" text)`,
+            'create function mig_sync_customer_x() returns trigger language plpgsql as $$ begin return new; end $$',
+            `create trigger mig_sync_customer_x before insert or update on customer for each row execute function mig_sync_customer_x('${from}', '${to}')`);
+
+        expect(model.synced).toEqual([{ table: 'customer', from, to }]);
+    });
+
     test('knows the trigger by the prefix of the ledger', async () => {
         const schema = await schemaWith(...BETWEEN);
 
