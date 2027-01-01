@@ -87,7 +87,17 @@
  "3.6.4+": [
   [
    "values-of-3-6",
-   "  - alarms-without-a-tenant:\n      doc: Removes alarms whose tenant is gone.\n      do: |\n        delete from alarm where not exists (select 1 from tenant where tenant.id = alarm.tenant_id)\n\n  - alarm-types-fill:\n      doc: The types that there are.\n      native:\n        postgresql: |\n          insert into alarm_types (tenant_id, type) select distinct tenant_id, type from alarm on conflict do nothing\n\n  - tbel-as-js:\n      doc: The state of TBEL starts as that of JavaScript.\n      do: |\n        update api_usage_state set tbel_exec = js_exec where tbel_exec is null\n\n  - attribute-nodes:\n      doc: The rule nodes that save attributes get their two new settings.\n      native:\n        postgresql: |\n          update rule_node set configuration = (configuration::jsonb || jsonb_build_object('notifyDevice', coalesce(configuration::jsonb ->> 'notifyDevice', '') <> 'false', 'sendAttributesUpdatedNotification', coalesce(configuration::jsonb ->> 'sendAttributesUpdatedNotification', '') = 'true', 'updateAttributesOnlyOnValueChange', false))::varchar, configuration_version = 2 where type = 'org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode'\n\n"
+   "  - alarms-without-a-tenant:\n      doc: Removes alarms whose tenant is gone.\n      do: |\n        delete from alarm where tenant_id is not null and not exists (select 1 from tenant where tenant.id = alarm.tenant_id)\n\n  - alarm-types-fill:\n      doc: The types that there are.\n      native:\n        postgresql: |\n          insert into alarm_types (tenant_id, type) select distinct tenant_id, type from alarm on conflict do nothing\n\n  - tbel-as-js:\n      doc: The state of TBEL starts as that of JavaScript.\n      do: |\n        update api_usage_state set tbel_exec = js_exec where tbel_exec is null\n\n  - attribute-nodes:\n      doc: The rule nodes that save attributes get their two new settings.\n      native:\n        postgresql: |\n          update rule_node set configuration = (configuration::jsonb || jsonb_build_object('notifyDevice', coalesce(configuration::jsonb ->> 'notifyDevice', '') <> 'false', 'sendAttributesUpdatedNotification', coalesce(configuration::jsonb ->> 'sendAttributesUpdatedNotification', '') = 'true', 'updateAttributesOnlyOnValueChange', false))::varchar, configuration_version = 2 where type = 'org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode'\n\n"
+  ]
+ ],
+ "baseline": [
+  [
+   "^(INSERT INTO public\\.resource VALUES .*)'data[a-z]*\\d*'",
+   "$1'aGFsbG8='"
+  ],
+  [
+   "^(INSERT INTO public\\.user_settings VALUES .*)'settings[a-z]*\\d*'",
+   "$1'{}'"
   ]
  ]
 }
