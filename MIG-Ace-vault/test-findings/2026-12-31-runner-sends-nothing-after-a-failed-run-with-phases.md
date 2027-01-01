@@ -60,3 +60,5 @@ RELEASES=<folder>/ha RUNNER=<migace-runner> node tests/field/conditions/decided-
 ```
 
 For the way over "too old": `TOO_OLD=1 node tests/field/tree/cluster/in-cluster.mjs refused`.
+
+**Tried again on 46cdf25, 2027-01-01:** right. `decided-once.mjs` with the releases built anew: none of 14 plays in one go and none of 32 with phases is broken, among them each failed part that is repaired and sent again.

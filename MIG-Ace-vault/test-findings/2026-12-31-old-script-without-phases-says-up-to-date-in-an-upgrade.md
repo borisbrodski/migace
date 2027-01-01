@@ -56,3 +56,5 @@ The line `-- @migace stored-fingerprint` of a script without phases asks for the
 ```text
 node tests/field/tree/installations.mjs results.jsonl stays-between
 ```
+
+**Tried again on 46cdf25, 2027-01-01:** right. The installation `stays-between` on a tree built anew: 1.0.0 is refused in the middle of the move to 1.1.0, and both moves go through.

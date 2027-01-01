@@ -67,3 +67,5 @@ Until then, the message of the proof could name the part, the release that dropp
 ## The scenario as data
 
 `tests/field/conditions/column-gone.sh [version of PostgreSQL]`; with `HA=yes` by `start` and `finish`.
+
+**Tried again on 46cdf25, 2027-01-01:** right. `conditions/column-gone.sh`, with and without rolling upgrades: the release after the one that drops the column goes through on both databases, and the retired part is proven.

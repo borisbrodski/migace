@@ -62,3 +62,13 @@ Two things, and the first is the smaller one to repair:
 ```json
 { "steps": [ { "install": "1.3.0" }, { "seed": true }, { "upgrade": "1.4.0", "phase": "start", "load": 50, "lock": { "table": "book", "mode": "access share", "seconds": 45 } } ] }
 ```
+
+**Tried again on b268470, 2027-01-01:** right. The same play in the cluster, twice: three replicas, 50 requests a second, a report that holds `book` for 45 seconds.
+
+| `start` and rollout | failed | p50 | p95 | p99 | longest stretch without a write |
+|---|---|---|---|---|---|
+| before the correction | 0 of 4796 | 3 ms | 2367 ms | 4099 ms | 3654 ms |
+| now | 0 of 4896 | 3 ms | 6 ms | **50 ms** | **703 ms** |
+| now, once more | 0 of 4941 | 3 ms | 7 ms | **160 ms** | **783 ms** |
+
+Without any migration the longest stretch was 443 to 601 ms. `start` came through as soon as the report had ended, and the schema is that of a fresh install.

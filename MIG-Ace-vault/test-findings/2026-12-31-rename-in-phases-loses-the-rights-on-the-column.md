@@ -50,3 +50,5 @@ An index, a check or extended statistics of an administrator on the old column g
 ## The scenario as data
 
 `tests/field/t2/hung-on-a-renamed-column.mjs`, the first two cases.
+
+**Tried again on 46cdf25, 2027-01-01:** right. `select` and `update` on the column are there between the phases and at the end, and so is a statistics target. An index, a check and extended statistics that an administrator hung on the old column still go with it, in silence; a policy, a trigger and a generated column stop `finish` with their names.
