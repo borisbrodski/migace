@@ -29,8 +29,11 @@
 | `mig compile`, `test`, `make` and `release` while two windows are open | all work, and the editor knows the new release 20 ms later |
 | A window is closed, a window dies, every file of `.migace/state/` is cut in half | no process is left, no lock, and the next start is right |
 
-Not played: an hour of work without a break, Windows and macOS, the extension for YAML of Red Hat beside this one.
+| Two windows at work on the bookshop | [both reach 2,060 MB within three minutes](2027-01-01-two-windows-on-one-project-use-up-the-memory-and-lose-the-names.md), and the names are no longer checked |
+| An hour of work in one window without a break: 3,653 steps, with 539 files opened, 308 saved, 329 changes of the branch, 6,907 completions, 85 times `mig compile` beside it | right. 833 MB after five minutes and 863 MB after sixty, `.migace` 19 MB all the time, no process left, none besides the server in between. The slowest finding came after 2.3 s, the slowest completion after 0.2 s. At the end one error stood in a file that is right, for a text that was typed and thrown away: [known](2027-01-01-error-of-a-text-that-was-thrown-away-stays-on-the-screen.md) |
+
+Not played: Windows and macOS, the extension for YAML of Red Hat beside this one.
 
 ## To play it again
 
-`tests/field/editors/`, each with `MIG=<path of mig.mjs>`: `first.mjs`, `survives.mjs`, `prefixes.mjs`, `broken-texts.mjs`, `fixes.mjs`, `fixed.mjs`, `native.mjs`, `large.mjs`, `branches.mjs`, `unreported.mjs`, `projects.mjs`, `five.mjs`, `windows.mjs`. VS Code: the suites of `editors/vscode/test/e2e/run.mjs`.
+`tests/field/editors/`, each with `MIG=<path of mig.mjs>`: `first.mjs`, `survives.mjs`, `prefixes.mjs`, `broken-texts.mjs`, `fixes.mjs`, `fixed.mjs`, `native.mjs`, `large.mjs`, `branches.mjs`, `unreported.mjs`, `projects.mjs`, `five.mjs`, `windows.mjs`, `hour.mjs`, `memory.mjs`, `restless.mjs`, `restless2.mjs`, `thrown-away.mjs`, `behind.mjs`, `agree.mjs`; in VS Code `vscode/run.mjs`. VS Code: the suites of `editors/vscode/test/e2e/run.mjs`.
