@@ -254,6 +254,19 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
             + 'Written with an E before it, with every backslash as the old way reads it, a text means the same with both values; '
             + `when every such text is written so, the project can leave the setting alone. See ${BACKSLASH_PAGE}`)));
 
+        // A time without a zone becomes one with a zone, or the other way round, by the zone of the session. A part of MigQL
+        // that gives a column such a type and says no conversion is told which zone that is; native SQL is the author's own.
+        if (part.entries.some(isDoEntry)) {
+            for (const step of compiled.steps) {
+                const found = /^alter table (.+) alter column (.+) type (timestamptz|timestamp)(?:\(\d+\))?$/.exec(step.sql);
+                if (found) {
+                    const [, table, column, type] = found;
+                    findings.push(at(place, `the column ${table}.${column} becomes a ${type === 'timestamptz' ? 'timestamp with time zone' : 'timestamp without time zone'}, and the part says no conversion. `
+                        + 'Where the column changes between a time without a zone and a time with one, PostgreSQL converts with the time zone of the run: UTC, or the one of postgresql.time-zone. '
+                        + `If the times were written in another zone, say so in a native part: alter table ${table} alter column ${column} type … using ${column} at time zone '<zone>'.`));
+                }
+            }
+        }
         const columns = compiled.steps.flatMap(step => step.columns ?? []);
         // Without rolling upgrades the application is stopped or bears the gap: a warning. With them it runs during the
         // run, in both phases, and would miss what goes: an error, unless no rolling upgrade ever runs this snippet.

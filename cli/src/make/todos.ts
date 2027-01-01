@@ -13,8 +13,13 @@ export const TODO = {
     },
     sequenceStart: {
         starts: 'Say which key takes its numbers from',
-        text: (sequence: string) => `Say which key takes its numbers from the new sequence ${sequence}, by the two ? of the statement, its column and its table, so that the sequence starts behind the rows that are there. `
+        text: (sequence: string) => `Say which key takes its numbers from the new sequence ${sequence}, by its column and its table in place of the two question marks in the statement, so that the sequence starts behind the rows that are there. `
             + 'Delete this part if no table with rows takes its numbers there',
+    },
+    timeZone: {
+        starts: 'Say in which time zone the times of',
+        text: (owner: string, column: string, from: string, to: string) => `Say in which time zone the times of ${owner}.${column} were written, in place of the question mark in the statement, such as Europe/Berlin or UTC. `
+            + `The type changes from ${from} to ${to}, and the zone decides which moment each time becomes`,
     },
     columnRename: {
         starts: 'Decide whether',

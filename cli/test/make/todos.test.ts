@@ -12,6 +12,7 @@ describe('The texts of the todos that mig make writes', () => {
             removal: TODO.removal.text('column orders.note'),
             value: TODO.value.text('customer.loyalty_level'),
             type: TODO.type.text('orders', 'total_cents', 'integer', 'bigint'),
+            timeZone: TODO.timeZone.text('orders', 'created_at', 'timestamp without time zone', 'timestamp with time zone'),
             computed: TODO.computed.text('book', 'price', 'price_cents / 100'),
             domain: TODO.domain.text('money', 'integer', 'bigint'),
             labels: TODO.labels.text('order_state', ['open', 'paid'], ['open', 'shipped']),

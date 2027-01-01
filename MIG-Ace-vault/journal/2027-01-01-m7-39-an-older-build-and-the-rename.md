@@ -176,3 +176,16 @@ On the bookshop with rolling upgrades from 1.2.1 and a check `stock >= 0` in the
 Breaks: `tools/break-series/breaks/m7-39-a-check-of-the-phase-finish.json`, eleven, all noticed.
 
 **A scenario that the proof finds now.** `check-stock` of `tests/mistakes/` is this very case: a check of the stock in the phase `finish`, and an installation with the stock -1. Every scenario had to be one that the proof of its release did not show, and this one is shown since AC-10. A scenario can say so with the key `found-by-the-proof` and a piece of what `mig test` says; its proof must then fail with those words. The scenario stays, with its repair and its plays on a server, because installations got such a release from a version whose proof did not find it.
+
+## Part two, AC-07: the question that matters for a time and its zone
+
+- **`mig make`:** where a column changes between `timestamp` and `timestamptz`, in either direction, it asks in which time zone the times were written (`Questions.timeZone`, asked in a terminal), and the part converts with that zone: `alter table … alter column … type … using <column> at time zone '<zone>'`. Without an answer the statement has `'?'` and the part a `todo`. The part is native SQL, because MigQL has no `at time zone`. The conversion of PostgreSQL alone is never written for such a column, also where the change counts as a wider type.
+- **`mig compile`** warns at a part of MigQL that gives a column one of the two types and says no conversion: the build does not know the type of before, so the warning says "where the column changes between a time without a zone and a time with one", names the zone of a run, and shows the native form. Native SQL gets no warning.
+- **Not built:** the warning at a part "that takes the date or the time of day of a `timestamptz` without a zone". The build has no types of the columns that an expression names; the names of the editor (M8.2) have them. It would be a check of the editor.
+- The pages *Data parts* ("Times and their zone") and *Generated snippets* have it; `tools/website/a-time-and-its-zone.test.ts` holds them.
+
+**Two things that the round trip showed.** Its helper took the folder off a message by cutting at the last slash, and the text of this `todo` names `Europe/Berlin`; the helper cuts the path at the start now. And a test of AC-10 read checks with PostgreSQL's parser without loading it, which passed or failed by the order of the files: it loads the parser.
+
+Breaks: `tools/break-series/breaks/m7-39-a-time-and-its-zone.json`, seven, all noticed.
+
+With this, M7.39 is built but for AC-16 and AC-17, which wait for question 188, and for the limits that each section names.

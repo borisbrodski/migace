@@ -47,6 +47,10 @@ export function terminalQuestions(terminal: Terminal): Questions {
         async confirmRemoval(what: string) {
             return !/^no?$/i.test((await terminal.ask(`Remove ${what}? Its data is lost. [Y/n] `)).trim());
         },
+        async timeZone(table: string, column: string) {
+            const answer = (await terminal.ask(`In which time zone were the times of ${table}.${column} written? A name such as Europe/Berlin or UTC (empty: decide later): `)).trim();
+            return answer === '' ? undefined : answer;
+        },
         async conversion(table: string, column: string, from: string, to: string) {
             const answer = await expressionOr(['', '?'], terminal, `The type of ${table}.${column} changes from ${from} to ${to}. ` +
                 'Enter converts as PostgreSQL does, an expression is the conversion with using, ? decides later: ');

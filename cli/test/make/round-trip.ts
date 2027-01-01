@@ -20,6 +20,7 @@ export const YES: Questions = {
     confirmRemoval: async () => true,
     conversion: async () => '',
     valueForCheck: async () => undefined,
+    timeZone: async () => 'Europe/Berlin',
 };
 
 export interface RoundTrip {
@@ -161,7 +162,7 @@ async function roundTrip({ database, folders, expected: expectedModels, before: 
         if (!(error instanceof PlanError)) {
             throw error;
         }
-        return { ...result, failure: error.messages.map(message => message.text.replace(/^.*[\\/]/, '')).join('\n'), differences: [], uncovered: [] };
+        return { ...result, failure: error.messages.map(message => message.text.replace(/^\S*[\\/]/, '')).join('\n'), differences: [], uncovered: [] };
     }
     const script = writeScript(plan);
     const run = testData ? await runWithTestData(database, script, plan, SCHEMA, PREFIX) : { ...await runOn(database, script, SCHEMA, PREFIX), coverage: [] };

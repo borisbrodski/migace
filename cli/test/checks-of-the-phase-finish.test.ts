@@ -1,6 +1,10 @@
-import { describe, expect, test } from 'vitest';
+import { loadModule } from 'libpg-query';
+import { beforeAll, describe, expect, test } from 'vitest';
 import type { SchemaModel, Table } from '@openbrod/migace-core';
 import { cannotMakeText, laterChecks, refusedRowsText } from '../src/checks-of-the-phase-finish.js';
+
+// The checks are read with PostgreSQL's parser, which a command loads before it compiles.
+beforeAll(() => loadModule());
 
 const column = (name: string, type = 'integer') => ({ name, type, nullable: true });
 const table = (name: string, columns: string[], checks: Table['checks'] = []): Table =>

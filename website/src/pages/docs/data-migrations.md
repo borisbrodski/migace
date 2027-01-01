@@ -137,6 +137,20 @@ When the four kinds are not enough, write a full condition:
 
 A data part may not call a function or read a view of your own project. These are brought up to date after all snippets, so while a data part runs, the database still has the old ones. The build refuses such a statement. See [Views, functions and triggers](/docs/views-functions-triggers/#snippets-do-not-use-them).
 
+## Times and their zone
+
+A `timestamp` is a day and a time without a zone. A `timestamptz` is a moment. Where a statement turns one into the other, or takes the day or the time of day of a moment, PostgreSQL needs a zone, and takes the one of the session.
+
+A run has a [time zone of its own](/docs/running-migrations/#one-time-zone-whoever-runs-the-script), `UTC` unless the project names another, so the result does not depend on who runs the script. That is still not right where the application wrote its times in another zone. Then say the zone in the statement:
+
+```yaml
+  - created-at-with-zone:
+      native:
+        postgresql: alter table orders alter column created_at type timestamptz using created_at at time zone 'Europe/Berlin'
+```
+
+`mig make` asks for that zone when a column changes between the two types, and writes a `todo` when nobody answers. `mig compile` warns at a part of MigQL that gives a column one of the two types and says no conversion.
+
 ## Data parts are tested on data
 
 The proof loop runs every data part on an older release with rows in it, and on the [test data](/docs/test-data/) of earlier snippets. A data part that only works on an empty table does not pass the build.

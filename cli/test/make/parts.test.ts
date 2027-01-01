@@ -192,6 +192,39 @@ describe('The parts of a changed column', () => {
         expect(questions.asked).toEqual([]);
     });
 
+    // M7.39-AC-07: PostgreSQL converts such a time with the zone of the session. The question that matters is in which zone the times were written.
+    describe('between a time without a zone and a time with one', () => {
+        const created = (type: string) => column('created_at', type);
+        const toZoned: Change = { kind: 'change-type', table: 'orders', column: 'created_at', from: created('timestamp without time zone'), to: created('timestamp with time zone'), wider: true };
+        const zoned = (zone: string | undefined): Questions => ({ ...answers(), timeZone: async () => zone });
+
+        test('the author is asked for the zone of the times, and the part converts with it, in either direction', async () => {
+            expect(await body(toZoned, zoned('Europe/Berlin')))
+                .toEqual([['orders-change-type-created-at', { native: "alter table orders alter column created_at type timestamp with time zone using created_at at time zone 'Europe/Berlin'" }]]);
+            expect(await body({ ...toZoned, from: toZoned.to, to: toZoned.from, wider: false }, zoned('UTC')))
+                .toEqual([['orders-change-type-created-at', { native: "alter table orders alter column created_at type timestamp without time zone using created_at at time zone 'UTC'" }]]);
+        });
+
+        test('without an answer the part has the zone as a ? and a todo that asks for it; the database is never left to take the zone of whoever runs the script', async () => {
+            for (const questions of [zoned(undefined), answers(), answers({ conversions: { 'orders.created_at': '' } })]) {
+                expect(await body(toZoned, questions)).toEqual([['orders-change-type-created-at',
+                    { native: "alter table orders alter column created_at type timestamp with time zone using created_at at time zone '?'" },
+                    'Say in which time zone the times of orders.created_at were written, in place of the question mark in the statement, such as Europe/Berlin or UTC. '
+                    + 'The type changes from timestamp without time zone to timestamp with time zone, and the zone decides which moment each time becomes']]);
+            }
+        });
+
+        test('a precision of the time stays in the type, and nothing is asked for another change of a type', async () => {
+            const precise: Change = { ...toZoned, to: column('created_at', 'timestamp with time zone', '3') };
+            const asked: string[] = [];
+
+            expect((await body(precise, zoned('UTC')))[0][1]).toEqual({ native: "alter table orders alter column created_at type timestamp(3) with time zone using created_at at time zone 'UTC'" });
+            await body({ kind: 'change-type', table: 'customer', column: 'mail', from: mail, to: column('mail', 'integer'), wider: false },
+                { ...answers({ conversions: { 'customer.mail': '' } }), timeZone: async (table, name) => { asked.push(`${table}.${name}`); return 'UTC'; } });
+            expect(asked).toEqual([]);
+        });
+    });
+
     test('with another type: confirmed, or converted with using, or a todo', async () => {
         const change: Change = { kind: 'change-type', table: 'customer', column: 'mail', from: mail, to: column('mail', 'integer'), wider: false };
 
@@ -488,7 +521,7 @@ describe('The parts of sequences, enums, domains and materialized views', () => 
         const sequence = { name: 'numbers', type: 'bigint', start: '1', increment: '1', min: '1', max: '9223372036854775807', cache: '1', cycle: false };
 
         expect((await body({ kind: 'create-sequence', sequence, feeds: 'unknown' }))[1]).toEqual(['numbers-start-behind-the-rows', { native: "select setval('numbers', (select max(?) from ?))" },
-            'Say which key takes its numbers from the new sequence numbers, by the two ? of the statement, its column and its table, so that the sequence starts behind the rows that are there. '
+            'Say which key takes its numbers from the new sequence numbers, by its column and its table in place of the two question marks in the statement, so that the sequence starts behind the rows that are there. '
             + 'Delete this part if no table with rows takes its numbers there']);
     });
 

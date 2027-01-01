@@ -72,6 +72,11 @@ const CASES: Record<string, Case> = {
     'new columns with defaults of every kind': { after: shop([STOCK, `${STOCK}  rating numeric(3, 1) default 0.0,\n  listed_at timestamp not null default now(),\n  visible boolean not null default true,\n` +
         "  lang char(2) default 'en',\n  weight double precision default -1.5,\n  added date default current_date,\n  token uuid default gen_random_uuid(),\n  tags text[] default '{}',\n  facts jsonb,\n  seen timestamp(3) with time zone,\n"]) },
     'a new column whose name is a key word': { after: shop([EMAIL, `${EMAIL}  "right" integer,\n  "where" integer not null,\n  "like" integer default 0,\n  "Mixed Case" integer,\n`]) },
+    // M7.39-AC-07: the times were written in Berlin, and the part says so.
+    'a time that gets a zone, and one that loses it': {
+        before: shop([STOCK, `${STOCK}  listed_at timestamp,\n  sold_at timestamp with time zone,\n`]),
+        after: shop([STOCK, `${STOCK}  listed_at timestamp with time zone,\n  sold_at timestamp,\n`]),
+    },
     // M7.39-AC-15: the sequence that Hibernate names after an entity, for a table that is there.
     'a new sequence for the key of a table that is there': { after: shop(['', 'create sequence book_seq start with 1 increment by 50;']) },
     // M7.39-AC-14: the sequence keeps its position, which a new one would not have.

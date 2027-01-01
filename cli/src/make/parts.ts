@@ -64,6 +64,11 @@ export interface Questions {
     conversion(table: string, column: string, from: string, to: string): Promise<string | undefined>;
     /** A value for a column of a check that a test row does not pass. */
     valueForCheck: CheckQuestion;
+    /**
+     * The time zone in which the times of a column were written, for a column that changes between a time without a
+     * zone and a time with one. Nothing, or no such question at all, where nobody can be asked.
+     */
+    timeZone?(table: string, column: string): Promise<string | undefined>;
 }
 
 /** A part as the functions below build it; the doc, the name and the order come later. */
@@ -545,11 +550,21 @@ async function alterColumn(owner: string, column: string, what: string, change: 
     };
 }
 
+/** The two types of a moment: one that is written without a zone, and one that is a moment everywhere. */
+const ZONED = ['timestamp without time zone', 'timestamp with time zone'];
+
 async function changeType(change: Extract<Change, { kind: 'change-type' }>, questions: Questions): Promise<Draft[]> {
     const { table: owner, column, from, to } = change;
     const [migql, sql] = [`type ${migqlType(to) ?? postgresqlType(to)}`, `type ${postgresqlType(to)}`];
     const sentence = `Changes the type of the column ${owner}.${column} from ${postgresqlType(from)} to ${postgresqlType(to)}.`;
     const needs = { testTable: owner, requires: [KEY.column(owner, column), ...columnNeeds(to)] };
+    // Between a time without a zone and a time with one, PostgreSQL converts with the zone of the session, which is that
+    // of whoever runs the script where nothing else is said. The statement names the zone in which the times were written.
+    if (new Set([from.type, to.type]).size === 2 && [from.type, to.type].every(type => ZONED.includes(type))) {
+        const zone = await questions.timeZone?.(owner, column);
+        const part = await alterColumn(owner, column, 'change-type', undefined, sentence, `${sql} using ${name(column)} at time zone ${literal(zone || '?')}`);
+        return [{ ...part, ...needs, ...(zone ? {} : { todo: TODO.timeZone.text(owner, column, postgresqlType(from), postgresqlType(to)) }) }];
+    }
     if (change.wider) {
         return [{ ...await alterColumn(owner, column, 'widen', migql, sentence, sql), ...needs }];
     }

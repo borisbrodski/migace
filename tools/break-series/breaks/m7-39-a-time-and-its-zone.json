@@ -1,0 +1,47 @@
+{
+    "command": "cd cli && npx vitest run test/make/parts.test.ts test/make/todos.test.ts && cd ../migql && npx vitest run test/plan/a-time-and-its-zone.test.ts",
+    "breaks": [
+        {
+            "name": "zone: a time that gets a zone is converted as PostgreSQL does",
+            "file": "cli/src/make/parts.ts",
+            "text": "    if (new Set([from.type, to.type]).size === 2 && [from.type, to.type].every(type => ZONED.includes(type))) {",
+            "replacement": "    if (false) {"
+        },
+        {
+            "name": "zone: every change of a type asks for a zone",
+            "file": "cli/src/make/parts.ts",
+            "text": "    if (new Set([from.type, to.type]).size === 2 && [from.type, to.type].every(type => ZONED.includes(type))) {",
+            "replacement": "    if (true) {"
+        },
+        {
+            "name": "zone: the part without an answer has no todo",
+            "file": "cli/src/make/parts.ts",
+            "text": "...(zone ? {} : { todo: TODO.timeZone.text(owner, column, postgresqlType(from), postgresqlType(to)) }) }];",
+            "replacement": "}];"
+        },
+        {
+            "name": "zone: the answer is not written into the statement",
+            "file": "cli/src/make/parts.ts",
+            "text": "at time zone ${literal(zone || '?')}`);",
+            "replacement": "at time zone ${literal('?')}`);"
+        },
+        {
+            "name": "zone: the build says nothing of a time that gets a zone",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "                if (found) {\n                    const [, table, column, type] = found;",
+            "replacement": "                if (found && false) {\n                    const [, table, column, type] = found;"
+        },
+        {
+            "name": "zone: the build warns at native SQL too",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "        if (part.entries.some(isDoEntry)) {\n            for (const step of compiled.steps) {\n                const found = /^alter table",
+            "replacement": "        if (true) {\n            for (const step of compiled.steps) {\n                const found = /^alter table"
+        },
+        {
+            "name": "zone: the build names the wrong one of the two types",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "becomes a ${type === 'timestamptz' ? 'timestamp with time zone' : 'timestamp without time zone'}",
+            "replacement": "becomes a ${type !== 'timestamptz' ? 'timestamp with time zone' : 'timestamp without time zone'}"
+        }
+    ]
+}
