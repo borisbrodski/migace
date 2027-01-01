@@ -356,6 +356,43 @@ describe('The model of a schema has an expression in the form in which its text 
         expect(installed.columns.find(column => column.name === 'stars')!.default).toBe('(1 + 1)');
     });
 
+    // The same list of values in the two other places that hold an expression of a table.
+    describe('a computed column and an index on an expression', () => {
+        const LIST = "place in ('HALL', 'CELLAR')";
+        const AS_LOADED = "((place)::text = ANY ((ARRAY['HALL'::character varying, 'CELLAR'::character varying])::text[]))";
+        const shelf = (expression: string) => `create table shelf (id bigint primary key, place varchar(10) not null, known boolean generated always as (${expression}) stored)`;
+        const index = (expression: string) => `create index ix_known on shelf ((${expression}), id)`;
+
+        test('a computed column reads the same after an install and after a load', async () => {
+            const [installed, loaded] = [await shelfOf(shelf(LIST)), await shelfOf(shelf(AS_LOADED))];
+            const generated = (table: typeof installed) => table.columns.find(column => column.name === 'known')!.generated;
+
+            expect(generated(installed)).toBe(STAYS);
+            expect(generated(loaded)).toBe(STAYS);
+        });
+
+        test('two computed columns of one table are both read so: what tries the first is gone before the second is tried', async () => {
+            const table = await shelfOf(`create table shelf (id bigint primary key, place varchar(10) not null, known boolean generated always as (${LIST}) stored, `
+                + `unknown boolean generated always as (not (${LIST})) stored)`);
+
+            expect(table.columns.filter(column => column.generated !== undefined).map(column => column.generated)).toEqual([STAYS, `(NOT ${STAYS})`]);
+        });
+
+        test('an index on an expression reads the same too, with its other columns in their order', async () => {
+            const [installed, loaded] = [await shelfOf(shelf(LIST), index(LIST)), await shelfOf(shelf(AS_LOADED), index(AS_LOADED))];
+
+            expect(installed.indexes).toEqual([{ name: 'ix_known', unique: false, method: 'btree', columns: [`(${STAYS})`, 'id'] }]);
+            expect(loaded.indexes).toEqual(installed.indexes);
+        });
+
+        test('an index of plain columns and a computed column that PostgreSQL does not change are as they were', async () => {
+            const table = await shelfOf('create table shelf (id bigint primary key, place varchar(10) not null, twice bigint generated always as (id * 2) stored)', 'create index ix_place on shelf (place desc, id)');
+
+            expect(table.indexes[0].columns).toEqual(['place DESC', 'id']);
+            expect(table.columns.find(column => column.name === 'twice')!.generated).toBe('(id * 2)');
+        });
+    });
+
     // Found by the tester on 1 January 2027: the first baseline of a project with such a view could never be proven.
     describe('a view with a list of values', () => {
         const SHELF = 'create table shelf (id bigint primary key, place varchar(10) not null)';

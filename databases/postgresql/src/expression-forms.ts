@@ -1,4 +1,5 @@
 import type { Database, SchemaModel, Table } from '@openbrod/migace-core';
+import { indexColumns } from './schema-reader.js';
 
 /**
  * The forms of an expression (M7.29-AC-18). PostgreSQL does not keep what an author wrote: it keeps a tree and prints
@@ -13,7 +14,8 @@ import type { Database, SchemaModel, Table } from '@openbrod/migace-core';
  * An expression that cannot be read alone keeps its text: nothing is known about its other forms.
  */
 
-export type ExpressionKind = 'check' | 'condition' | 'default';
+/** `generated` is the expression of a computed column; `index` the columns and expressions of an index, as its definition lists them. */
+export type ExpressionKind = 'check' | 'condition' | 'default' | 'generated' | 'index';
 
 /** Every form of an expression, by the columns of its table, its kind and its first text. The forms do not depend on the database that is asked. */
 const KNOWN = new Map<string, string[]>();
@@ -41,6 +43,22 @@ async function readBack(database: Database, kind: ExpressionKind, text: string, 
         await database.send('drop index pg_temp.migace_form');
         return String(row.text);
     }
+    if (kind === 'generated') {
+        // The table of the session has the column as a plain one: the expression is tried on a column of its type beside it.
+        const [{ type }] = await database.query(`select format_type(a.atttypid, a.atttypmod) as type from pg_attribute a where a.attrelid = '${scratch}'::regclass and a.attname = $1`, [column]);
+        await database.send(`alter table ${scratch} add column migace_form ${String(type)} generated always as (${text}) stored`);
+        const [row] = await database.query(`select pg_get_expr(d.adbin, d.adrelid) as text from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
+            where d.adrelid = '${scratch}'::regclass and a.attname = 'migace_form'`);
+        await database.send(`alter table ${scratch} drop column migace_form`);
+        return String(row.text);
+    }
+    if (kind === 'index') {
+        // `column` is the access method here. The text is the list of the index, and comes back as the list of its definition.
+        await database.send(`create index migace_form on ${scratch} using ${column} (${text})`);
+        const [row] = await database.query("select pg_get_indexdef('pg_temp.migace_form'::regclass) as text");
+        await database.send('drop index pg_temp.migace_form');
+        return indexColumns(String(row.text)).join(', ');
+    }
     await database.send(`alter table ${scratch} alter column ${quoted(column)} set default ${text}`);
     const [row] = await database.query(`select pg_get_expr(d.adbin, d.adrelid) as text from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum
         where d.adrelid = '${scratch}'::regclass and a.attname = $1`, [column]);
@@ -52,6 +70,9 @@ async function readBack(database: Database, kind: ExpressionKind, text: string, 
  * The model with every check, every condition of an index and every default of its tables, and the query of every
  * view and materialized view, in the form in which the text stays. Every form on the way is kept, for the description of a schema.
  */
+/** What beside its text tells one expression of a table from another: the column of a default and of a computed column, the method of an index. */
+const keyed = (each: { kind: ExpressionKind, column: string }) => (each.kind === 'check' || each.kind === 'condition' ? '' : each.column);
+
 export async function withStayingExpressions(database: Database, schema: string, model: SchemaModel): Promise<SchemaModel> {
     const tables: Table[] = [];
     for (const table of model.tables) {
@@ -59,8 +80,11 @@ export async function withStayingExpressions(database: Database, schema: string,
             ...table.checks.map(check => ({ kind: 'check' as const, text: check.expression, column: '' })),
             ...(table.columns.length === 0 ? [] : table.indexes.flatMap(index => (index.condition === undefined ? [] : [{ kind: 'condition' as const, text: index.condition, column: table.columns[0].name }]))),
             ...table.columns.flatMap(column => (column.default === undefined ? [] : [{ kind: 'default' as const, text: column.default, column: column.name }])),
+            ...table.columns.flatMap(column => (column.generated === undefined ? [] : [{ kind: 'generated' as const, text: column.generated, column: column.name }])),
+            // An index of plain columns has nothing that could be read another way.
+            ...table.indexes.flatMap(index => (index.columns.some(each => each.includes('(')) ? [{ kind: 'index' as const, text: index.columns.join(', '), column: index.method }] : [])),
         ];
-        const unknown = wanted.filter(each => !KNOWN.has(keyOf(table, each.kind, each.text, each.kind === 'default' ? each.column : '')));
+        const unknown = wanted.filter(each => !KNOWN.has(keyOf(table, each.kind, each.text, keyed(each))));
         if (unknown.length > 0) {
             await database.send(`drop table if exists pg_temp.${SCRATCH}; create temp table ${SCRATCH} (like ${quoted(schema)}.${quoted(table.name)})`);
             try {
@@ -78,7 +102,7 @@ export async function withStayingExpressions(database: Database, schema: string,
                         // An expression that this database cannot read alone: its text is all that is known, and the scratch table starts anew.
                         await database.send(`drop table if exists pg_temp.${SCRATCH}; create temp table ${SCRATCH} (like ${quoted(schema)}.${quoted(table.name)})`);
                     }
-                    KNOWN.set(keyOf(table, each.kind, each.text, each.kind === 'default' ? each.column : ''), forms);
+                    KNOWN.set(keyOf(table, each.kind, each.text, keyed(each)), forms);
                 }
             } finally {
                 await database.send(`drop table if exists pg_temp.${SCRATCH}`);
@@ -87,9 +111,18 @@ export async function withStayingExpressions(database: Database, schema: string,
         const staying = (kind: ExpressionKind, text: string, column = '') => KNOWN.get(keyOf(table, kind, text, column))?.at(-1) ?? text;
         tables.push({
             ...table,
-            columns: table.columns.map(column => (column.default === undefined ? column : { ...column, default: staying('default', column.default, column.name) })),
+            columns: table.columns.map(column => ({
+                ...column,
+                ...(column.default === undefined ? {} : { default: staying('default', column.default, column.name) }),
+                ...(column.generated === undefined ? {} : { generated: staying('generated', column.generated, column.name) }),
+            })),
             checks: table.checks.map(check => ({ ...check, expression: staying('check', check.expression) })),
-            indexes: table.indexes.map(index => (index.condition === undefined ? index : { ...index, condition: staying('condition', index.condition) })),
+            indexes: table.indexes.map(index => ({
+                ...index,
+                // The list of an index is read back as a whole, and cut into its columns as the reader cuts a definition.
+                ...(index.columns.some(each => each.includes('(')) ? { columns: indexColumns(` USING x (${staying('index', index.columns.join(', '), index.method)})`) } : {}),
+                ...(index.condition === undefined ? {} : { condition: staying('condition', index.condition) }),
+            })),
         });
     }
     // The query of a view and of a materialized view has such expressions too. It is sent through a view of the session.

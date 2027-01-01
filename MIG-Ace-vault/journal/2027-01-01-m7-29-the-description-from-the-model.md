@@ -62,3 +62,11 @@ Found by the tester on 1 January ([finding](../test-findings/2027-01-01-view-wit
 Not covered yet: a computed column, the expressions of an index that is built on one, and a trigger with a condition, which the finding also names.
 
 Tests: three in `databases/postgresql/test/proof.test.ts`. Breaks: `tools/break-series/breaks/m7-29-the-query-of-a-view.json`, three, all noticed; a fourth, that a query is read back once only, was taken out: no case is known in which the second reading gives another text, and the loop of four is a safeguard.
+
+## A computed column and an index on an expression
+
+The two places that the view change had left. The expression of a computed column is tried on a column of its type beside it in the table of the session, which has the computed column as a plain one. The list of an index that has an expression is read back as a whole, from an index of the same method on that table, and cut into its columns as the reader cuts a definition (`indexColumns` of the reader). An index of plain columns is not tried: nothing in it can be read another way.
+
+Still not read so: a trigger with a condition.
+
+Tests: four more in `databases/postgresql/test/proof.test.ts`. Breaks: two more entries in `tools/break-series/breaks/m7-29-the-query-of-a-view.json`, both noticed. A third, that the column which tries a computed expression stays in the table of the session, cannot be noticed: the next trip then fails, and the table of the session is made anew; the entry was taken out, and a test with two computed columns of one table stays.

@@ -18,6 +18,18 @@
             "file": "databases/postgresql/src/expression-forms.ts",
             "text": "                    await database.send(`drop view pg_temp.${SCRATCH}_view`);\n",
             "replacement": ""
+        },
+        {
+            "name": "forms: a computed column keeps the form of its first reading",
+            "file": "databases/postgresql/src/expression-forms.ts",
+            "text": "                ...(column.generated === undefined ? {} : { generated: staying('generated', column.generated, column.name) }),\n",
+            "replacement": ""
+        },
+        {
+            "name": "forms: an index on an expression keeps the form of its first reading",
+            "file": "databases/postgresql/src/expression-forms.ts",
+            "text": "...(index.columns.some(each => each.includes('(')) ? { columns: indexColumns(` USING x (${staying('index', index.columns.join(', '), index.method)})`) } : {}),\n",
+            "replacement": "\n"
         }
     ]
 }

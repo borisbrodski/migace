@@ -173,7 +173,7 @@ function index(row: Row): Index {
  * The columns or expressions of an index, as PostgreSQL writes them in the definition of the index:
  * `CREATE INDEX … USING btree (customer_id, created_at DESC)`. This form keeps the order and the operator class.
  */
-function indexColumns(definition: string): string[] {
+export function indexColumns(definition: string): string[] {
     const start = definition.indexOf('(', definition.indexOf(' USING '));
     const parts: string[] = [];
     let depth = 0;
