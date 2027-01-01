@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# wrong-database.sh — the script of one product is sent to the database of another. Is it refused, and does the owner come back?
+#   MIG=<mig.mjs> RUNNER=<migace-runner> [POSTGRESQL=18] wrong-database.sh
+# The toy shop is installed at its first release, which ran no snippet. The bookshop comes with its first release, with one that adds a table, and with a dry run.
+set -uo pipefail; HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; PG="$HERE/../ground/pg.sh"; NAME="wrong-$$"; W="$(mktemp -d)"; trap '"$PG" down "$NAME" > /dev/null; rm -r "$W"' EXIT
+"$PG" up "$NAME" "${POSTGRESQL:-18}" > /dev/null || exit 1; export MIGACE_PASSWORD; MIGACE_PASSWORD="$("$PG" password "$NAME")"; n=0
+project() { mkdir -p "$W/$1/schema" "$W/$1/migrations"; cd "$W/$1" || exit 1; printf 'dialects: [ postgresql ]\nname: %s\n' "$1" > migace.yaml; echo "$2" > schema/101.sql; node "$MIG" baseline "$3" --no-llm > /dev/null; node "$MIG" release "$3" > /dev/null; mkdir -p "$W/$1-1" "$W/$1-2"; node "$MIG" compile --output "$W/$1-1/s.sql" > /dev/null; }
+project toyshop 'create table toy (id bigint primary key);' 9.0.0; project bookshop 'create table book (id bigint primary key);' 1.0.0; echo 'create table shelf (id bigint primary key);' >> schema/101.sql; node "$MIG" make --batch --no-llm > /dev/null; node "$MIG" release 1.1.0 > /dev/null; node "$MIG" compile --output "$W/bookshop-2/s.sql" > /dev/null
+run() { "$RUNNER" "$@" --url "$URL" --user postgres 2>&1 | grep -vE 'JAVA_TOOL|time zone|will change'; return "${PIPESTATUS[0]}"; }
+for try in 'bookshop-1 --yes' 'bookshop-2 --yes' 'bookshop-1 --dry-run'; do set -- $try; n=$((n + 1)); "$PG" psql "$NAME" -Xqc "create database w$n" < /dev/null; URL="$("$PG" url "$NAME" "w$n")"; run migrate --yes --install "$W/toyshop-1/s.sql" > /dev/null; echo "### the script $1 $2 on the database of the toy shop"
+    run migrate "$2" "$W/$1/s.sql" | cut -c1-200 | sed 's/^/  /'; echo "  exit ${PIPESTATUS[0]}"; run check "$W/toyshop-1/s.sql" > /dev/null && echo "  the toy shop starts" || echo "  THE TOY SHOP DOES NOT START"; run migrate --yes "$W/toyshop-1/s.sql" > "$W/out" && echo "  its own script brings it back" || echo "  ITS OWN SCRIPT IS REFUSED: $(grep -m1 -oE 'This database has run[^.]*' "$W/out")"; done

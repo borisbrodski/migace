@@ -40,3 +40,14 @@ A smaller help than the setting would do for a start: `mig test` has both databa
 ## The scenario as data
 
 `tests/field/conditions/reference-rows.sh forgotten`, `… not-listed`, `… as-the-page-says`; three more ways are there for the day on which the setting is built.
+
+**Tried again on 24df3e3 (M7.39-AC-12), 2027-01-01:** the case of the finding is right: `mig test` warns, and the warning says what to write and where. *Configuration* and *New and existing databases* no longer promise `reference-tables`. I asked it 23 times (`tests/field/values/rows-of-a-new.mjs`):
+
+| | |
+|---|---|
+| **Warns, and should** | rows by MigQL and by `native`, into a new and into an old table, `on conflict do nothing`, a name in quotes |
+| **Silent, and should be** | the rows are in `schema/` too, or some of them; copied from a table of the application; a table that goes again; a helper table; the words in a comment or in a text |
+| **Silent, and the new database has no rows** | `insert into public.state`; `INSERT INTO STATE` in capitals; `insert … select 'new', 'New'` and `select * from (values …)`; `merge`; a `do` block; `create table … as`; **a table that a later part renames** |
+| Warns without need | rows that a later part deletes again; an insert with a `when` that is false in a new database |
+
+The two that a careful developer meets: the schema in front of the name, which is what one writes in `native`, and the rename. In both the sentence of the page, "inserts rows with fixed values into a table", is fulfilled and the warning stays away.
