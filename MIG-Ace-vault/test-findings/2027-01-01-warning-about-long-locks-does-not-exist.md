@@ -43,6 +43,8 @@ status: new
 
 The one place that says it is the comment in the script, for the administrator: "a new type rewrites the table and its indexes unless the old values fit as they are". The developer who could still change it sees it only when they hover over the part.
 
+The comparison with other tools says it as well: "Warnings about long table locks: Yes, with measured durations", in a table in which Flyway and Atlas get less for what they have, and "the lock warnings are part of the tool".
+
 ## How often
 
 Always.
