@@ -54,11 +54,12 @@ An error would be too much, since many applications never delete such a row. A w
 
 `node tests/field/values/both-write.mjs split-and-the-old-version-deletes new-table-and-the-old-version-deletes split-and-deletes-cascade split-and-deletes-reference-in-finish`
 
-**Tried again on 662d64d (M7.39-AC-11), 2027-01-01:** the note is there, and it is right in twelve of fourteen forms. I held it against what a delete of the older version does on PostgreSQL 17 after `start` (`tests/field/values/deletes.mjs`): `no action`, `restrict`, deferred, a key in a part of its own, a join table, a new column of an old table, a delete that reaches the order through a cascade; no word for `cascade`, for a table that refers to itself, and for a new table below a new one.
+**Tried again on 662d64d (M7.39-AC-11), 2027-01-01:** the note is there, and it is right in eleven of fourteen forms. I held it against what a delete of the older version does on PostgreSQL 17 after `start` (`tests/field/values/deletes.mjs`): `no action`, `restrict`, deferred, a key in a part of its own, a join table, a new column of an old table, a delete that reaches the order through a cascade; no word for `cascade`, for a table that refers to itself, and for a new table that refers to a new one without an old one above it.
 
-Two forms still stop the delete, without a word:
+Three forms still stop the delete, without a word:
 
 - **`on delete set null` on a column that is mandatory.** `null value in column "order_id" of relation "shipment" violates not-null constraint`. This is the one to care about: the note recommends `"on delete cascade" or "on delete set null" lets it`. Whoever follows the second half on a `not null` column loses the note and keeps the error.
+- **Two levels.** `shipment` refers to `orders` with `on delete cascade`, and a new table `line` refers to `shipment` with `no action`. The delete of the order takes the shipment along, and the line stops it: `update or delete on table "shipment" violates foreign key constraint "l_s" on table "line"`. A developer who follows the first half of the advice at `shipment` gets here as soon as a shipment has something below it.
 - `on delete set default`, where the default names a row that is not there: `violates foreign key constraint "s_o"`. Rare.
 
-PostgreSQL takes both keys without an objection.
+PostgreSQL takes all these keys without an objection.
