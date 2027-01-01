@@ -85,3 +85,12 @@ The table: `PAUSE_MS=50 node tests/field/t3/deadlocks.mjs 1.1.0 2.0.0 book cart 
 ## Tried again
 
 Tried again on 2026-12-31, commit `feb0f8b`, product as of `c0b5d4a`, with part one of M7.28. **It still holds:** both victims in the small scenario, and with 20,000 rows, 515 transactions a second, in the order of a cart: the rename failed nine times before the tenth start went through and cost the application 15 transactions; the data part failed once and cost 3.
+
+**Tried again on b268470, 2027-01-01:** right. In the small scenario both commit now: the application after 0.3 s and after 1.5 s, and `start` with "Done: 3 steps ran." The table, eight plays with 20,000 rows, 30 sessions and about 500 transactions a second, in the order of a cart and of the ids: no deadlock, no failed transaction, every `start` and `finish` through at the first try (before: nine failed starts and 15 lost transactions). Harder ones:
+
+| | `start` | The longest transaction of the application during `start` |
+|---|---|---|
+| 30 sessions without a pause, 3,850 transactions a second, order of a cart | 9.2 s and 8.3 s | 557 ms and 543 ms |
+| one row, or three, that every transaction of 8 sessions changes | 0.7 s, 0.7 s, 2.5 s | 387 ms, 258 ms, 1754 ms (658 ms without a migration) |
+
+Where eight sessions changed three rows in any order, `start` did not come through in the two minutes that I gave it. I do not count that: such an application runs into deadlocks with itself all the time.
