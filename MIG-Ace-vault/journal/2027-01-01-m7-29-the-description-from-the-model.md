@@ -96,3 +96,7 @@ For a project whose schema is not in the search path of its database, the model 
 The other half of AC-20, the same list as settings of the function of the script (`create function … set datestyle = …`), comes with the procedure (AC-05).
 
 Breaks: `tools/break-series/breaks/m7-29-the-fixed-settings.json`, four, all noticed.
+
+## AC-04 is a question
+
+Before `mig compile` was changed, the coder looked at what holds it today: `cli/test/no-database-engine.test.ts` says that it loads no database engine, and the test of the installed package that it takes two seconds at most for the bookshop. Both are decisions (M7.4, M9.1). The description in the script needs the model of `schema/`, which only a database gives. So where the description comes from is question 190, with four ways and the recommendation to make it a committed file that `mig test` writes and checks and `mig compile` reads. The procedure of AC-05 does not depend on the answer and is next.
