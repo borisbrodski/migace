@@ -1,0 +1,6 @@
+{
+  "doc": "A field with an enum gets another name, and the enum a constant.",
+  "same": {
+    "Orders.status": "Orders.state"
+  }
+}

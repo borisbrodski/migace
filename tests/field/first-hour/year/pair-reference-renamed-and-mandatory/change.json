@@ -1,0 +1,15 @@
+{
+  "doc": "A reference gets another name and becomes mandatory.",
+  "same": {
+    "Book.author": "Book.writer"
+  },
+  "edits": [
+    [
+      "set writer_id = \\? where",
+      "set writer_id = (select min(id) from author) where"
+    ]
+  ],
+  "expect": {
+    "Book.writer": "v ?? \"#1\""
+  }
+}

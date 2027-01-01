@@ -1,0 +1,8 @@
+{
+  "doc": "Two entities, one of which refers to the other, get other names.",
+  "same": {
+    "Author": "Writer",
+    "Book": "Novel",
+    "Book.author": "Novel.writer"
+  }
+}

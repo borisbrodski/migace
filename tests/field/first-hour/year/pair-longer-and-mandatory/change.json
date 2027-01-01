@@ -1,0 +1,12 @@
+{
+  "doc": "A field gets a longer type and becomes mandatory.",
+  "edits": [
+    [
+      "set mail = \\? where",
+      "set mail = 'unknown' where"
+    ]
+  ],
+  "expect": {
+    "Customer.mail": "v ?? \"unknown\""
+  }
+}

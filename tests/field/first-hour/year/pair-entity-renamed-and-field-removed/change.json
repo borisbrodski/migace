@@ -1,0 +1,6 @@
+{
+  "doc": "An entity gets another name and loses a field.",
+  "same": {
+    "Customer": "Client"
+  }
+}

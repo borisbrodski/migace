@@ -1,0 +1,6 @@
+{
+  "doc": "A field gets another name, and a new field of the same type takes the old one.",
+  "same": {
+    "Customer.note": "Customer.internalNote"
+  }
+}
