@@ -1,0 +1,17 @@
+{
+    "command": "cd migql && npx vitest run test/script/archive.test.ts test/script/dry-run.test.ts && cd ../clients/java && ./gradlew test --tests '*MainCommandsTest*' -q",
+    "breaks": [
+        {
+            "name": "dry: a dry run does not ask whether the database is too old",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "or (not ${DRY} and nullif(current_setting('migace.run'), '') is null) then",
+            "replacement": "or nullif(current_setting('migace.run'), '') is null then"
+        },
+        {
+            "name": "dry: status ends well where a run would stop",
+            "file": "clients/java/src/main/java/org/openbrod/migace/Status.java",
+            "text": "            return stops != null && !further ? 1 : 0;",
+            "replacement": "            return 0;"
+        }
+    ]
+}

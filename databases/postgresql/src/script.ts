@@ -416,7 +416,10 @@ declare
     v_missing text;
     v_message text;
 begin
-    if current_setting('migace.failed') <> '' or nullif(current_setting('migace.run'), '') is null then
+    -- A dry run has no run of its own and asks all the same: somebody who looks before an upgrade learns here, and not
+    -- in the evening of the upgrade, that there is a release to install in between. The dry run of an install ends
+    -- before this point.
+    if current_setting('migace.failed') <> '' or (not ${DRY} and nullif(current_setting('migace.run'), '') is null) then
         return;
     end if;
     if current_setting('migace.mode') = 'install' then
@@ -1042,6 +1045,15 @@ begin
         -- refusal: another session
         raise exception '%', '${ANOTHER_SESSION}' || ${stayedIn(LEFT_BEHIND)};
     end if;
+    -- A session of its own never holds the lock of a run at this moment. One that a pooler shares with another run
+    -- does, and PostgreSQL would give the lock to it a second time. The lock stays with the run that took it. A dry run
+    -- is asked too: it says what the run would say.
+    if exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid() and l.database = (select oid from pg_database where datname = current_database())
+            and l.classid = 1296648001 and l.objid = quote_ident(${RUN_SCHEMA})::regnamespace::oid and l.objsubid = 1) then
+        -- refusal: a session that a pooler shares
+        perform set_config('migace.failed', '${SHARED_SESSION}', false);
+        return;
+    end if;
     -- A dry run changes nothing, so it does not keep a run away: it takes the lock in the shared form, which a run
     -- that goes on refuses, and then it says so and ends.
     if ${DRY} then
@@ -1051,14 +1063,6 @@ begin
         else
             perform set_config('migace.lock_taken', 'yes', false);
         end if;
-        return;
-    end if;
-    -- A session of its own never holds the lock of a run at this moment. One that a pooler shares with another run
-    -- does, and PostgreSQL would give the lock to it a second time. The lock stays with the run that took it.
-    if exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid() and l.database = (select oid from pg_database where datname = current_database())
-            and l.classid = 1296648001 and l.objid = quote_ident(${RUN_SCHEMA})::regnamespace::oid and l.objsubid = 1) then
-        -- refusal: a session that a pooler shares
-        perform set_config('migace.failed', '${SHARED_SESSION}', false);
         return;
     end if;
     while not pg_try_advisory_lock(${LOCK_KEY}) loop

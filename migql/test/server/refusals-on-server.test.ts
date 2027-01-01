@@ -118,10 +118,27 @@ async function theNextStepGoesThrough({ database, next, kind }: Release): Promis
     expect(step.failed).toBe(false);
 }
 
-/** Plays a refusal on a database at a release and holds what the criterion says. */
-async function changesNothing(release: Release, refused: () => Promise<Ended>, says: string | RegExp): Promise<void> {
+/** The parameters that make a run a dry run. */
+const DRY = { dry_run: 'yes' };
+const written = (database: string) => rows(database, 'select (select count(*) from mig_run)::integer as runs, (select count(*) from mig_log)::integer as lines');
+
+/**
+ * Plays a refusal on a database at a release and holds what the criterion says. `refused` makes the run with the
+ * parameters that it is given besides its own. M7.40-AC-11: the dry run of the same run comes first, says the same
+ * refusal, fails as the run does, and writes nothing at all, not even a run or a line of the log.
+ */
+async function changesNothing(release: Release, refused: (more: Record<string, string>) => Promise<Ended>, says: string | RegExp, dryRun: 'as the run' | 'not played' = 'as the run'): Promise<void> {
     const before = await everything(release.database);
-    const ended = await refused();
+    if (dryRun === 'as the run') {
+        const nothingWritten = await written(release.database);
+        const dry = await refused(DRY);
+        expect(dry.said).toMatch(says);
+        expect(dry.said).not.toMatch(/would run|would be tried/);
+        expect(dry.failed).toBe(true);
+        expect(await everything(release.database)).toEqual(before);
+        expect(await written(release.database)).toEqual(nothingWritten);
+    }
+    const ended = await refused({});
     expect(ended.said).toMatch(says);
     expect(ended.failed).toBe(true);
     expect(await everything(release.database)).toEqual(before);
@@ -133,37 +150,37 @@ async function changesNothing(release: Release, refused: () => Promise<Ended>, s
 /** The refusals that this file plays on a database at a release, each by both ways and for both kinds of project unless it says otherwise. */
 const PLAYS: Partial<Record<keyof typeof REFUSALS, { kinds?: Kind[], ways?: Way[], play(release: Release, way: Way): Promise<void> }>> = {
     'a parameter that is not known': {
-        play: (release, way) => changesNothing(release, () => by(way, release.database, release.next, { lock_timout: '1s' }), 'The parameter "lock_timout" is unknown.'),
+        play: (release, way) => changesNothing(release, more => by(way, release.database, release.next, { lock_timout: '1s', ...more }), 'The parameter "lock_timout" is unknown.'),
     },
     'a value that a parameter does not take': {
-        play: (release, way) => changesNothing(release, () => by(way, release.database, release.next, { dry_run: 'perhaps' }), 'The parameter dry_run is "perhaps". It takes yes or no.'),
+        play: (release, way) => changesNothing(release, () => by(way, release.database, release.next, { dry_run: 'perhaps' }), 'The parameter dry_run is "perhaps". It takes yes or no.', 'not played'),
     },
     // A runner names every parameter that it sets: only a person with psql can forget the list.
     'a setting that migace.parameters does not name': {
         ways: ['psql'],
-        play: release => changesNothing(release, async () => psql(release.database, release.next.file, ['migace.parameters=schema', 'migace.schema=public', 'migace.lock_timeout=1s']), 'The setting migace.lock_timeout has a value, and migace.parameters does not name it.'),
+        play: release => changesNothing(release, async more => psql(release.database, release.next.file, [`migace.parameters=${['schema', ...Object.keys(more)].join(',')}`, 'migace.schema=public', 'migace.lock_timeout=1s', ...Object.entries(more).map(([name, value]) => `migace.${name}=${value}`)]), 'The setting migace.lock_timeout has a value, and migace.parameters does not name it.'),
     },
     'a parameter without a value': {
         ways: ['psql'],
-        play: release => changesNothing(release, async () => psql(release.database, release.next.file, ['migace.parameters=schema,lock_timeout', 'migace.schema=public']), 'The parameter lock_timeout is named in migace.parameters, and the setting migace.lock_timeout has no value.'),
+        play: release => changesNothing(release, async more => psql(release.database, release.next.file, [`migace.parameters=${['schema', 'lock_timeout', ...Object.keys(more)].join(',')}`, 'migace.schema=public', ...Object.entries(more).map(([name, value]) => `migace.${name}=${value}`)]), 'The parameter lock_timeout is named in migace.parameters, and the setting migace.lock_timeout has no value.'),
     },
     // The session holds the lock of a run already, as a session does that a pooler gave to two runs.
     'a session that a pooler shares': {
-        play: (release, way) => changesNothing(release, () => by(way, release.database, release.next, {},
+        play: (release, way) => changesNothing(release, more => by(way, release.database, release.next, more,
             ["select pg_advisory_lock((1296648001::bigint << 32) | 'public'::regnamespace::oid::bigint)"]), 'Another run of a migration script works in this same session of the database'),
     },
     'an older script': {
         play: async (release, way) => {
             const older = await packed({}, TABLES.replace(', seen integer', ''), { release: '1.3.0' }, release.kind === 'with phases' ? { ha: true } : {});
             // The installed release names 1.3.0 among the releases before it only when it was built so: here the ledger decides, which has a snippet that 1.3.0 never had.
-            await changesNothing(release, () => by(way, release.database, older, {}), 'This database has run the snippet 20260301-0900-first, which this script does not have.');
+            await changesNothing(release, more => by(way, release.database, older, more), 'This database has run the snippet 20260301-0900-first, which this script does not have.');
         },
     },
     'an extension that the database does not have': {
         play: async (release, way) => {
             const needs = await packed({ ...FIRST, ...SECOND }, `create extension if not exists no_such_extension_of_the_tests;\n${TABLES_OF_THE_NEXT}`, { release: '1.5.1' },
                 release.kind === 'with phases' ? { ha: true, compatible: [release.installed.fingerprint] } : {});
-            await changesNothing(release, () => by(way, release.database, needs, release.kind === 'with phases' ? { phase: 'start' } : {}), 'The schema needs the extension no_such_extension_of_the_tests, which this database does not have.');
+            await changesNothing(release, more => by(way, release.database, needs, { ...(release.kind === 'with phases' ? { phase: 'start' } : {}), ...more }), 'The schema needs the extension no_such_extension_of_the_tests, which this database does not have.');
         },
     },
     'a database that is too old': {
@@ -175,14 +192,21 @@ const PLAYS: Partial<Record<keyof typeof REFUSALS, { kinds?: Kind[], ways?: Way[
             const folder = temporaryFolder('migace-refusal-');
             fs.writeFileSync(path.join(folder, 'migration-script-pg.sql'), script);
             const tooNew: Packed = { file: path.join(folder, 'migration-script-pg.sql'), script, fingerprint: fingerprintOf(script)! };
-            await changesNothing(release, () => by(way, release.database, tooNew, ha ? { phase: 'start' } : {}), 'This database is older than the oldest version that this version of the application can upgrade');
+            // M7.40-AC-11: the Java runner says it before the upgrade too, with the release to install first, and ends with the code of a run that stopped.
+            if (hasJdk && way === 'the runner') {
+                const dry = spawnSync('java', programArguments(server().connection(release.database), release.database, [...(ha ? ['--phase', 'start'] : []), '--param', 'dry_run=yes', tooNew.file]), { encoding: 'utf8' });
+                expect(dry.stdout + dry.stderr).toContain('its ledger does not have the snippet 20250101-0900-archived-long-ago, which is archived. Install an older version of the application first');
+                expect(dry.stdout).not.toContain('would run');
+                expect(dry.status).toBe(1);
+            }
+            await changesNothing(release, more => by(way, release.database, tooNew, { ...(ha ? { phase: 'start' } : {}), ...more }), 'This database is older than the oldest version that this version of the application can upgrade');
             expect(await rows(release.database, "select outcome from mig_run where outcome = 'refused'")).toEqual([{ outcome: 'refused' }]);
         },
     },
     'a phase that is not allowed': {
         kinds: ['with phases'],
         play: async (release, way) => {
-            await changesNothing(release, () => by(way, release.database, release.next, { phase: 'finish' }), 'runs after its phase start, and start has not run here');
+            await changesNothing(release, more => by(way, release.database, release.next, { phase: 'finish', ...more }), 'runs after its phase start, and start has not run here');
             expect(await rows(release.database, "select outcome from mig_run where outcome = 'refused'")).toEqual([{ outcome: 'refused' }]);
         },
     },

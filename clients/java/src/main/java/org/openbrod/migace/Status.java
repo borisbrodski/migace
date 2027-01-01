@@ -216,7 +216,9 @@ final class Status {
                 }
                 sayDecided(parts, host.out);
             }
-            return 0;
+            // A run would stop, so the command ends as that run would. A database that has been further than the script
+            // is no stop of this kind: there is nothing to run, and the check says whether the application can work.
+            return stops != null && !further ? 1 : 0;
         } catch (FingerprintFile.Unreadable e) {
             err.println("The fingerprint file " + fingerprintFile + " " + e.getMessage());
             return 1;

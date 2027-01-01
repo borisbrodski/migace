@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:cc3f76d40586e58f7a158f17526d151c844ea5fbddd8172d78898f58a8a220dc
+-- @migace fingerprint s1:4ef74235f47d6f3b9f8b01c50a6f3b273d6b52e9d9c7bfd601548d8c6ca3b866
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -163,6 +163,15 @@ begin
             and l.database = (select oid from pg_database where datname = current_database())
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'))) end;
     end if;
+    -- A session of its own never holds the lock of a run at this moment. One that a pooler shares with another run
+    -- does, and PostgreSQL would give the lock to it a second time. The lock stays with the run that took it. A dry run
+    -- is asked too: it says what the run would say.
+    if exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid() and l.database = (select oid from pg_database where datname = current_database())
+            and l.classid = 1296648001 and l.objid = quote_ident(current_setting('migace.run_schema'))::regnamespace::oid and l.objsubid = 1) then
+        -- refusal: a session that a pooler shares
+        perform set_config('migace.failed', 'Another run of a migration script works in this same session of the database: the session held the lock of a run before this run asked for it. That happens behind a pooler in transaction mode, which gives every transaction a session that others use too. This run changed nothing. Connect to the server itself, or through a pooler in session mode, and start the run again.', false);
+        return;
+    end if;
     -- A dry run changes nothing, so it does not keep a run away: it takes the lock in the shared form, which a run
     -- that goes on refuses, and then it says so and ends.
     if current_setting('migace.dry') = 'yes' then
@@ -172,14 +181,6 @@ begin
         else
             perform set_config('migace.lock_taken', 'yes', false);
         end if;
-        return;
-    end if;
-    -- A session of its own never holds the lock of a run at this moment. One that a pooler shares with another run
-    -- does, and PostgreSQL would give the lock to it a second time. The lock stays with the run that took it.
-    if exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.pid = pg_backend_pid() and l.database = (select oid from pg_database where datname = current_database())
-            and l.classid = 1296648001 and l.objid = quote_ident(current_setting('migace.run_schema'))::regnamespace::oid and l.objsubid = 1) then
-        -- refusal: a session that a pooler shares
-        perform set_config('migace.failed', 'Another run of a migration script works in this same session of the database: the session held the lock of a run before this run asked for it. That happens behind a pooler in transaction mode, which gives every transaction a session that others use too. This run changed nothing. Connect to the server itself, or through a pooler in session mode, and start the run again.', false);
         return;
     end if;
     while not pg_try_advisory_lock((1296648001::bigint << 32) | quote_ident(current_setting('migace.run_schema'))::regnamespace::oid::bigint) loop

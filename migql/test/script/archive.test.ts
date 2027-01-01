@@ -49,6 +49,42 @@ describe('A script of a project with archived snippets', () => {
         expect(await rows("select event, message from mig_log where event in ('failed', 'refused')")).toEqual([{ event: 'refused', message: error }]);
     });
 
+    // M7.40-AC-11: found by the tester on 1 January 2027. A dry run said "1 part would run" on a database that the run refuses.
+    test('a dry run on a database that is too old ends as the run would, with the same words, says of no part that it would run, and writes nothing', async () => {
+        await bookshop();
+        const script = await archivedScript();
+        const ledger = () => rows('select (select count(*) from mig_run)::integer as runs, (select count(*) from mig_log)::integer as lines, (select count(*) from mig_snippet)::integer as snippets');
+        const was = await ledger();
+
+        const dry = await runFailing(script, { schema: schema(), dry_run: 'yes' });
+
+        expect(dry.error).toContain('its ledger does not have the snippet 20250301-0900-old, which is archived.');
+        expect(dry.notices.filter(notice => notice.includes('would run'))).toEqual([]);
+        expect(await ledger()).toEqual(was);
+        expect(dry.error).toBe((await runFailing(script)).error);
+    });
+
+    test('a dry run on a schema that has tables and no ledger ends as the run would, and one on an empty schema says what an install would do', async () => {
+        await bare();
+        await exec('create table customer (id bigint primary key)');
+        const script = await archivedScript();
+
+        const dry = await runFailing(script, { schema: schema(), dry_run: 'yes' });
+        expect(dry.error).toBe((await runFailing(script)).error);
+
+        await bare();
+        const install = await run(script, { schema: schema(), dry_run: 'yes', install: 'yes' });
+        expect(install.join('\n')).not.toContain('FAILED');
+    });
+
+    test('a dry run on a database that has the archived snippets says what would run, as before', async () => {
+        await bookshop();
+        await run(writeScript({ ...await planOf(projectWith(OLD)), archived: [{ uid: 'UID0', name: '20240101-0900-older' }] }).replace(/select pg_temp\.migace_archived\([^\n]*\n/, ''));
+        await exec("insert into mig_snippet (uid, name, state, updated_at) values ('UID0', '20240101-0900-older', 'done', now())");
+
+        expect(await run(await archivedScript(), { schema: schema(), dry_run: 'yes' })).toContain('20260302-0900-new, part b: would run');
+    });
+
     // M7.40-AC-10: the tester's story of 1 January 2027. A part of the old snippet is left out by its condition; the script of that
     // release is sent twice, as psql does without asking; then the snippet is archived, and the next release found the database too old.
     test('runs on a database that got the script of the release before twice, where a part of the archived snippet was left out by its condition', async () => {

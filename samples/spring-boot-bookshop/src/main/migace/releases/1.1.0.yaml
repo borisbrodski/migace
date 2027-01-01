@@ -3,7 +3,7 @@
 format: 2
 release: 1.1.0
 date: 2026-03-20
-fingerprint: s1:f9300425c5e5e6f2344cd9993acd63b026d1ec2482b426ee84143068deee9e0f
+fingerprint: s1:c2a5a1d16b25a517d5197f53e371bb54ab8380578543dc417a95f410279e314c
 based-on: []
 checksums:
   01JF2A6QW3ZK8M4T7R9B5X0C1D: { name: 20260302-0900-customer-loyalty, parts: { add-column: v1:46ef9d6135ed, fill-existing: v1:1c27a3e76c95, make-mandatory: v1:a57b154477dd } }

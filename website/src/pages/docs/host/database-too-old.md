@@ -41,3 +41,5 @@ Where the release in between is itself too new for the database, its script says
 ## How to avoid it
 
 Upgrade every installation within the time that the developers of your application support, and keep the scripts of the releases you jumped over until every database, and every backup that you may have to restore, is beyond them.
+
+Look before the evening of the upgrade: `migace-runner status` and `migace-runner migrate --dry-run` say the same refusal, with the release to install first, and change nothing. Both end with the exit code 1, so a script of yours can ask too.

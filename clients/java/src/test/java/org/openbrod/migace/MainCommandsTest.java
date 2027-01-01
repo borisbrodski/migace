@@ -962,13 +962,15 @@ class MainCommandsTest {
         stops.errorMessage = "The ledger of this database has the format 9. This script knows the format 4 and changes nothing. Use the script of a newer version.";
         driver.database.answersTo.put(OF_THE_SCRIPT, stops);
 
-        assertEquals(0, run("status", "--connection", "staging"), errors());
+        // M7.40-AC-11: the command ends as the run would, with the code of a run that stopped, so that who looks before an upgrade,
+        // a person or a script, learns it from the answer of the command too.
+        assertEquals(1, run("status", "--connection", "staging"), errors());
 
         assertTrue(printed().endsWith("The script migration-script-pg.sql is 1.5.0 (" + NEW + ")." + NL
             + "A run of it would stop here, and so does its dry run: " + stops.errorMessage + NL), printed());
 
         out.reset();
-        assertEquals(0, run("status", "--connection", "staging", "--output", "json"), errors());
+        assertEquals(1, run("status", "--connection", "staging", "--output", "json"), errors());
         assertEquals(stops.errorMessage, Json.at(Json.read(printed()), "stops"));
         assertNull(Json.at(Json.read(printed()), "parts"));
     }

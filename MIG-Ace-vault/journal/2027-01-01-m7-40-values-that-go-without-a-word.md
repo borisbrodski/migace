@@ -132,3 +132,15 @@ Breaks: `tools/break-series/breaks/m7-40-a-script-that-is-sent-twice.json`.
 ## A job that never started
 
 The run of `7d2c028` ended red with nothing wrong in it: its job `samples (macos-latest)` waited 57 minutes for a computer and was cancelled before a step ran. Such a job has no log, GitHub answers "not found" for it, and `node tools/workflow-result.mjs` ended with that error in place of the result. The tool now names such a job, "cancelled before a step ran; it has no log. Run it again.", and asks for no log (`failedJobs` in `tools/workflow-result/result.mjs`). The job was started again through the API of GitHub.
+
+## Part four: a dry run says "too old" (AC-11)
+
+[Finding](../test-findings/2027-01-01-dry-run-does-not-see-a-database-that-is-too-old.md): `status` and a dry run said "1 part would run" on a database that the run refuses as too old, and ended with 0. Somebody who looked before an upgrade learned in the evening of the upgrade that there is a release to install in between.
+
+- **The script.** The section that asks the ledger for the archived snippets left a dry run out, because a dry run has no run of its own (`migace_archived` in `databases/postgresql/src/script.ts`). It asks now, and the dry run ends as the run would, with the same words and the release to install first. It writes nothing.
+- **Every refusal, on a server.** `migql/test/server/refusals-on-server.test.ts` plays the dry run of each refusal before the run itself: it says the same words, fails, and leaves the ledger, the table of runs and the log as they were. One more refusal was not said by a dry run, and is now: **a session that holds the lock of a run already**, as a pooler in transaction mode gives it. The dry run took the lock in the shared form, which the same session always gets, and went on; the question stands before that now. The refusal of the parameter `dry_run` itself has no dry run.
+- **`status`** of the Java runner printed what the run would stop at, and ended with 0. It ends with 1 now where a run would stop; a database that has been further than the script stays a 0, because there nothing is to run. `migrate --dry-run` ended with 1 already where the script fails.
+
+The text of the script changed again; the expected files and the fingerprints of the bookshop are those of this state.
+
+Breaks: `tools/break-series/breaks/m7-40-a-dry-run-says-too-old.json`.
