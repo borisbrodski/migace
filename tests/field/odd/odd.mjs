@@ -55,7 +55,8 @@ async function play(each, number) {
     for (const file of files()) {
         let text = fs.readFileSync(file, 'utf8');
         for (const [from, to] of each.answers ?? []) { text = text.replaceAll(from, to); }
-        fs.writeFileSync(file, text.replace(/^ *todo: .*\n/gm, ''));
+        // A type that gets shorter is answered with the beginning of the old value.
+        fs.writeFileSync(file, text.replace(/^( *todo: (?:\|\n +)?Confirm the new type of .* to character varying\((\d+)\),.*\n(?: +do: | +do: \|\n +)alter table .* alter column (.+) type varchar\(\d+\))$/gm, '$1 using substring($3, 1, $2)').replace(/^ *todo: (?:\|\n.*|.*)\n/gm, ''));
     }
     put(false);
     if (!step('mig test of 2', await mig('test'))) { return told; }

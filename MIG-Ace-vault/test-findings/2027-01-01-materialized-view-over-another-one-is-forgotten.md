@@ -40,3 +40,5 @@ The materialized views come out of the model in the order of their names, for th
 ## The scenario as data
 
 `node tests/field/make/view-over-view.mjs`
+
+**Tried again on 90394fb, 2027-01-01:** right, all eight plays. And three levels, a change in the middle, the middle one goes, a diamond, a new one below an old one, and a lower one that becomes a table: indexes and comments come back, and the rows are there. `tests/field/make/hanging-views.mjs`. A plain view over a materialized one is a case of its own, [[2027-01-01-view-over-a-materialized-view-blocks-its-change]].

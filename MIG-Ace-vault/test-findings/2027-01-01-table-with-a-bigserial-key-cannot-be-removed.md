@@ -46,3 +46,5 @@ The sequence is compared as an object of its own, and who owns it is not asked w
 ## The scenario as data
 
 `node tests/field/make/drop-serial.mjs`
+
+**Tried again on 90394fb, 2027-01-01:** right, all seven plays, each with one part. Right too: a table with a bigserial that gets another name, and a bigserial that becomes a plain number. A sequence that a second table uses: [[2027-01-01-sequence-that-another-table-uses-stops-the-drop-of-its-owner]].

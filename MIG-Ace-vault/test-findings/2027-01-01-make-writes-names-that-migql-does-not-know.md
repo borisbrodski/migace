@@ -35,3 +35,5 @@ Every time.
 ## The scenario as data
 
 `node tests/field/odd/odd.mjs 'double quote' 'with braces, a comma'`
+
+**Tried again on 90394fb, 2027-01-01:** right. `mig make` and `mig baseline` stop before they write, and name the table, the column or the constraint, with the sentence of MigQL. A double quote in the name of a view, of its column, of a materialized view, a function or a trigger goes through and is proven. Names with braces, a comma and `#`, with a colon, and names such as `yes`, `null` and `12` are proven; all 18 other kinds of odd names go through both releases of `tests/field/odd/odd.mjs 'names '`.
