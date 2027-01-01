@@ -45,3 +45,11 @@ The model has no place for these options ([the journal of M7.29](../journal/2027
 ## The scenario as data
 
 `node tests/field/odd/odd.mjs 'small: a unique' 'small: an index with include' 'match full' 'set null of one'`
+
+**Played again on 136975e (M7.41-AC-03), 2027-01-01,** although the status is still "in a spec": the first half is there, **nothing is proven and wrong any more.** `tests/field/make/options.mjs`: 17 options of constraints and indexes, each new, changed, taken away, beside a rename of its column, both together, and beside a rename of its table; 79 plays. Where an option is lost the proof is red, and says what is missing in the words of PostgreSQL: `unique constraint t.k: definition: expected UNIQUE (n) DEFERRABLE INITIALLY DEFERRED, actual UNIQUE (n)`.
+
+What `mig make` writes is as before. For a new or a changed option the part lacks it, so the developer writes it by hand: `deferrable` of a unique constraint, `nulls not distinct`, `include`, `match full`, the columns of `on delete set null`, `no inherit` of a check. For `on delete set default (x)` the part does not get past the build: `Expected "null", but found "default"`. Right, new and changed: the order and the place of the nulls in an index, an operator class, a collation, `using hash`.
+
+A rename beside an option that stays is right, and the definition is compared with the new name. With `nulls not distinct` the test rows of `mig make` have two empty values, `duplicate key value violates unique constraint "k"`, so a rename of such a column is red, and of its table too.
+
+One thing came along that was not meant, I think: [[2027-01-01-storage-setting-of-an-index-makes-the-proof-red]].
