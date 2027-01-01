@@ -67,3 +67,9 @@ The model has no `relkind = 'p'`, no key of the partitions and no `pg_inherits`.
 ## The scenario as data
 
 `node tests/field/odd/odd.mjs 'small: a partition more' 'small: a new partitioned' 'small: a new table that inherits' 'a table that inherits'`
+
+**Tried again on ac82f09, 2027-01-01:** right for partitions. `mig make` writes a `todo` for a new partition, one that goes, a default partition, and a new partitioned table with its partitions, and with the statement written by hand each is proven, and an upgraded database has the layout of a new one. Where only the `todo` line is taken away, `mig test` is red. A new partitioned table needs `--single-snippet` or rows by hand, because its test rows come before its partitions.
+
+**A partition for the wrong year is proven:** the schema says 2028, the part by hand 2029. `mig test` says "not compared: bounds of a partitions sale_2026, sale_2027, sale_2028" above it, so this is said and no finding of its own. It is the mistake that one makes when the snippet of last year is copied, and the first row of 2028 is refused then, as in the finding. (The line should say "of partitions".)
+
+What a table with partitions still costs in ordinary work is in [[2027-01-01-each-change-of-a-partitioned-table-is-written-once-for-each-partition]]. A child of `inherits` still gets the column of its parent a second time.
