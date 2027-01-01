@@ -58,8 +58,8 @@
         {
             "name": "reader: a check names no columns",
             "file": "databases/postgresql/src/schema-reader.ts",
-            "text": "expression: arrayCastsAsReloaded(text(each.expression)), columns: list(each.columns) })),",
-            "replacement": "expression: arrayCastsAsReloaded(text(each.expression)) })),"
+            "text": "expression: text(each.expression), columns: list(each.columns) })),",
+            "replacement": "expression: text(each.expression) })),"
         },
         {
             "name": "reader: no unique constraint treats empty values as equal",

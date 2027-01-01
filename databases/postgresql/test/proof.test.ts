@@ -323,3 +323,79 @@ describe('The dry run before a run of the proof', () => {
     });
 });
 
+
+// M7.29-AC-18, M7.29-AC-19: PostgreSQL reads its own text of an expression back into another text, and from then on the text stays.
+describe('The model of a schema has an expression in the form in which its text stays', () => {
+    const PLACES = "create table shelf (id bigint primary key, place varchar(10) not null, stars integer default (1 + 1), constraint ck_place check (place in ('HALL', 'CELLAR')))";
+    const INDEX = "create index ix_hall on shelf (id) where place in ('HALL', 'CELLAR')";
+    /** The same table as a database has it that was loaded from a dump: the texts are those that pg_dump writes. */
+    const LOADED = ["create table shelf (id bigint primary key, place varchar(10) not null, stars integer default (1 + 1), "
+        + "constraint ck_place check (((place)::text = ANY ((ARRAY['HALL'::character varying, 'CELLAR'::character varying])::text[]))))",
+    "create index ix_hall on shelf (id) where ((place)::text = ANY ((ARRAY['HALL'::character varying, 'CELLAR'::character varying])::text[]))"];
+    const STAYS = "((place)::text = ANY (ARRAY[('HALL'::character varying)::text, ('CELLAR'::character varying)::text]))";
+    const shelfOf = async (...statements: string[]) => {
+        const target = await database();
+        await target.send(statements.join(';\n'));
+        return (await readModel(target, 'public', 'mig_')).tables[0];
+    };
+
+    test('a check with a list of values reads the same after an install and after a load, in the form of the load', async () => {
+        const installed = await shelfOf(PLACES);
+        const loaded = await shelfOf(LOADED[0]);
+
+        expect(installed.checks).toEqual([{ name: 'ck_place', expression: STAYS, columns: ['place'] }]);
+        expect(loaded.checks).toEqual(installed.checks);
+    });
+
+    test('the condition of a partial index reads the same too, and a default that PostgreSQL does not change stays as it is', async () => {
+        const installed = await shelfOf(PLACES, INDEX);
+        const loaded = await shelfOf(...LOADED);
+
+        expect(installed.indexes[0].condition).toBe(STAYS);
+        expect(loaded.indexes).toEqual(installed.indexes);
+        expect(installed.columns.find(column => column.name === 'stars')!.default).toBe('(1 + 1)');
+    });
+
+    test('the check of a domain, which has no table to be tried on, is read in the form of a load by its text', async () => {
+        const domainOf = async (check: string) => {
+            const target = await database();
+            await target.send(`create domain place as varchar(10) constraint ck_place check (${check})`);
+            return (await readModel(target, 'public', 'mig_')).domains[0].checks[0].expression;
+        };
+
+        const installed = await domainOf("value in ('HALL', 'CELLAR')");
+
+        expect(installed).toBe("((VALUE)::text = ANY (ARRAY[('HALL'::character varying)::text, ('CELLAR'::character varying)::text]))");
+        expect(await domainOf("((VALUE)::text = ANY ((ARRAY['HALL'::character varying, 'CELLAR'::character varying])::text[]))")).toBe(installed);
+    });
+
+    test('reading changes nothing: no table is left behind, and the rows and the checks of the table are as they were', async () => {
+        const target = await database();
+        // Expressions that no test before this one has asked about: what is known of an expression is kept for the process.
+        await target.send(`${PLACES.replace("'CELLAR'", "'ATTIC'")};\n${INDEX.replace("'CELLAR'", "'ROOF'")};\ninsert into shelf values (1, 'HALL', 5)`);
+        const tables = () => target.query("select n.nspname, c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and n.nspname not in ('pg_catalog', 'information_schema') order by 1, 2");
+        const before = await tables();
+
+        await readModel(target, 'public', 'mig_');
+        await readModel(target, 'public', 'mig_');
+
+        expect(await tables()).toEqual(before);
+        expect(await target.query('select * from shelf')).toEqual([{ id: 1, place: 'HALL', stars: 5 }]);
+    });
+
+    test('an expression that the database refuses to read back keeps its text, and the expressions behind it are still read', async () => {
+        const target = await database();
+        await target.send("create table shelf (id bigint primary key, place varchar(10) not null, constraint ck_a check (id > (0 + 0)), constraint ck_place check (place in ('HALL', 'CELLAR')))");
+        const refusing: Database = { ...target, query: (sql, parameters) => target.query(sql, parameters), close: () => target.close(),
+            send: (sql, onNotice) => (sql.startsWith('alter table pg_temp.') && sql.includes('(id > (0 + 0))') ? Promise.reject(new Error('refused')) : target.send(sql, onNotice)) };
+
+        const sent: string[] = [];
+        const watched: Database = { ...refusing, send: (sql, onNotice) => (sent.push(sql), refusing.send(sql, onNotice)) };
+
+        const { checks } = (await readModel(watched, 'public', 'mig_')).tables[0];
+
+        expect(checks.map(check => check.expression)).toEqual(['(id > (0 + 0))', STAYS]);
+        expect(sent.some(sql => sql.startsWith('alter table pg_temp.') && sql.includes('(id > (0 + 0))'))).toBe(true);
+    });
+
+});

@@ -1,5 +1,5 @@
 {
-    "command": "cd databases/postgresql && npx vitest run test/array-casts.test.ts && cd ../../cli && npx vitest run test/make/parts.test.ts && npx vitest run --config vitest.slow.config.ts test/first-baseline.slow.test.ts test/baseline-command.slow.test.ts",
+    "command": "cd databases/postgresql && npx vitest run test/array-casts.test.ts test/proof.test.ts && cd ../../cli && npx vitest run test/make/parts.test.ts && npx vitest run --config vitest.slow.config.ts test/first-baseline.slow.test.ts test/baseline-command.slow.test.ts",
     "breaks": [
         {
             "name": "rows: a check is not read",
@@ -116,10 +116,10 @@
             "replacement": ""
         },
         {
-            "name": "reader: a check is read as the database writes it",
+            "name": "reader: the check of a domain is read as the database writes it",
             "file": "databases/postgresql/src/schema-reader.ts",
-            "text": "expression: arrayCastsAsReloaded(text(each.expression)), columns: list(each.columns)",
-            "replacement": "expression: text(each.expression), columns: list(each.columns)"
+            "text": "expression: arrayCastsAsReloaded(check.definition.replace(/^CHECK \\((.*)\\)$/s, '$1')) })),",
+            "replacement": "expression: check.definition.replace(/^CHECK \\((.*)\\)$/s, '$1') })),"
         },
         {
             "name": "casts: a quote inside a value ends the value",
@@ -162,6 +162,48 @@
             "file": "cli/src/make/parts.ts",
             "text": "    const expression = stored.replace(/\\(ARRAY\\[((?:\\('(?:[^']|'')*'::character varying\\)::text(?:, )?)+)\\]\\)/g,\n        (_all, list: string) => `((ARRAY[${list.replace(/\\(('(?:[^']|'')*'::character varying)\\)::text/g, '$1')}])::text[])`);",
             "replacement": "    const expression = stored;"
+        },
+        {
+            "name": "forms: an expression is not sent through the database",
+            "file": "databases/postgresql/src/proof.ts",
+            "text": "    return withStayingExpressions(database, schema, await new PostgresqlSchemaReader((sql, parameters) => database.query(sql, parameters), { schema, ledgerPrefix: prefix }).read());",
+            "replacement": "    return new PostgresqlSchemaReader((sql, parameters) => database.query(sql, parameters), { schema, ledgerPrefix: prefix }).read();"
+        },
+        {
+            "name": "forms: a check is left as it is",
+            "file": "databases/postgresql/src/expression-forms.ts",
+            "text": "            ...table.checks.map(check => ({ kind: 'check' as const, text: check.expression, column: '' })),\n",
+            "replacement": ""
+        },
+        {
+            "name": "forms: the condition of an index is left as it is",
+            "file": "databases/postgresql/src/expression-forms.ts",
+            "text": "...(table.columns.length === 0 ? [] : table.indexes.flatMap(",
+            "replacement": "...(true ? [] : table.indexes.flatMap("
+        },
+        {
+            "name": "forms: the table of the session is left behind",
+            "file": "databases/postgresql/src/expression-forms.ts",
+            "text": "            } finally {\n                await database.send(`drop table if exists pg_temp.${SCRATCH}`);\n            }",
+            "replacement": "            } finally {\n                await Promise.resolve();\n            }"
+        },
+        {
+            "name": "forms: an expression that is refused ends the read",
+            "file": "databases/postgresql/src/expression-forms.ts",
+            "text": "                    } catch {\n",
+            "replacement": "                    } catch (error) {\n                        throw error;\n"
+        },
+        {
+            "name": "forms: the first text is taken for the one that stays",
+            "file": "databases/postgresql/src/expression-forms.ts",
+            "text": "KNOWN.get(keyOf(table, kind, text, column))?.at(-1) ?? text;",
+            "replacement": "KNOWN.get(keyOf(table, kind, text, column))?.at(0) ?? text;"
+        },
+        {
+            "name": "forms: an expression is read back once and no more",
+            "file": "databases/postgresql/src/expression-forms.ts",
+            "text": "for (let round = 0; round < ROUNDS; round++) {",
+            "replacement": "for (let round = 0; round < 0; round++) {"
         }
     ]
 }

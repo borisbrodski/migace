@@ -5,6 +5,9 @@
  * the cast of the list has become a cast of each value. Both mean the same, and the second form is the one that stays.
  * So a schema that was built from `schema/` and one that was loaded from a baseline are read alike only when the first
  * form is read as the second. Hibernate writes such a check for every enum that it stores as a text.
+ *
+ * An expression of a table gets its forms from its database (`expression-forms.ts`). This rewriting of the text is
+ * for the check of a domain, which has no table to be tried on.
  */
 
 const TYPE_OF_A_LIST = /^\)::((?:"(?:[^"]|"")+"|[A-Za-z_][A-Za-z0-9_]*(?: [A-Za-z_][A-Za-z0-9_]*)*)(?:\(\d+(?:, ?\d+)?\))?)\[\]/;

@@ -103,7 +103,7 @@ export class PostgresqlSchemaReader implements SchemaReader {
                     ...(keys('p').length > 0 ? { primaryKey: keys('p')[0] } : {}),
                     uniques: keys('u'),
                     foreignKeys: own.filter(each => each.kind === 'f').map(foreignKey),
-                    checks: own.filter(each => each.kind === 'c').map(each => ({ name: text(each.name), expression: arrayCastsAsReloaded(text(each.expression)), columns: list(each.columns) })),
+                    checks: own.filter(each => each.kind === 'c').map(each => ({ name: text(each.name), expression: text(each.expression), columns: list(each.columns) })),
                     indexes: of(indexes, row.name).map(index),
                     triggers: of(triggers, row.name).map(trigger),
                 };

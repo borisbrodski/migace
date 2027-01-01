@@ -1,3 +1,4 @@
+import { withStayingExpressions } from './expression-forms.js';
 import type { CheckToAsk, Database, SchemaModel } from '@openbrod/migace-core';
 import { runScript, ScriptFailed } from './runner.js';
 import { DECIDE_AGAIN_PARAMETER, DRY_RUN_PARAMETER } from './script.js';
@@ -84,9 +85,12 @@ export async function hasLedger(database: Database, schema: string, prefix: stri
     return row.found === true;
 }
 
-/** The model of the schema, without the tables of the ledger. */
-export function readModel(database: Database, schema: string, prefix: string): Promise<SchemaModel> {
-    return new PostgresqlSchemaReader((sql, parameters) => database.query(sql, parameters), { schema, ledgerPrefix: prefix }).read();
+/**
+ * The model of the schema, without the tables of the ledger. An expression of a table is in the form in which its text
+ * stays, so that a schema that was installed and one that was loaded from a dump read alike.
+ */
+export async function readModel(database: Database, schema: string, prefix: string): Promise<SchemaModel> {
+    return withStayingExpressions(database, schema, await new PostgresqlSchemaReader((sql, parameters) => database.query(sql, parameters), { schema, ledgerPrefix: prefix }).read());
 }
 
 /** The objects of the schema of a kind that the model does not read. */

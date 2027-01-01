@@ -5,7 +5,7 @@ date: 2027-01-01
 
 # M7.29 The description of a schema, from the model
 
-By the coder. Spec: [M7.29](../specs/m7-29-the-schema-a-database-should-have.md). The note before this one: [What a schema gives back](2026-12-31-m7-29-what-a-schema-gives-back.md), with the measurement and the format that the review accepted. **This is the first step of the build: the description as a value, made from the model in `core/`. Nothing uses it yet.**
+By the coder. Spec: [M7.29](../specs/m7-29-the-schema-a-database-should-have.md). The note before this one: [What a schema gives back](2026-12-31-m7-29-what-a-schema-gives-back.md), with the measurement and the format that the review accepted. **These are the first two steps of the build: the description as a value, made from the model in `core/`, which nothing uses yet; and the forms of an expression, which the proof uses.**
 
 ## What is built
 
@@ -29,10 +29,26 @@ Each of these needs the reader of the database first, and is not in the descript
 - the forms of an expression (AC-18);
 - `match full` and the columns of `set null (…)` of a foreign key, the included columns of an index, and a collation of an index column: the model has the definition of an index column as one text, and a collation is read as part of an expression there.
 
+## The forms of an expression, by way of the database (AC-18, AC-19)
+
+Built the same day, as the second step. `readModel` of the proof sends every check, every condition of an index and every default of a table through its database until the text stays (`withStayingExpressions` in `databases/postgresql/src/expression-forms.ts`):
+
+- a table of the session with the columns of the real one (`create temp table … (like …)`) gets the expression, as a check, as the condition of an index on its first column, or as the default of its column;
+- the catalog is asked what the text has become, the expression is taken off again, and the new text goes the same way, four times at most, until a text comes back that was there before;
+- the model has the last text, and every text on the way is kept.
+
+The real table is not touched, and the table of the session is dropped. An expression that the database refuses to read back keeps its text. What was found is remembered for the process by the columns of the table, the kind and the text, so a schema is asked once for each expression and not at every read: a walk of `mig test` reads the model after every part.
+
+**What this gives.** A check with a list of values, and the condition of a partial index with one, read the same in a schema that was installed and in one that was loaded from a dump: the play of AC-19 passes, and `mig make` writes no snippet for such a pair. The text rewriting of M7.34 for a list is no longer used for a table; it stays for the check of a domain, which has no table to be tried on.
+
+**What it does not cover.** The expression of an index column and of a computed column, which the model holds inside a longer text; the text of a view, which AC-03 leaves out of the description; and the procedure, which reads a database in a session that only reads and may create nothing: it holds the text of the database against the list of forms, which the description gets from here in the next step.
+
+**The cost.** One table of the session for each table that has an expression which is not known yet, once in a process. The stages took no longer by a time that can be measured.
+
 ## Next
 
-The forms of an expression by way of the database of the build (AC-18 and AC-19, where the rewriting of [M7.34](2027-01-01-m7-34-the-first-baseline-of-a-hibernate-project.md) for a list of values is the one case that is built); then the procedure of PostgreSQL (AC-05, AC-06, AC-20), the description in the script (AC-04), and the two checks of a run.
+The forms in the description, which has one entry for each expression until then; then the procedure of PostgreSQL (AC-05, AC-06, AC-20), the description in the script (AC-04), and the two checks of a run.
 
 ## Tests
 
-`core/test/description.test.ts`: eight tests, with the bookshop of the tests of `core/` and the odd types.
+`core/test/description.test.ts`: eight tests, with the bookshop of the tests of `core/` and the odd types. `databases/postgresql/test/proof.test.ts`, "The model of a schema has an expression in the form in which its text stays": five tests. The breaks are in `tools/break-series/breaks/m7-34-the-first-baseline.json`, beside those of the rewriting that they replace.
