@@ -49,6 +49,19 @@ export function revisionOfTheWorkingTree(projectFolder: string, env: Env): strin
     }
 }
 
+/**
+ * Whether git has the project folder as it is: the folder is in a repository with a commit, and git reports neither a
+ * changed file nor a new one below it. False where this computer has no git.
+ */
+export function nothingUncommitted(projectFolder: string, env: Env): boolean {
+    try {
+        const committed = git(projectFolder, env, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']) !== undefined;
+        return committed && git(projectFolder, env, ['status', '--porcelain', '--', '.'])?.toString('utf8').trim() === '';
+    } catch {
+        return false;
+    }
+}
+
 /** Resolves what the user wrote to a commit of the repository around the project folder. */
 export function resolveRevision(projectFolder: string, name: string, env: Env): Revision {
     if (git(projectFolder, env, ['rev-parse', '--git-dir']) === undefined) {

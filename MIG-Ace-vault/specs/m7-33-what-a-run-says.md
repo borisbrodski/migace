@@ -1,6 +1,6 @@
 ---
 type: spec
-status: open
+status: in work
 ---
 
 # M7.33 What a run says

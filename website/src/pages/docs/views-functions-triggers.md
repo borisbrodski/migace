@@ -120,6 +120,47 @@ The replacement of a view itself has to wait for open transactions that have rea
 
 What the new definition means to an application that still runs the old version is a different question. See [Zero-downtime changes](/docs/zero-downtime/).
 
+## A function that is replaced under a new name
+
+In a project with rolling upgrades, the older version of the application still runs while the database is upgraded. A function that this version calls, directly or through a trigger, must stay as that version knows it. So a correction gets a new name, and the function of before stays in the schema folder.
+
+The bookshop did this. Its trigger function multiplied as integers, and an order of expensive books overflowed. The correction is `sum_order_total()`, and the trigger runs it. `refresh_order_total()` is still there, unchanged and unused, with a comment that says why:
+
+```sql
+-- schema/120-functions.sql
+-- The function of the releases up to 1.2.1. It multiplies as integers, and an order of expensive books overflowed.
+-- No trigger runs it any more. An existing function is not changed where older versions of the application may still
+-- run, and not dropped while a baseline has it: it goes when the baseline of the project has moved past these releases.
+create function refresh_order_total() returns trigger
+language plpgsql as $$
+begin
+  update orders o
+  set total_cents = (select coalesce(sum(i.quantity * i.price_cents), 0)
+                     from order_item i
+                     where i.order_id = o.id)
+  where o.id = coalesce(new.order_id, old.order_id);
+  return null;
+end $$;
+
+-- The correction, under a new name: it multiplies as bigint.
+create function sum_order_total() returns trigger
+language plpgsql as $$
+begin
+  update orders o
+  set total_cents = (select coalesce(sum(cast(i.quantity as bigint) * i.price_cents), 0)
+                     from order_item i
+                     where i.order_id = o.id)
+  where o.id = coalesce(new.order_id, old.order_id);
+  return null;
+end $$;
+
+create trigger trg_order_item_total
+  after insert or update or delete on order_item
+  for each row execute function sum_order_total();
+```
+
+The unused function can go when the baseline of the project has moved past the last release that had it, which is 1.2.1 in the bookshop. Then you delete it from the file, and the next run drops it in every database in which MIG-Ace installed it.
+
 ## When a view stands in the way
 
 PostgreSQL refuses to change the type of a column, or to drop it, while a view uses it. The bookshop wants a bigger number type for the order total, and `v_order_totals` uses that column.

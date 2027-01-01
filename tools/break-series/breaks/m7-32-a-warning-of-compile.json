@@ -1,0 +1,65 @@
+{
+    "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/compile-at-a-release.slow.test.ts",
+    "breaks": [
+        {
+            "name": "compile: the warning does not ask git",
+            "file": "cli/src/compile-command.ts",
+            "text": "const other = release === undefined && committed ? releaseWithAnotherScript(project, compiled) : undefined;",
+            "replacement": "const other = release === undefined ? releaseWithAnotherScript(project, compiled) : undefined;"
+        },
+        {
+            "name": "compile: git is asked after the script is written",
+            "file": "cli/src/compile-command.ts",
+            "text": "const other = release === undefined && committed ? releaseWithAnotherScript",
+            "replacement": "const other = release === undefined && nothingUncommitted(project.settings.folder, invocation.environment.env) ? releaseWithAnotherScript"
+        },
+        {
+            "name": "compile: the whole repository counts",
+            "file": "cli/src/revision.ts",
+            "text": "['status', '--porcelain', '--', '.']",
+            "replacement": "['status', '--porcelain']"
+        },
+        {
+            "name": "compile: a new file does not count",
+            "file": "cli/src/revision.ts",
+            "text": "['status', '--porcelain', '--', '.']",
+            "replacement": "['status', '--porcelain', '--untracked-files=no', '--', '.']"
+        },
+        {
+            "name": "compile: a folder without a repository counts as committed",
+            "file": "cli/src/revision.ts",
+            "text": "return committed && git(projectFolder, env, ['status', '--porcelain', '--', '.'])?.toString('utf8').trim() === '';",
+            "replacement": "return (git(projectFolder, env, ['status', '--porcelain', '--', '.'])?.toString('utf8').trim() ?? '') === '';"
+        },
+        {
+            "name": "compile: new snippets do not count",
+            "file": "cli/src/compile-command.ts",
+            "text": "const sameSnippets = listed.snippets.size === 0 && listed.changed.size === 0",
+            "replacement": "const sameSnippets = listed.changed.size === 0"
+        },
+        {
+            "name": "compile: the objects do not count",
+            "file": "cli/src/compile-command.ts",
+            "text": "return sameSnippets && sameObjects ? newest : undefined;",
+            "replacement": "return sameSnippets ? newest : undefined;"
+        },
+        {
+            "name": "compile: any release is the newest",
+            "file": "cli/src/compile-command.ts",
+            "text": "const newest = set.files.find(file => heads.length === 1 && file.release === heads[0]);",
+            "replacement": "const newest = set.files[0];"
+        },
+        {
+            "name": "compile: the warning names one fingerprint twice",
+            "file": "cli/src/compile-command.ts",
+            "text": "here and ${other.fingerprint} in",
+            "replacement": "here and ${fingerprint} in"
+        },
+        {
+            "name": "compile: the warning comes with the script of the release too",
+            "file": "cli/src/compile-command.ts",
+            "text": "const other = release === undefined && committed ?",
+            "replacement": "const other = committed ?"
+        }
+    ]
+}

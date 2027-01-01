@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { Database, DatabaseProvider, Plan, PlanHa, SchemaModel } from '@openbrod/migace-core';
-import { compileProject, loadProject, type Message, PlanError, type Problem, type Project as LoadedProject, readReleases, readSchemaFolder, RELEASED_PART } from '@openbrod/migace-migql';
+import { compileProject, guardSnippets, loadProject, type Message, PlanError, type Problem, type Project as LoadedProject, readReleases, readSchemaFolder, RELEASE_ENDING, type ReleaseFile, RELEASED_PART, releaseObjectsOf, toRelease } from '@openbrod/migace-migql';
 import { CHANGED_WITHOUT_EFFECT } from '@openbrod/migace-migql';
 import { buildSchema, describeScript, fingerprintOf, readModel, readNotCompared, StatementFailed, writeScript, type NotCompared } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation, type Option } from './command.js';
@@ -9,6 +9,7 @@ import { atItsRelease, compatibleNamesOf, compatibleOf, haOf, ranBeforeRolling }
 import { type Painter, painter } from './paint.js';
 import { compileOptionsOf, type Project, PROJECT_OPTIONS, projectOf } from './project.js';
 import { ensureSchemas, FINGERPRINT_FILE_FORMAT, schemaReference } from './schemas.js';
+import { nothingUncommitted } from './revision.js';
 import { aboutOf, REVISION } from './script-about.js';
 import { version } from './version.js';
 
@@ -33,7 +34,15 @@ export function compileCommand(databases: DatabaseProvider): Command {
             compiled.notes.forEach(note => invocation.environment.stderr.write(`${note}\n`));
             const output = invocation.options.get('output') as string | undefined;
             const script = writeScript(plan);
+            // Asked before the command writes anything: its own files are no change of the project.
+            const committed = nothingUncommitted(project.settings.folder, invocation.environment.env);
             const { file, fingerprint, release } = writeScriptFiles(script, project, invocation, plan);
+            const other = release === undefined && committed ? releaseWithAnotherScript(project, compiled) : undefined;
+            if (other !== undefined) {
+                invocation.environment.stderr.write(`warning: the snippets, views, functions, procedures and triggers of this project are those of the release ${other.release}, and its script is `
+                    + `another one: the fingerprint is ${fingerprint} here and ${other.fingerprint} in releases/${other.release}${RELEASE_ENDING}. Either a table in schema/ has changed since the `
+                    + 'release, or this version of MIG-Ace writes another script than the one that wrote the release file. This command cannot tell the two apart.\n');
+            }
             const parts = plan.snippets.reduce((sum, snippet) => sum + snippet.parts.length, 0);
             invocation.environment.stdout.write([
                 `wrote ${shownPath(output ? invocation.environment.cwd : project.settings.folder, file)}`,
@@ -96,6 +105,25 @@ function releaseWith(project: Project, fingerprint: string): string | undefined 
     // A release without a change of the schema has the script of the release before it: the one that no other is built on is the newest.
     const below = new Set(same.flatMap(file => file.basedOn));
     return same.filter(file => !below.has(file.release)).at(-1)?.release;
+}
+
+/**
+ * The newest release, where the project has its snippets and its views, functions, procedures and triggers and nothing
+ * more: the script of the project should be the script of that release. Nothing where two releases are the newest.
+ */
+function releaseWithAnotherScript(project: Project, compiled: { plan: Plan, loaded: LoadedProject }): ReleaseFile | undefined {
+    const { set } = readReleases(project.releases);
+    const heads = set.heads();
+    const newest = set.files.find(file => heads.length === 1 && file.release === heads[0]);
+    if (newest === undefined) {
+        return undefined;
+    }
+    const snippets = guardSnippets(compiled.loaded.snippets);
+    const listed = toRelease(snippets, set);
+    const known = new Set(snippets.map(snippet => snippet.uid));
+    const sameSnippets = listed.snippets.size === 0 && listed.changed.size === 0 && set.uids().every(uid => known.has(uid));
+    const sameObjects = JSON.stringify(releaseObjectsOf(compiled.plan.objects)) === JSON.stringify(newest.objects ?? []);
+    return sameSnippets && sameObjects ? newest : undefined;
 }
 
 /**

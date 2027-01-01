@@ -128,7 +128,7 @@ wrote releases/1.2.1.yaml
   removed "changed:" from migrations/20260518-1000-order-status.migql.yaml
 ```
 
-Run it in your release build, after `mig test`, and commit the file it writes. It also removes the `changed` line from the snippets it recorded. The script of a release is the one that `mig compile` or `mig test --output` writes after `mig release`, which is the script of the tag: `mig compile` says `This is the script of the release 1.2.1.` then. See [Releases and branches](/docs/releases-and-branches/).
+Run it in your release build, after `mig test`, and commit the file it writes. It also removes the `changed` line from the snippets it recorded. The script of a release is the one that `mig compile` or `mig test --output` writes after `mig release`, which is the script of the tag: `mig compile` says `This is the script of the release 1.2.1.` then. Where the snippets, views, functions, procedures and triggers are those of the newest release and the fingerprint is another one, `mig compile` warns and names both fingerprints: either a table in `schema/` has changed since the release, or this version of MIG-Ace writes another script than the one that wrote the release file. The command cannot tell the two apart. It warns only where git has nothing uncommitted in the project folder. See [Releases and branches](/docs/releases-and-branches/).
 
 | Option | Meaning |
 |---|---|

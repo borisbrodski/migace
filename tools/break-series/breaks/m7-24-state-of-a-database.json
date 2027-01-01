@@ -138,8 +138,8 @@
         {
             "name": "revision: a computer without git stops the build",
             "file": "cli/src/revision.ts",
-            "text": "    } catch {\n        return undefined;\n    }\n}\n\n/** Resolves what the user wrote",
-            "replacement": "    } catch (error) {\n        throw error;\n    }\n}\n\n/** Resolves what the user wrote",
+            "text": "    } catch {\n        return undefined;\n    }\n}\n\n/**\n * Whether git has the project folder",
+            "replacement": "    } catch (error) {\n        throw error;\n    }\n}\n\n/**\n * Whether git has the project folder",
             "command": "cd cli && npx vitest run --config vitest.both.config.ts test/revision.slow.test.ts"
         },
         {
