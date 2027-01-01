@@ -149,7 +149,9 @@ async function play(name, way, index) {
     const extra = side => { for (const [file, text] of Object.entries(change[side] ?? {})) { fs.writeFileSync(path.join(home, 'schema', file), text); } };
 
     if (!step('Hibernate writes the schema of 1.0.0', await hibernate('before'))) { return record; } extra('schemaBefore');
-    const baseline = await mig('baseline', '1.0.0', '--no-llm'); if (!step('mig baseline', baseline)) { return record; }
+    // The rows of the baseline that the developer gives, where a made-up one stands in the way of the change.
+    if (change.rows) { fs.writeFileSync(path.join(home, 'rows.yaml'), `testdata:\n${change.rows}\n`); }
+    const baseline = await mig('baseline', '1.0.0', '--no-llm', ...(change.rows ? ['--rows', 'rows.yaml'] : [])); if (!step('mig baseline', baseline)) { return record; }
     if (/rows could not be made/.test(baseline.out)) { record.baseline = baseline.out.split('\n').filter(line => /^ {2}\w/.test(line)).map(line => line.trim()); }
     if (!step('mig test of 1.0.0', await mig('test'))) { return record; }
     if (rolling && !step('mig ha enable', await mig('ha', 'enable', '--name', 'bookshop', '--yes'))) { return record; }

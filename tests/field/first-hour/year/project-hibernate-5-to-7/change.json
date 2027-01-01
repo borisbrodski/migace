@@ -1,7 +1,8 @@
 {
   "doc": "From Hibernate 5.6 to 7, the classes stay.",
   "hibernateBefore": "CP5",
-  "edits": [
+  "rows": "  - table: book\n    fill: all\n    row: { cover: 'HARD', inside: 1 }",
+  "editsPlain": [
     [
       "      do: alter table (\\w+) alter column (joined|due|seen) type .*$",
       "      native:\n        postgresql: alter table $1 alter column $2 type timestamp(6) with time zone using $2 at time zone 'Europe/Berlin'"
@@ -9,6 +10,16 @@
     [
       "(postgresql: create sequence (author|book)_seq .*)$",
       "$1\n\n  - $2-numbers-go-on:\n      doc: The numbers go on.\n      native:\n        postgresql: select setval('$2_seq', (select last_value from hibernate_sequence) + 50)"
+    ]
+  ],
+  "editsRolling": [
+    [
+      "      do: alter table (\\w+) alter column (joined|due|seen) type .*$",
+      "      native:\n        postgresql: alter table $1 alter column $2 type timestamp(6) with time zone using $2 at time zone 'Europe/Berlin'"
+    ],
+    [
+      "(postgresql: create sequence (author|book)_seq .*)$",
+      "$1\n\n  - $2-numbers-go-on:\n      doc: The numbers go on.\n      native:\n        postgresql: select setval('$2_seq', (select last_value from hibernate_sequence) + 1000000)"
     ]
   ]
 }
