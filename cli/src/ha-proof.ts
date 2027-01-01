@@ -1,3 +1,4 @@
+import { beforeTheUpgrade, belowTheRows, fedKeys } from './sequence-behind-the-rows.js';
 import { cannotMakeText, laterChecks, refusedRowsText, writeAsTheOlderVersion } from './checks-of-the-phase-finish.js';
 import { descriptionFor, type MissingDescription } from './rename-description.js';
 import { checksToAsk, compare, type Database, type DatabaseProvider, type DeleteStopped, deletesStopped, differencesText, type Incompatibility, type Plan, type PlanPart, type PlanSnippet, type SchemaModel, stillWorks } from '@openbrod/migace-core';
@@ -141,6 +142,9 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     const there = new Set((await ledgerSnippets(database, schema, prefix)).map(each => each.uid));
 
     const kept = await readModel(database, schema, prefix);
+    // The keys that the release has, for the sequences that the upgrade creates: asked now, before the walk writes rows of its own.
+    const fed = fedKeys(input.expected);
+    const keysOfTheRelease = fed.length > 0 ? await beforeTheUpgrade(database, schema, fed) : undefined;
     // What the release writes into a column that the upgrade drops: a value before the phase start, and two between the phases.
     const columnsOfTheRelease = new Set(kept.tables.flatMap(table => table.columns.map(column => `${table.name}.${column.name}`)));
     const probes = await probeValues(database, schema, prefix, droppedColumns(kept, input.expected), (table, column) => columnsOfTheRelease.has(`${table}.${column}`));
@@ -245,6 +249,10 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
         ]);
     }
     proof.step(label, `finish: ${count(second.snippets, 'snippet')}, ${count(second.parts, 'part')}; A = finished`, true);
+    const below = keysOfTheRelease ? await belowTheRows(database, schema, fed, keysOfTheRelease) : [];
+    if (below.length > 0) {
+        return proof.step(label, `finish: ${count(below.length, 'sequence')} below the rows`, false, below.flat());
+    }
     const lostValues = await probes.lost();
     if (lostValues.length > 0) {
         return proof.step(label, `finish: ${name} loses values that it writes`, false, lostValuesText(lostValues, name));

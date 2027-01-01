@@ -200,6 +200,8 @@ The tester's finding of 31 December: an entity went from numbers of its own to a
 - **A table that the upgrade creates** has no key from before, and an install has no rows: neither is asked.
 - The rows that an upgrade inserts on its way, the test rows of its snippets, are not counted: the keys are asked before the run.
 
-**Not done:** the walks of a rolling upgrade do not make the comparison, only the upgrades of a baseline and of a release; an identity, which waits for M7.41-AC-06; a table or a column that the same upgrade renames, whose key from before is not found under the new name; and M7.39-AC-17, the tester's five kinds as cases of the round trip, which plays `mig make` and not the proof and needs the comparison there.
+**The walks too.** A walk of a rolling upgrade asks the keys when it has reached its release, before it writes rows of its own, and compares after the phase `finish` (`cli/src/ha-proof.ts`); its failed step is "finish: 1 sequence below the rows".
+
+**Not done:** an identity, which waits for M7.41-AC-06; a table or a column that the same upgrade renames, whose key from before is not found under the new name; and M7.39-AC-17, the tester's five kinds as cases of the round trip, which plays `mig make` and not the proof and needs the comparison there.
 
 Test: `cli/test/sequence-behind-the-rows.slow.test.ts`, with the built command. Breaks: `tools/break-series/breaks/m7-40-a-sequence-and-the-rows.json`, four, all noticed.

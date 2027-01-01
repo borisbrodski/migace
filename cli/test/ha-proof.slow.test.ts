@@ -83,6 +83,31 @@ const MAIN = [
 ];
 
 // M7.9-AC-07, M7.9-AC-10, M7.9-AC-11
+// M7.40-AC-15: the walk of a rolling upgrade holds a new sequence against the keys that the release had, as the upgrade of a baseline does.
+describe('A walk whose upgrade creates a sequence for the key of a table with rows', () => {
+    const SEQUENCE = 'create sequence orders_seq increment by 50';
+    const BEHIND = "select setval('orders_seq', max(id)::bigint) from orders having max(id) >= 1";
+
+    test('fails at its end where the sequence would give a number at or below a key of the release, and names the part to write', async () => {
+        const folder = await withSnippet(GIFT, native('create-sequence', SEQUENCE), `${orders()}${SEQUENCE};\n`);
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(code).toBe(1);
+        expect(steps(stdout)).toContain(failed('ha 1.0.0', 'finish: 1 sequence below the rows'));
+        expect(stdout).toContain('the sequence orders_seq would give 1 next, and orders.id has the key 9223372036854775807 from before the upgrade');
+    });
+
+    test('is proven where a part sets the sequence behind the rows', async () => {
+        const folder = await withSnippet(GIFT, [...native('create-sequence', SEQUENCE), ...native('start-behind-the-rows', BEHIND)], `${orders()}${SEQUENCE};\n`);
+
+        const { code, stdout } = await run(['test'], folder);
+
+        expect(steps(stdout)).toContain(ok('ha 1.0.0', 'proven from 1.0.0 in 0.0 s'));
+        expect(code).toBe(0);
+    });
+});
+
 describe('mig test in a project with rolling upgrades', () => {
     test('makes a walk for the release of the range, after the proof without phases: to the release, the phase start, the phase finish, and its time', async () => {
         const folder = await withSnippet(SHIP_BY, part('add-ship-by', 'alter table orders add column ship_by date'), orders('ship_by date'));

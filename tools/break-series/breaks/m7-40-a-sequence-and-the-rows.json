@@ -1,5 +1,5 @@
 {
-    "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/sequence-behind-the-rows.slow.test.ts",
+    "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/sequence-behind-the-rows.slow.test.ts && npx vitest run --config vitest.slow.config.ts test/ha-proof.slow.test.ts -t \"creates a sequence for the key\"",
     "breaks": [
         {
             "name": "sequence: the proof does not hold a new sequence against the rows",
@@ -24,6 +24,12 @@
             "file": "cli/src/sequence-behind-the-rows.ts",
             "text": "having max(${key.column}) >= ${state.start}\".`,",
             "replacement": "\".`,"
+        },
+        {
+            "name": "sequence: a walk does not hold a new sequence against the rows",
+            "file": "cli/src/ha-proof.ts",
+            "text": "    const below = keysOfTheRelease ? await belowTheRows(database, schema, fed, keysOfTheRelease) : [];",
+            "replacement": "    const below: string[][] = [];"
         }
     ]
 }
