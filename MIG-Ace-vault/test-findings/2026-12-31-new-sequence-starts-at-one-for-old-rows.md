@@ -102,3 +102,12 @@ in `start`, behind the part that creates the sequence, and the drop of the old o
 The gap costs nothing with a `bigint`. With an `integer` key it is worth a thought. So `mig make` could write this part itself, with the gap where the project has `ha.enabled`.
 
 `tests/field/first-hour/year/key-*`, `WAY=rolling`; the two forms are `editsPlain` and `editsRolling` in their `change.json`.
+
+**Tried again on e05f279 (M7.39-AC-14), 2027-01-01:** a sequence with another name is right without rolling upgrades. `TableRenamed` and `SequenceRenamed` go from the entity classes to the running application of Hibernate, which writes its next row. With tables that are renamed at the same time the right sequence goes to the right table.
+
+What I saw beside it (`tests/field/make/sequences.sh`):
+
+- **Two sequences renamed at once, their tables as they are:** `author_seq`, `book_seq` become `writer_seq`, `novel_seq`. They are paired by the alphabet, `author_seq` with `novel_seq` and `book_seq` with `writer_seq`. Each `todo` asks about its own pair and does not say that there was another candidate. A developer who reads quickly deletes both lines; then each sequence has the position of the other, `mig test` says "Proven", and the table with more rows gets numbers that are taken. A `todo` that names both candidates would do.
+- **With rolling upgrades the part that `mig make` writes cannot be proven in either phase.** In `start`: "The sequence book_seq is gone" for the older version; with `phase: finish`: "novel_seq is not there yet" for the new one. Neither message nor the new line in *Generated snippets* has a way out. There is one, the paragraph above: create the new one in `start` with a position far ahead, and drop the old one in `finish`.
+- **Another name and another `increment` at once** (`allocationSize` changed with it) is a drop and a create as before, without a `todo`, and starts at 1.
+- Still as in the finding: `HibernateSix`, `IdentityToSequence`. Each is proven, and the first `save` ends with a duplicate key.
