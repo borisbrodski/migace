@@ -9,7 +9,7 @@ Can a Hibernate team use this? **With the application stopped: yes, if it reads 
 | Application stopped | 110 | 40 | 15 | 11 | 1 | 7 | 0 |
 | Rolling upgrade | 51 | 8 | 23 | 37 | 59 | 6 | 0 |
 
-The table is kept current: on 1 January at two o'clock six plays went from *finding* to *right* with the product as of 5031f46, those of an audited entity, of an embedded value with other names, and of an order column. The thirteen rolling lines that need "a trigger by hand" have [[2027-01-01-trigger-for-a-moved-column-starts-after-the-copy|no safe form within one release]].
+The table is kept current: on 1 January at one o'clock six plays went from *finding* to *right* with the product as of 5031f46, those of an audited entity, of an embedded value with other names, and of an order column. The thirteen rolling lines that need "a trigger by hand" have [[2027-01-01-trigger-for-a-moved-column-starts-after-the-copy|no safe form within one release]].
 
 - **Right**: every value arrived, both applications worked, and the developer did no more than answer the `todo`s.
 - **Right by hand**: the same, but something had to be written into the snippet that no `todo` proposes as it is needed: a conversion with `using`, the start of a new sequence, a copy between tables.
