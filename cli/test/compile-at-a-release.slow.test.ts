@@ -1,4 +1,5 @@
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { TestRepository } from './git-support.js';
@@ -116,6 +117,16 @@ describe('mig compile at a release whose script it does not write', () => {
         const { code, stdout, stderr } = await mig(['compile'], { cwd: shop, env: git.env });
 
         expect(stdout).not.toContain('This is the script of the release');
+        expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
+    });
+
+    test('says nothing on a computer without git: the command cannot ask, and does not stop for it', async () => {
+        const { git, released, shop } = await releasedProject();
+        git.write(inFolder('shop', { [TABLES]: orders(', seen boolean') })).commit('A column more');
+
+        const { code, stdout, stderr } = await mig(['compile'], { cwd: shop, env: { PATH: path.join(os.tmpdir(), 'migace-no-such-folder') } });
+
+        expect(fingerprintIn(stdout)).not.toBe(released);
         expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
     });
 
