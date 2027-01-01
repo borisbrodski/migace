@@ -4,6 +4,7 @@ import { type CompileOptions, compileProject, PlanError } from '../../generators
 import { nameBetweenThePhases } from '../../generators/postgresql/rename-in-phases.js';
 import { generatedInsteadText } from '../../src/constructs/generated-instead.js';
 import { loadProject } from '../../src/project.js';
+import { ReleaseSet } from '../../src/releases/guard.js';
 import { folderWith, projectWith } from './project-folder.js';
 
 beforeAll(() => loadModule());
@@ -186,7 +187,7 @@ describe('column-rename in a project with rolling upgrades', () => {
             'start: create function mig_sync_customer_mail() returns trigger lan',
             'start: create trigger mig_sync_customer_mail before insert or updat',
             "start: execute format('alter table %s add constraint %I foreign key",
-            'start, outside a transaction: update customer set email = mail',
+            'start, outside a transaction: update customer set email = mail where row(email)::record *<',
             "start: execute format('alter table %s validate constraint %I', 'cus",
             'start: alter table customer add constraint mig_sync_customer_mail_s',
             'start: alter table customer validate constraint mig_sync_customer_m',
@@ -245,7 +246,7 @@ describe('column-rename in a project with rolling upgrades', () => {
         const steps = await described({ ha: true });
 
         expect(steps).toHaveLength(22);
-        expect(firstOf(steps[13].sql)).toBe('update customer set email = mail');
+        expect(firstOf(steps[13].sql)).toBe('update customer set email = mail where row(email)::record *<');
         expect(steps.slice(15, 21).map(step => meanwhile(step.sql))).toEqual([
             'alter table customer validate constraint mig_n_…',
             'alter table customer validate constraint mig_n_…',
@@ -527,5 +528,70 @@ describe('The name that an index or a constraint of a renamed column has between
         expect(Buffer.byteLength(name, 'utf8')).toBeLessThanOrEqual(63);
         expect(name).toMatch(/^mig_n_[0-9a-f]{8}_ix_ü+$/);
         expect(bytes(name)).toBe(62);
+    });
+});
+
+// M7.39-AC-01: each rename keeps its two columns the same with a trigger of its own. PostgreSQL fires the triggers of a
+// table in the order of their names, each once, and for a chain no order is right in both directions.
+describe('Two renames of one column that one rolling upgrade takes', () => {
+    const rename = (table: string, from: string, to: string) => ['parts:', '  - p:', `      column-rename: { table: ${table}, from: ${from}, to: ${to} }`];
+    const CHAIN = { '20260302-0900-mail': rename('customer', 'mail', 'email'), '20260402-0900-address': rename('customer', 'email', 'address') };
+    const LOSES = 'An installation that takes both renames in one rolling upgrade loses what the older version of the application writes: each rename keeps its two columns the same with a '
+        + 'trigger of its own, and no order of the two triggers carries a value from mail to address and back. ';
+
+    async function problemsOf(snippets: Record<string, string[]>, options: CompileOptions): Promise<string[]> {
+        try {
+            await compileProject(await loadProject(projectWith(snippets)), options);
+            return [];
+        } catch (error) {
+            if (!(error instanceof PlanError)) {
+                throw error;
+            }
+            return error.messages.map(each => each.text.replace(/:\d+:\d+: /, ': '));
+        }
+    }
+    const released = (release: string, ...uids: string[]) => new ReleaseSet([{
+        release, date: '2026-03-20', basedOn: [], changed: new Map(), snippets: new Map(uids.map(uid => [uid, { name: '20260302-0900-mail', parts: new Map() }])),
+    }]);
+
+    test('is an error of the build at the second rename, which names the first with its release and the way out: the HA baseline at that release', async () => {
+        expect(await problemsOf(CHAIN, { ha: true, releases: released('1.1.0', 'UID1') })).toEqual([
+            '20260402-0900-address.migql.yaml, part "p": the column customer.email that this part renames got its name in the snippet 20260302-0900-mail, part p, of the release 1.1.0, '
+            + `as a rename of mail. ${LOSES}If no instance of a release before 1.1.0 runs any more, move the HA baseline there: mig ha-baseline 1.1.0.`,
+        ]);
+    });
+
+    test('says for two renames that no release has to rename once', async () => {
+        expect(await problemsOf(CHAIN, { ha: true })).toEqual([
+            '20260402-0900-address.migql.yaml, part "p": the column customer.email that this part renames got its name in the snippet 20260302-0900-mail, part p, which no release has yet, '
+            + `as a rename of mail. ${LOSES}Rename mail to address in one part.`,
+        ]);
+    });
+
+    test('is none where no rolling upgrade runs the first rename: the HA baseline has it', async () => {
+        expect(await problemsOf(CHAIN, { ha: true, ranBeforeRolling: new Set(['UID1']), releases: released('1.1.0', 'UID1') })).toEqual([]);
+    });
+
+    test.each([
+        ['without rolling upgrades', {}],
+        ['with the application stopped', { ha: true, stopped: true }],
+    ])('is none %s: a rename is one statement there', async (_, options) => {
+        expect(await problemsOf(CHAIN, options)).toEqual([]);
+    });
+
+    test.each([
+        ['another table', { '20260302-0900-mail': rename('customer', 'mail', 'email'), '20260402-0900-address': rename('supplier', 'email', 'address') }],
+        ['another column', { '20260302-0900-mail': rename('customer', 'mail', 'email'), '20260402-0900-address': rename('customer', 'street', 'address') }],
+    ])('is none for two renames of %s', async (_, snippets) => {
+        expect(await problemsOf(snippets, { ha: true })).toEqual([]);
+    });
+
+    test('names each link of a longer chain: every rename behind the first', async () => {
+        const problems = await problemsOf({ ...CHAIN, '20260502-0900-contact': rename('customer', 'address', 'contact') }, { ha: true });
+
+        expect(problems.map(problem => problem.slice(0, problem.indexOf(', which no release')))).toEqual([
+            '20260402-0900-address.migql.yaml, part "p": the column customer.email that this part renames got its name in the snippet 20260302-0900-mail, part p',
+            '20260502-0900-contact.migql.yaml, part "p": the column customer.address that this part renames got its name in the snippet 20260402-0900-address, part p',
+        ]);
     });
 });

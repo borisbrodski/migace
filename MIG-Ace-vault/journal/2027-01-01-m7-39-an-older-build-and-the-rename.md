@@ -24,3 +24,69 @@ The run ends then with the code `MA005`, as every run on a database that has bee
 **The fourth condition can hardly be false** with release files that one project wrote: a build that knows the release of the database has a newer "newest release" than the one the database names before its own. Two release lines can give it, because the newest release of a build is the last head in the order of the files. It is kept as a guard against a refusal that would be wrong, and two tests hold it.
 
 Tests: `migql/test/script/archive.test.ts` (six in "a build after a release, on a database of a release that it does not know"), and the review's play as a fourth play of `migql/test/server/older-script-on-server.test.ts`, with the runner, `psql` and the library. Breaks: `tools/break-series/breaks/m7-39-an-older-build.json`, six, all noticed after two tests were made sharper. The page of the messages has the message.
+
+## Part one: the rename in two phases
+
+### AC-03 A value that is equal and not the same
+
+The trigger and the copy of a rename compare the two columns as they are stored: `row(a)::record *<> row(b)::record` (`writtenAgain` in `migql/generators/postgresql/rename-in-phases.ts`). The comparison of records by their stored form tells `1.0` from `1.00` and `anna` from `Anna` under every collation, treats two empty values as the same, and every type has it, `json` too.
+
+- **Why the cast to `record`.** `row(a) *<> row(b)` without it is read by PostgreSQL as a comparison of two row constructors, column by column, with an operator of the type of the column: `operator does not exist: text *<> text`. Tried on PostgreSQL 14.
+- **The other candidate,** the values as texts under the collation `"C"`, works too and was not taken: the form of a text depends on settings of the session for some types, and the stored form does not.
+- **The cases.** `RENAMED_COLUMN_CASES` has five more, one for each kind of column in `RENAMED_COLUMN_KINDS` of `core/`: a decimal number without a fixed scale, a document that is kept as it was written, a document in the form of the database, a text under a collation that ignores case, and a text of a type that ignores case. In each the older version and the new one write a value again in another form. The last one is marked `whereTheDatabaseHasIt`: on PostgreSQL it is `citext`, and the test skips it where the server cannot install the extension. The collation is made with ICU (`und-u-ks-level2`, not deterministic); a server that was built without ICU fails that case, which the workflow will show.
+- Before the change four of the five failed on the server; `jsonb` passed, because its equality is that of its stored form.
+
+### AC-04 A start that stops leaves nothing of its part
+
+A step that fails now takes away what the steps before it made, the last one first, by the `undo` that each step names, and the part starts again at its first step (`migace_undo_before` in `databases/postgresql/src/script.ts`, called by `migace_fail` and by the statement that records the failure of a statement outside a transaction). The run says so in one line, and the log has an event `undone` whose message names the part and the last try; the tries up to it count for nothing from then on (`v_taken_away` in `migace_begin`). No state of the ledger is new, so the format of the ledger is the same.
+
+This is wider than the rename: it holds for **every part of several steps**, by the words of the criterion ("the `undo` of the step, run when the step after it fails in the same part"). What it changes for a host:
+
+- A part with several steps that fails no longer "continues at the step that failed". It starts at its first step at the next run. `column-set-not-null` that failed at its validation ran three steps at the second run and runs four now; the result is the same.
+- **Not in the phase `finish`.** There the new version of the application writes what the steps of the phase `start` made: a step of `finish` that fails leaves everything, as before. A test holds it with a trigger of somebody else that stops the drop of the old column.
+- **Not when the run gave up at a lock,** which is no failure, and not in a dry run.
+- **An undo that the database refuses** (a view of somebody on the new column) takes nothing away: the undo is one block, so all of it is taken back. The run says why, the log has `not undone`, and the part goes on at the step that failed, as before M7.39.
+- **What M7.28 built stays:** a part that stopped with its things in place and whose text was changed still starts again with the undo at its first step. Such databases exist: every installation that a script of before broke, a part whose undo was refused, and a session that ended in the middle. The tests of M7.28 make that state with `leavingWhatItMade` of `migql/test/script/support.ts`, which switches the new function off in the text of the script.
+
+**Every construct of several steps names an undo at its first step.** Checked in the expected files: `column-rename`, `column-set-not-null`, `constraint-add-check`, `constraint-add-foreign-key`, and in the generators the three forms for two phases. A later step without an undo is covered by the first (the validation of a constraint goes with the constraint). A new construct of several steps must keep that, or its part cannot start again.
+
+**A side of the undo that was there before:** the undo of the first step of a rename drops the new column also where the table had it already, empty, before the rename. Nothing is lost, and the rename makes the column again; where a view reads it, the undo is refused, as above.
+
+### AC-05 A table in partitions
+
+The copy goes through the tables that hold the rows, the table itself or the leaves of its tree of partitions, each in portions of 64 blocks of its own (`v_leaves`). `pg_partition_tree` gives nothing for a table that is no partitioned one, which the first version of this change did not know: the copy of an ordinary table had become one statement, and the test of the portions found it. A partition that is a foreign table is left to the last statement, which is also for a partition that came during the copy.
+
+The test on a server, `migql/test/server/partitioned-table-on-server.test.ts`: orders in three partitions of 12,000 rows, a session that changes an order every two milliseconds, and a trigger that notes for each changed row its transaction. No transaction of the copy changed more rows than 64 blocks of one partition hold, each partition had several, and no write of the session failed. `batch` on the same table: by its key it never depended on blocks; no transaction changed more rows than the part says.
+
+### AC-01, AC-02 Two renames of one column in one rolling upgrade
+
+**The tester's play against the values of M7.35-AC-01: they find it.** Played in a copy of the repository with the new error switched off: the bookshop with rolling upgrades from 1.2.1, which has a rename of `customer.mail` to `email` that no release has, and two more renames, `email` to `contact` and `contact` to `address`. `mig test`:
+
+```text
+ha 1.2.1   finish: 1.2.1 loses values that it writes        FAILED
+  ✗ customer.mail: 20260907-1000-customer-email, part rename-mail carries the values of this column to customer.address, and the upgrade drops the column.
+    The value of a row that was there before the phase start arrived. Of what an application of the release 1.2.1 wrote after the phase start, these did not: the value of a row that it added, the value that it changed in a row.
+```
+
+So since M7.35-AC-01 the proof no longer says "Proven" for this. Its message names the first rename as the part that carries the values, which does not tell an author what is wrong.
+
+**The build says it before any walk** (`chainsOf` and `chainText` in `migql/generators/postgresql/plan.ts`): a `column-rename` that is generated in two phases, in a snippet that a rolling upgrade can run, whose old column is the new column of an earlier such rename of the same table. It is an error at the second rename, with the snippet and the release of the first, and the way out: the HA baseline at that release, or, where no release has the first rename, one rename in place of two. A snippet that the HA baseline has is not counted, and nothing is said without `ha.enabled` or with the application stopped.
+
+**Not built, because the other constructs are not:** the same rule for a rename with a conversion (M7.36) and for a rename of a column that has a guard of M7.37. When those are built they join the list that `chainsOf` reads.
+
+The page *Zero-downtime changes* has the rule, and three sentences for AC-03 to AC-05; `tools/website/the-rename-in-two-phases.test.ts` holds them.
+
+### Breaks
+
+`tools/break-series/breaks/m7-39-the-rename-in-two-phases.json`: thirteen, all noticed after a test was added for an undo that the database refuses. Entries of `m7-12-phases.json` and `m7-24-names-in-a-rename.json` that named changed lines were written again.
+
+### What followed from AC-04 elsewhere
+
+- **The proof of a repair** (`proveBrokenInstallations`) plays the installation that is broken at each step of a part. Its failing plan names no undo for the steps before (`failingAt` in `cli/src/release-proof.ts`): what they made stays, which is the harder case and the one that M7.28 built the proof for. The case in which the failed step took everything away is the upgrade for the first step, but for the rows of the ledger.
+- **The scenario `foreign-key-wrong-table`** of `tests/mistakes/`: on the broken installation the repair no longer says "starts again at its first step", because the failed upgrade took the constraint away. It says `done`.
+- **The pages:** *You shipped a mistake* says the new rule first and the rule of M7.28 for the databases that still have the things of the first steps; *Running migrations* no longer says that an action continues at its second statement. The pages of the host say "goes on at the step that failed" about a part, which stays true.
+- **Two tests of the plan** read the first line of a step that starts with `update`; the portion of the copy is sent with `execute` now, so they read the last statement of the copy.
+
+### Checks
+
+On PostgreSQL 14 of this computer, as a dry run: the server stage (278 pass, 3 skipped), the scenarios on a server (68), the slow stage (741 of the commands, 13 of the acceptance, 42 scenarios), the fast stage, and the Java runner. The slow stage had stopped at its first failure; the parts behind it were run on their own afterwards.

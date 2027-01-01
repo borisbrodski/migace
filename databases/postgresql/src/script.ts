@@ -65,7 +65,7 @@ export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters',
     'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only',
     'again', DECIDE_AGAIN_PARAMETER, 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away',
-    'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'waited_since', 'replace_objects', 'install', DRY_RUN_PARAMETER, 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
+    'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'undo', 'waited_since', 'replace_objects', 'install', DRY_RUN_PARAMETER, 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
 ] as const;
 
 /** The states of a row of the ledger that is a try of a step: every state but that of a part which its condition left out and of a retired one. */
@@ -1411,6 +1411,38 @@ begin
     where id = current_setting('migace.try')::bigint;
 end
 $migace$`,
+        // A step that fails leaves nothing of its part behind: what the steps before it made goes, the last one first, by
+        // the undo that each step names, and the part starts again at its first step. The trigger of a rename that stayed
+        // while its copy had stopped made the older version write through it for as long as nobody came back. Not so in
+        // the phase finish: there the new version writes what the steps of the phase start made.
+        `create or replace function pg_temp.migace_undo_before(p_uid text, p_snippet text, p_part text, p_step integer) returns void language plpgsql as $migace$
+declare
+    v_undo text[];
+    v_message text;
+begin
+    if ${DRY} or p_step < 2 or coalesce(current_setting('migace.undo', true), '') = ''${ha ? `
+            or current_setting('migace.part_phase') = 'finish'` : ''} then
+        return;
+    end if;
+    v_undo := array(select each.value from jsonb_array_elements_text(current_setting('migace.undo')::jsonb) with ordinality as each (value, position) order by each.position);
+    begin
+        for v_index in reverse least(p_step - 1, cardinality(v_undo)) .. 1 loop
+            if v_undo[v_index] is not null then
+                execute v_undo[v_index];
+            end if;
+        end loop;
+    exception when others then
+        get stacked diagnostics v_message = message_text;
+        perform pg_temp.migace_log('not undone', p_snippet, p_part, p_step, v_message);
+        raise notice '%, part %: what its steps before had made could not be taken away (%). It stays, and the part goes on at this step when it runs again.', p_snippet, p_part, v_message;
+        return;
+    end;
+    -- The tries up to this one count for nothing from now on: the message names the part and the last of them.
+    perform pg_temp.migace_log('undone', p_snippet, p_part, p_step,
+        p_uid || ' ' || (select max(r.id) from ${t('part_run')} r where r.snippet_uid = p_uid and r.part = p_part));
+    raise notice '%, part %: what its steps before had made is taken away again. The part starts at its first step when it runs again.', p_snippet, p_part;
+end
+$migace$`,
         `create or replace function pg_temp.migace_fail(${identity}, p_sql text, p_started timestamptz,
     p_code text, p_message text, p_detail text, p_context text) returns void language plpgsql as $migace$
 begin
@@ -1430,6 +1462,7 @@ begin
     perform pg_temp.migace_log('failed', p_snippet, p_part, p_step, p_message);
     raise notice '%, part %: FAILED: %', p_snippet, p_part, p_message ||
         case when current_setting('migace.part_doc') <> '' then chr(10) || 'About this part:' || chr(10) || current_setting('migace.part_doc') else '' end;
+    perform pg_temp.migace_undo_before(p_uid, p_snippet, p_part, p_step);
 end
 $migace$`,
         // A dry run: one line for a part in a phase, at the first of its steps that is left. The condition of a part is
@@ -1481,6 +1514,7 @@ declare
     v_gone text;
     v_portions boolean := false;
     v_undone integer;
+    v_taken_away bigint;
     v_untrue integer;
     v_abandoned integer;
     v_started timestamptz := clock_timestamp();
@@ -1492,6 +1526,10 @@ begin
     perform set_config('migace.try', '', false);
     -- The notice of a failure of this part repeats its description.
     perform set_config('migace.part_doc', coalesce(p_doc, ''), false);
+    -- How each step of this part is undone: a step that fails takes away what the steps before it made. Every part says it with its first step.
+    if p_step = 1 then
+        perform set_config('migace.undo', coalesce(to_jsonb(p_undo)::text, ''), false);
+    end if;
     if current_setting('migace.failed') <> '' then
         return false;
     end if;
@@ -1534,7 +1572,11 @@ ${ha ? `    -- A run of one phase leaves the parts of the other out.
     -- schema/, each with a checksum of its own, and an install goes on at the statement that failed.
     select max(r.id) into v_other from ${t('part_run')} r
     where p_uid <> '${INSTALL}' and r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.checksum <> p_checksum and r.state in (${TRIES});
-    if exists (select 1 from ${t('part_run')} r where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.step = p_step and r.state = 'done' and r.id > coalesce(v_other, 0)) then
+    -- A step that failed took away what the steps before it had made: the tries up to it count for nothing either.
+    select max(substring(l.message from ' (\\d+)$')::bigint) into v_taken_away from ${t('log')} l
+    where l.event = 'undone' and l.part = any(array[p_part] || p_former) and l.message like p_uid || ' %';
+    if exists (select 1 from ${t('part_run')} r where r.id > coalesce(v_taken_away, 0)
+            and r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.step = p_step and r.state = 'done' and r.id > coalesce(v_other, 0)) then
         return false;
     end if;
     if current_setting('migace.skip') = p_uid || '/' || p_part then
@@ -1622,7 +1664,7 @@ ${ha ? `    -- A run of one phase leaves the parts of the other out.
     -- last step first: a constraint goes before the index that it took, a trigger before its function. A step is
     -- undone by what the step of that number says in this script, which names the same things where a repair kept the names.
     select max(r.step) into v_undone from ${t('part_run')} r
-    where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.state = 'done' and r.id <= v_other;
+    where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.state = 'done' and r.id <= v_other and r.id > coalesce(v_taken_away, 0);
     if p_step = 1 and (v_portions or v_undone is not null) then
         select format('ran %s, now %s', r.checksum, p_checksum) into v_message from ${t('part_run')} r where r.id = v_other;
         perform pg_temp.migace_log('starts again', p_snippet, p_part, p_step, v_message);
@@ -2938,6 +2980,9 @@ begin
         update ${t('part_run')} set state = 'failed', ended_at = clock_timestamp(), error_code = v_code, error_message = v_message where id = v_try.id;
         insert into ${t('log')} (run_id, at, event, snippet_name, part, step, message)
         values (v_run, clock_timestamp(), case when v_gave_up then 'gave up at a lock' else 'failed' end, v_try.snippet_name, v_try.part, v_try.step, v_message);
+        if not v_gave_up then
+            perform pg_temp.migace_undo_before((select p.snippet_uid from ${t('part_run')} p where p.id = v_try.id), v_try.snippet_name, v_try.part, v_try.step);
+        end if;
     end if;
     update ${t('run')} set ended_at = clock_timestamp(), outcome = case when v_gave_up then 'gave up at a lock' else 'failed' end where id = v_run;
     insert into ${t('log')} (run_id, at, event, message) values (v_run, clock_timestamp(), 'run ended', case when v_gave_up then 'gave up at a lock' else 'failed' end);

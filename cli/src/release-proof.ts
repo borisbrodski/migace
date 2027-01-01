@@ -134,13 +134,15 @@ const FAILS_HERE = 'The proof lets the part fail here';
 /**
  * The plan of a release in which one part fails at one of its steps, whatever the rows are: the steps before it run
  * with the text of the release, and the statement of this one is another, which fails. A part of one step fails at
- * its first statement.
+ * its first statement. What the steps before made stays: a run takes it away when a step fails, and a database in which
+ * it could not, or which a script of before broke, is the case that a repair has to work on too.
  */
 function failingAt(released: Plan, at: Repaired, step: number): Plan {
     const fails = { sql: `do $fails$ begin raise exception '${FAILS_HERE}'; end $fails$`, outsideTransaction: false };
     const failing: PlanPart = {
         name: at.part.name, checksum: at.part.checksum, verifyBefore: [], verifyAfter: [],
-        steps: at.part.steps.length <= 1 ? [fails] : at.part.steps.map((each, index) => (index === step - 1 ? fails : each)),
+        // The steps name no undo here: what they made stays, as in a database where a failed step could not take it away.
+        steps: at.part.steps.length <= 1 ? [fails] : at.part.steps.map((each, index) => (index === step - 1 ? fails : { ...each, undo: undefined })),
     };
     return { ...released, snippets: released.snippets.map(snippet => (snippet === at.snippet ? { ...snippet, parts: snippet.parts.map(part => (part === at.part ? failing : part)) } : snippet)) };
 }

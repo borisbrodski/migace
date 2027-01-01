@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { playRenamedColumnCase, RENAMED_COLUMN_CASES, RENAMED_COLUMN_HANGINGS, type RenamedColumnHanging, type RenamedColumnStage, type RenamedColumnWrite } from '../src/index.js';
+import { playRenamedColumnCase, RENAMED_COLUMN_CASES, RENAMED_COLUMN_HANGINGS, RENAMED_COLUMN_KINDS, type RenamedColumnHanging, type RenamedColumnStage, type RenamedColumnWrite } from '../src/index.js';
 
 /**
  * A table with the two columns of a rename, as a model in memory: a write of one version sets its column, and the
@@ -107,11 +107,11 @@ function modelStage(): RenamedColumnStage & { log: string[] } {
 
 // M7.12-AC-09
 describe('The cases of a renamed column, which every database must pass', () => {
-    test('are the seven of the specification about the values, six about what hangs on the column, and four about the names of an index, each with a name of its own', () => {
-        expect(new Set(RENAMED_COLUMN_CASES.map(each => each.name)).size).toBe(17);
+    test('are the seven of the specification about the values, five about a value that is equal and not the same, six about what hangs on the column, and four about the names of an index, each with a name of its own', () => {
+        expect(new Set(RENAMED_COLUMN_CASES.map(each => each.name)).size).toBe(22);
         // M7.32-AC-17: one case for each thing that hangs on a column, so that a failure names what was lost.
         expect(RENAMED_COLUMN_CASES.filter(each => each.hangs !== undefined).map(each => each.hangs)).toEqual(RENAMED_COLUMN_HANGINGS.map(hanging => [hanging]));
-        expect(RENAMED_COLUMN_CASES.filter(each => each.indexes === undefined && each.hangs === undefined).map(each => each.name)).toEqual([
+        expect(RENAMED_COLUMN_CASES.filter(each => each.indexes === undefined && each.hangs === undefined && each.kind === undefined).map(each => each.name)).toEqual([
             'the older version inserts with the old column only',
             'the new version inserts with the new column only',
             'each version updates its own column',
@@ -120,6 +120,23 @@ describe('The cases of a renamed column, which every database must pass', () => 
             'two sessions write the same row',
             'the copy runs while both versions write',
         ]);
+    });
+
+    // M7.39-AC-03: the trigger and the copy ask whether a value was written again, not whether it means something else.
+    test('have a column of each kind whose values can be equal and not the same, and in each the older version writes such a value', () => {
+        const ofAKind = RENAMED_COLUMN_CASES.filter(each => each.kind !== undefined);
+
+        expect(ofAKind.map(each => each.kind)).toEqual(RENAMED_COLUMN_KINDS);
+        expect(RENAMED_COLUMN_KINDS).toEqual(['a decimal number without a fixed scale', 'a document that is kept as it was written', 'a document in the form of the database',
+            'a text under a collation that ignores case', 'a text of a type that ignores case']);
+        expect(ofAKind.map(each => each.name)).toEqual(RENAMED_COLUMN_KINDS.map(kind => `the column is ${kind}: a value that is written again in another form arrives`));
+        for (const given of ofAKind) {
+            const before = new Map(given.rows.map(row => [row.id, row.value]));
+            const again = given.steps.flatMap(step => ('update' in step ? [step] : [])).filter(step => before.get(step.update.id) !== step.update.value);
+            expect(again.map(step => step.by).sort(), given.name).toEqual(['newer', 'older']);
+        }
+        // What a database may lack is said by the case, so that a package leaves out that case and no other.
+        expect(ofAKind.filter(each => each.whereTheDatabaseHasIt).map(each => each.kind)).toEqual(['a text of a type that ignores case']);
     });
 
     test('name no database: a case is rows, writes of the two versions, and the values that both columns hold afterwards', () => {

@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:d4706ed88c154ca8a6b4988e29a07a2fdc80967aee451c9a1ece7b25270b08ac
+-- @migace fingerprint s1:c85a745f81726b956c2a35085ffd3a6765682776ff205aecd044590a95de110d
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -605,6 +605,38 @@ $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.ru
 end
 $migace_in_schema$
 ;
+do $migace_in_schema$
+begin
+    execute replace($migace_body$create or replace function pg_temp.migace_undo_before(p_uid text, p_snippet text, p_part text, p_step integer) returns void language plpgsql as $migace$
+declare
+    v_undo text[];
+    v_message text;
+begin
+    if current_setting('migace.dry') = 'yes' or p_step < 2 or coalesce(current_setting('migace.undo', true), '') = '' then
+        return;
+    end if;
+    v_undo := array(select each.value from jsonb_array_elements_text(current_setting('migace.undo')::jsonb) with ordinality as each (value, position) order by each.position);
+    begin
+        for v_index in reverse least(p_step - 1, cardinality(v_undo)) .. 1 loop
+            if v_undo[v_index] is not null then
+                execute v_undo[v_index];
+            end if;
+        end loop;
+    exception when others then
+        get stacked diagnostics v_message = message_text;
+        perform pg_temp.migace_log('not undone', p_snippet, p_part, p_step, v_message);
+        raise notice '%, part %: what its steps before had made could not be taken away (%). It stays, and the part goes on at this step when it runs again.', p_snippet, p_part, v_message;
+        return;
+    end;
+    -- The tries up to this one count for nothing from now on: the message names the part and the last of them.
+    perform pg_temp.migace_log('undone', p_snippet, p_part, p_step,
+        p_uid || ' ' || (select max(r.id) from @migace_schema@.mig_part_run r where r.snippet_uid = p_uid and r.part = p_part));
+    raise notice '%, part %: what its steps before had made is taken away again. The part starts at its first step when it runs again.', p_snippet, p_part;
+end
+$migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
+end
+$migace_in_schema$
+;
 create or replace function pg_temp.migace_fail(p_uid text, p_snippet text, p_part text, p_checksum text, p_step integer, p_steps integer, p_sql text, p_started timestamptz,
     p_code text, p_message text, p_detail text, p_context text) returns void language plpgsql as $migace$
 begin
@@ -624,6 +656,7 @@ begin
     perform pg_temp.migace_log('failed', p_snippet, p_part, p_step, p_message);
     raise notice '%, part %: FAILED: %', p_snippet, p_part, p_message ||
         case when current_setting('migace.part_doc') <> '' then chr(10) || 'About this part:' || chr(10) || current_setting('migace.part_doc') else '' end;
+    perform pg_temp.migace_undo_before(p_uid, p_snippet, p_part, p_step);
 end
 $migace$
 ;
@@ -680,6 +713,7 @@ declare
     v_gone text;
     v_portions boolean := false;
     v_undone integer;
+    v_taken_away bigint;
     v_untrue integer;
     v_abandoned integer;
     v_started timestamptz := clock_timestamp();
@@ -691,6 +725,10 @@ begin
     perform set_config('migace.try', '', false);
     -- The notice of a failure of this part repeats its description.
     perform set_config('migace.part_doc', coalesce(p_doc, ''), false);
+    -- How each step of this part is undone: a step that fails takes away what the steps before it made. Every part says it with its first step.
+    if p_step = 1 then
+        perform set_config('migace.undo', coalesce(to_jsonb(p_undo)::text, ''), false);
+    end if;
     if current_setting('migace.failed') <> '' then
         return false;
     end if;
@@ -729,7 +767,11 @@ begin
     -- schema/, each with a checksum of its own, and an install goes on at the statement that failed.
     select max(r.id) into v_other from @migace_schema@.mig_part_run r
     where p_uid <> '@install' and r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.checksum <> p_checksum and r.state in ('done', 'failed', 'started', 'abandoned', 'no lock');
-    if exists (select 1 from @migace_schema@.mig_part_run r where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.step = p_step and r.state = 'done' and r.id > coalesce(v_other, 0)) then
+    -- A step that failed took away what the steps before it had made: the tries up to it count for nothing either.
+    select max(substring(l.message from ' (\d+)$')::bigint) into v_taken_away from @migace_schema@.mig_log l
+    where l.event = 'undone' and l.part = any(array[p_part] || p_former) and l.message like p_uid || ' %';
+    if exists (select 1 from @migace_schema@.mig_part_run r where r.id > coalesce(v_taken_away, 0)
+            and r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.step = p_step and r.state = 'done' and r.id > coalesce(v_other, 0)) then
         return false;
     end if;
     if current_setting('migace.skip') = p_uid || '/' || p_part then
@@ -817,7 +859,7 @@ begin
     -- last step first: a constraint goes before the index that it took, a trigger before its function. A step is
     -- undone by what the step of that number says in this script, which names the same things where a repair kept the names.
     select max(r.step) into v_undone from @migace_schema@.mig_part_run r
-    where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.state = 'done' and r.id <= v_other;
+    where r.snippet_uid = p_uid and r.part = any(array[p_part] || p_former) and r.state = 'done' and r.id <= v_other and r.id > coalesce(v_taken_away, 0);
     if p_step = 1 and (v_portions or v_undone is not null) then
         select format('ran %s, now %s', r.checksum, p_checksum) into v_message from @migace_schema@.mig_part_run r where r.id = v_other;
         perform pg_temp.migace_log('starts again', p_snippet, p_part, p_step, v_message);
@@ -3402,6 +3444,9 @@ begin
         update @migace_schema@.mig_part_run set state = 'failed', ended_at = clock_timestamp(), error_code = v_code, error_message = v_message where id = v_try.id;
         insert into @migace_schema@.mig_log (run_id, at, event, snippet_name, part, step, message)
         values (v_run, clock_timestamp(), case when v_gave_up then 'gave up at a lock' else 'failed' end, v_try.snippet_name, v_try.part, v_try.step, v_message);
+        if not v_gave_up then
+            perform pg_temp.migace_undo_before((select p.snippet_uid from @migace_schema@.mig_part_run p where p.id = v_try.id), v_try.snippet_name, v_try.part, v_try.step);
+        end if;
     end if;
     update @migace_schema@.mig_run set ended_at = clock_timestamp(), outcome = case when v_gave_up then 'gave up at a lock' else 'failed' end where id = v_run;
     insert into @migace_schema@.mig_log (run_id, at, event, message) values (v_run, clock_timestamp(), 'run ended', case when v_gave_up then 'gave up at a lock' else 'failed' end);
@@ -3477,5 +3522,5 @@ where current_setting('migace.session_saved', true) = 'yes'
 select set_config('migace.' || trim(name), '', false)
 from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'
 ;
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'again', 'decide_again', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away', 'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'again', 'decide_again', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away', 'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'undo', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
 ;

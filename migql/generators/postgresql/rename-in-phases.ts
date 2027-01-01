@@ -145,9 +145,9 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
                 '        else',
                 `            new.${b} := new.${a};`,
                 '        end if;',
-                `    elsif new.${b} is distinct from old.${b} then`,
+                `    elsif ${writtenAgain(`new.${b}`, `old.${b}`)} then`,
                 `        new.${a} := new.${b};`,
-                `    elsif new.${a} is distinct from old.${a} then`,
+                `    elsif ${writtenAgain(`new.${a}`, `old.${a}`)} then`,
                 `        new.${b} := new.${a};`,
                 '    end if;',
                 '    return new;',
@@ -196,7 +196,12 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
             outsideTransaction: true,
             sql: block([
                 'declare',
-                `    v_blocks bigint := pg_relation_size(${relation}) / current_setting('block_size')::bigint;`,
+                '    -- The tables that hold the rows: the table itself, or the partitions at the ends of its tree. A partitioned table has no blocks of its own.',
+                // PostgreSQL lists the tree of a partitioned table, and nothing for a table that is none.
+                `    v_leaves regclass[] := array(select c.oid::regclass from pg_class c where c.relkind = 'r'`,
+                `        and (c.oid = ${relation} or c.oid in (select p.relid from pg_partition_tree(${relation}) p where p.isleaf)) order by c.oid::regclass::text);`,
+                '    v_leaf integer := 1;',
+                '    v_blocks bigint;',
                 '    v_from bigint := 0;',
                 '    -- A portion holds rows that the application may ask for while it holds a row of the portion. It waits for a row',
                 '    -- for half of the time after which PostgreSQL looks for a deadlock, then gives way and tries again after a pause.',
@@ -212,14 +217,21 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
                 '    loop',
                 '        begin',
                 "            perform set_config('lock_timeout', v_wait, true);",
-                '            if v_from <= v_blocks then',
-                `                update ${name(table)} set ${b} = ${a}`,
-                `                where ctid >= format('(%s,0)', v_from)::tid and ctid < format('(%s,0)', v_from + v_size)::tid and ${b} is distinct from ${a};`,
+                '            if v_leaf <= cardinality(v_leaves) then',
+                '                -- A portion is a range of blocks of one partition, which has blocks of its own.',
+                "                v_blocks := coalesce(v_blocks, pg_relation_size(v_leaves[v_leaf]) / current_setting('block_size')::bigint);",
+                `                execute format(${text(`update %s set ${b} = ${a} where ctid >= '(%s,0)'::tid and ctid < '(%s,0)'::tid and ${writtenAgain(b, a)}`.replace(/%(?!s)/g, '%%'))},`,
+                '                    v_leaves[v_leaf], v_from, v_from + v_size);',
                 '                v_from := v_from + v_size;',
                 `                v_size := least(v_size * 2, ${COPY_BLOCKS});`,
+                '                if v_from > v_blocks then',
+                '                    v_leaf := v_leaf + 1;',
+                '                    v_from := 0;',
+                '                    v_blocks := null;',
+                '                end if;',
                 '            else',
-                '                -- What the portions did not reach, such as the rows of a partition.',
-                `                update ${name(table)} set ${b} = ${a} where ${b} is distinct from ${a};`,
+                '                -- What the portions did not reach: the rows of a partition that came meanwhile, and those of a partition that is a foreign table.',
+                `                update ${name(table)} set ${b} = ${a} where ${writtenAgain(b, a)};`,
                 '                v_all := true;',
                 '            end if;',
                 '            v_try := 0;',
@@ -349,6 +361,16 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
 
 /** The bytes that PostgreSQL takes of a name. */
 const NAME_BYTES = 63;
+
+/**
+ * Whether two values are not the same as they are stored, as an expression of SQL. The equality of a type calls `1.0`
+ * and `1.00` equal, and `anna` and `Anna` under a collation that ignores case, and `json` has no equality at all. A
+ * rename carries what was written, so it compares the stored values, which every type has; two empty values are the same.
+ */
+export function writtenAgain(one: string, other: string): string {
+    // Two row constructors side by side are compared column by column, with an operator of the type: as records they are compared as they are stored.
+    return `row(${one})::record *<> row(${other})::record`;
+}
 
 /**
  * The name that an index or a constraint of a renamed column has between the two phases, when the old column may

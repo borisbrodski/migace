@@ -1,7 +1,7 @@
 import { loadModule } from 'libpg-query';
 import type pg from 'pg';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { playRenamedColumnCase, RENAMED_COLUMN_CASES, type RenamedColumnCase, type RenamedColumnHanging, type RenamedColumnStage, type RenamedColumnWrite } from '@openbrod/migace-core';
+import { playRenamedColumnCase, RENAMED_COLUMN_CASES, type RenamedColumnCase, type RenamedColumnHanging, type RenamedColumnKind, type RenamedColumnStage, type RenamedColumnWrite } from '@openbrod/migace-core';
 import { compileProject } from '../../generators/postgresql/plan.js';
 import { loadProject } from '../../src/project.js';
 import { projectWith } from '../plan/project-folder.js';
@@ -21,10 +21,23 @@ type Indexes = NonNullable<RenamedColumnCase['indexes']>;
 /** The columns of the indexes of a case: the first is of the column alone, a second one of the column and the key. */
 const columnsOf = (column: string, at: number) => (at === 0 ? column : `${column}, id`);
 
-async function compiled(mandatory: boolean, indexes: Indexes = []): Promise<Steps> {
+/**
+ * The type of PostgreSQL for each kind of column, and what the database needs before a table can have it. The type of
+ * an extension is the point of its case, and is played where the server has the extension; the bookshop uses none.
+ */
+const KINDS: Record<RenamedColumnKind, { type: string, first?: string }> = {
+    'a decimal number without a fixed scale': { type: 'numeric' },
+    'a document that is kept as it was written': { type: 'json' },
+    'a document in the form of the database': { type: 'jsonb' },
+    'a text under a collation that ignores case': { type: 'text collate renamed_ignores_case', first: "create collation renamed_ignores_case (provider = icu, locale = 'und-u-ks-level2', deterministic = false)" },
+    'a text of a type that ignores case': { type: 'citext', first: 'create extension citext' },
+};
+
+/** A part that describes its new column says its type in MigQL, which a column of a kind does not have: such a rename builds the column as the old one is. */
+async function compiled(mandatory: boolean, indexes: Indexes = [], kind?: RenamedColumnKind): Promise<Steps> {
     const project = await loadProject(projectWith({ '20260302-0900-rename': ['parts:', '  - rename:', '      column-rename: { table: renamed_case, from: old_name, to: new_name }',
-        '      new-column:', `        - alter table renamed_case add column new_name text${mandatory ? ' not null' : ''}`,
-        ...indexes.map((index, at) => `        - create index ${index.wanted} on renamed_case (${columnsOf('new_name', at)})`)] }));
+        ...(kind === undefined ? ['      new-column:', `        - alter table renamed_case add column new_name text${mandatory ? ' not null' : ''}`,
+            ...indexes.map((index, at) => `        - create index ${index.wanted} on renamed_case (${columnsOf('new_name', at)})`)] : [])] }));
     return (await compileProject(project, { ha: true })).plan.snippets[0].parts[0].steps;
 }
 
@@ -77,13 +90,14 @@ async function stage(): Promise<RenamedColumnStage & { database: string, steps: 
     return {
         database,
         steps: () => steps,
-        async prepare(mandatory, given, indexes = [], hangs = []) {
-            steps = await compiled(mandatory, indexes);
-            await run([`create table renamed_case (id bigint primary key, old_name text${mandatory ? ' not null' : ''})`,
+        async prepare(mandatory, given, indexes = [], hangs = [], kind) {
+            steps = await compiled(mandatory, indexes, kind);
+            const { type, first } = kind === undefined ? { type: 'text', first: undefined } : KINDS[kind];
+            await run([...(first === undefined ? [] : [first]), `create table renamed_case (id bigint primary key, old_name ${type}${mandatory ? ' not null' : ''})`,
                 ...indexes.map((index, at) => `create index ${index.before} on renamed_case (${columnsOf('old_name', at)})`),
                 ...hangs.flatMap(hanging => HANGINGS[hanging].give)]);
             const client = await connect(database);
-            await client.query('insert into renamed_case (id, old_name) select * from unnest($1::bigint[], $2::text[])', [given.map(row => row.id), given.map(row => row.value)]);
+            await client.query(`insert into renamed_case (id, old_name) select id, value::${type.split(' ')[0]} from unnest($1::bigint[], $2::text[]) as given (id, value)`, [given.map(row => row.id), given.map(row => row.value)]);
             await client.end();
             await run(steps.slice(0, UNTIL_BOTH_ARE_KEPT).map(step => step.sql));
         },
@@ -106,14 +120,20 @@ async function stage(): Promise<RenamedColumnStage & { database: string, steps: 
             return Promise.all(what.map(async hanging => ({ what: hanging, older: await of('old_name', hanging), newer: await of('new_name', hanging) })));
         },
         indexNames: async () => (await rows(database, "select indexname from pg_indexes where tablename = 'renamed_case' and indexname <> 'renamed_case_pkey' order by indexname")).map(row => String(row.indexname)),
-        rows: async () => (await rows(database, 'select id, old_name as older, new_name as newer from renamed_case order by id'))
+        rows: async () => (await rows(database, 'select id, old_name::text as older, new_name::text as newer from renamed_case order by id'))
             .map(row => ({ id: Number(row.id), older: row.older as string | null, newer: row.newer as string | null })),
     };
 }
 
+/** Whether the server of the test could install an extension: the packages of some systems do not bring the additional modules. */
+const hasExtension = async (name: string) => (await rows('postgres', `select 1 from pg_available_extensions where name = '${name}'`)).length > 0;
+
 // M7.12-AC-09: the test for every database, on a real PostgreSQL
 describe('The rename of a column in a rolling upgrade, on PostgreSQL', () => {
-    test.each(RENAMED_COLUMN_CASES.map(each => [each.name, each] as const))('%s: both columns hold the same value afterwards', async (_, given) => {
+    test.each(RENAMED_COLUMN_CASES.map(each => [each.name, each] as const))('%s: both columns hold the same value afterwards', async (_, given, context) => {
+        if (given.whereTheDatabaseHasIt && !(await hasExtension('citext'))) {
+            context.skip();
+        }
         const on = await stage();
 
         const found = await playRenamedColumnCase(given, on);

@@ -30,8 +30,23 @@ export type RenamedColumnHanging = 'the rights of a role on the column' | 'a com
 export const RENAMED_COLUMN_HANGINGS: RenamedColumnHanging[] = ['the rights of a role on the column', 'a comment', 'a statistics target', 'an option of the column',
     'a way to store its values', 'a way to compress its values'];
 
+/**
+ * A kind of column whose values can be equal and not the same: the database calls two values equal that were written
+ * differently, or has no equality for the type at all. A rename must carry a value that was written again in another
+ * form, as the database's own rename keeps every value as it was written. Each database has its types for these.
+ */
+export type RenamedColumnKind = 'a decimal number without a fixed scale' | 'a document that is kept as it was written' | 'a document in the form of the database'
+    | 'a text under a collation that ignores case' | 'a text of a type that ignores case';
+
+export const RENAMED_COLUMN_KINDS: RenamedColumnKind[] = ['a decimal number without a fixed scale', 'a document that is kept as it was written', 'a document in the form of the database',
+    'a text under a collation that ignores case', 'a text of a type that ignores case'];
+
 export interface RenamedColumnCase {
     name: string;
+    /** The kind of the column, where it is no plain text. The values of the case are written as texts and read as texts. */
+    kind?: RenamedColumnKind;
+    /** A kind that a server may lack, such as a type of an extension: a package plays the case where its server has it. */
+    whereTheDatabaseHasIt?: boolean;
     /** What the old column has before the rename besides its values. The new column has the same from the phase `start` on. */
     hangs?: RenamedColumnHanging[];
     /** Whether the old column is mandatory. Then the new one is too, and each version still inserts with its own column only. */
@@ -67,7 +82,7 @@ export interface RenamedColumnStage {
      * A table with a key and the old column, mandatory or not, with these rows and these indexes; then the rename,
      * whose part wants the indexes under their wanted names, up to the point where both columns are kept the same.
      */
-    prepare(mandatory: boolean, rows: RenamedColumnCase['rows'], indexes?: RenamedColumnCase['indexes'], hangs?: RenamedColumnHanging[]): Promise<void>;
+    prepare(mandatory: boolean, rows: RenamedColumnCase['rows'], indexes?: RenamedColumnCase['indexes'], hangs?: RenamedColumnHanging[], kind?: RenamedColumnKind): Promise<void>;
     /**
      * What hangs on each of the two columns, as the database says it, for each of these: a text for the old column and
      * one for the new one, which are the same where the new column got what the old one has. Nothing for a column that is gone.
@@ -146,6 +161,21 @@ export const RENAMED_COLUMN_CASES: RenamedColumnCase[] = [
             { id: 3001, value: 'older 3001' }, { id: 3002, value: 'newer 3002' },
         ],
     },
+    // A value that is equal and not the same: each version writes one again in another form, and the copy has run before.
+    ...([
+        ['a decimal number without a fixed scale', ['1.0', '1.00'], ['2.5', '2.50']],
+        ['a document that is kept as it was written', ['{"a": 1}', '{"a":1}'], ['[1, 2]', '[1,2]']],
+        // The database keeps such a document in one form: a change of its content is what can be written.
+        ['a document in the form of the database', ['{"a": 1}', '{"a": 2}'], ['[1, 2]', '[1, 3]']],
+        ['a text under a collation that ignores case', ['anna', 'Anna'], ['BOB', 'Bob']],
+        ['a text of a type that ignores case', ['anna', 'Anna'], ['BOB', 'Bob']],
+    ] as Array<[RenamedColumnKind, [string, string], [string, string]]>).map(([kind, [first, firstAgain], [second, secondAgain]]): RenamedColumnCase => ({
+        name: `the column is ${kind}: a value that is written again in another form arrives`, kind, mandatory: false, copy: 'before',
+        ...(kind === 'a text of a type that ignores case' ? { whereTheDatabaseHasIt: true } : {}),
+        rows: [{ id: 1, value: first }, { id: 2, value: second }],
+        steps: [{ by: 'older', update: { id: 1, value: firstAgain } }, { by: 'newer', update: { id: 2, value: secondAgain } }, { by: 'older', insert: { id: 3, value: first } }],
+        expected: [{ id: 1, value: firstAgain }, { id: 2, value: secondAgain }, { id: 3, value: first }],
+    })),
     // What hangs on the column besides its values: one case for each, so that a failure names what was lost.
     ...RENAMED_COLUMN_HANGINGS.map((hanging): RenamedColumnCase => ({
         name: `the new column gets ${hanging} that the old one has`, hangs: [hanging], mandatory: false, copy: 'before',
@@ -178,7 +208,7 @@ const ARRIVAL = 150;
  * The caller compares: both columns of every row must hold the expected value.
  */
 export async function playRenamedColumnCase(given: RenamedColumnCase, stage: RenamedColumnStage): Promise<Awaited<ReturnType<RenamedColumnStage['rows']>>> {
-    await stage.prepare(given.mandatory, given.rows, given.indexes, given.hangs);
+    await stage.prepare(given.mandatory, given.rows, given.indexes, given.hangs, given.kind);
     if (given.copy === 'before') {
         await stage.copy();
     }

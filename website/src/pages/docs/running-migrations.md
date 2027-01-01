@@ -193,7 +193,7 @@ Three things you can rely on after a failure:
 
 - **Nothing is half done.** A statement and its record in the ledger are saved together or not at all.
 - **Every attempt is in the ledger**, also one that never ended because the connection, the server or the computer went down. The next run marks it as abandoned and records its own attempt.
-- **An action continues where it stopped.** If [`column-set-not-null`](/docs/actions/#column-set-not-null) fails at its second statement, the next run starts there.
+- **An action of several statements leaves nothing half-made.** If [`column-set-not-null`](/docs/actions/#column-set-not-null) fails at its second statement, the run takes away what the first one made, and says so. The next run starts the action at its first statement.
 
 ## One schema, and nothing else
 

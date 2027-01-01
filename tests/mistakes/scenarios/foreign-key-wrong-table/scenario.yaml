@@ -97,7 +97,7 @@ installations:
       - { query: "select confrelid::regclass::text from pg_constraint where conname = 'fk_book_last_review'", gives: [["review"]] }
   broken:
     says:
-      - "last-review-fk: starts again at its first step"
+      - "last-review-fk: done"
     rows:
       - { query: "select last_review::text from book where id = 900011", gives: [["900012"]] }
       - { query: "select confrelid::regclass::text || ' ' || convalidated::text from pg_constraint where conname = 'fk_book_last_review'", gives: [["review true"]] }

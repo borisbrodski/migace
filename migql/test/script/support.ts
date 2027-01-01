@@ -207,3 +207,15 @@ export async function planOf(folder: string, options: CompileOptions = {}): Prom
 export async function scriptWith(snippets: Record<string, string[]>, options: CompileOptions = {}): Promise<string> {
     return scriptOf(projectWith(snippets), options);
 }
+
+/**
+ * A script as a build before M7.39 wrote it: a step that failed left what the steps before it had made. Installations
+ * that such a script broke are still there, and a part also stops so where its session ends in the middle of a step.
+ */
+export function leavingWhatItMade(script: string): string {
+    const taking = "    if current_setting('migace.dry') = 'yes' or p_step < 2 or ";
+    if (script.split(taking).length !== 2) {
+        throw new Error('The script has no function that takes away what the steps before a failure made, or not in the form that this helper knows.');
+    }
+    return script.replace(taking, '    if true or ');
+}

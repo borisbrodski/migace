@@ -312,15 +312,15 @@
     {
       "name": "trigger: an update of the old column is not followed",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "                `    elsif new.${a} is distinct from old.${a} then`,\n                `        new.${b} := new.${a};`,\n",
+      "text": "                `    elsif ${writtenAgain(`new.${a}`, `old.${a}`)} then`,\n                `        new.${b} := new.${a};`,\n",
       "replacement": "",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {
       "name": "trigger: an update of the new column is not followed",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "                `    elsif new.${b} is distinct from old.${b} then`,\n                `        new.${a} := new.${b};`,\n                `    elsif new.${a} is distinct from old.${a} then`,",
-      "replacement": "                `    elsif new.${a} is distinct from old.${a} then`,",
+      "text": "                `    elsif ${writtenAgain(`new.${b}`, `old.${b}`)} then`,\n                `        new.${a} := new.${b};`,\n                `    elsif ${writtenAgain(`new.${a}`, `old.${a}`)} then`,",
+      "replacement": "                `    elsif ${writtenAgain(`new.${a}`, `old.${a}`)} then`,",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {
@@ -333,15 +333,15 @@
     {
       "name": "copy: without the sweep at its end",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "                '            else',\n                '                -- What the portions did not reach, such as the rows of a partition.',\n                `                update ${name(table)} set ${b} = ${a} where ${b} is distinct from ${a};`,\n",
-      "replacement": "                '            else',\n",
+      "text": "                `                update ${name(table)} set ${b} = ${a} where ${writtenAgain(b, a)};`,\n",
+      "replacement": "",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {
       "name": "copy: the portions copy nothing",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "and ctid < format('(%s,0)', v_from + v_size)::tid and ${b} is distinct from ${a};`,",
-      "replacement": "and ctid < format('(%s,0)', v_from + v_size)::tid and false;`,",
+      "text": "and ctid < '(%s,0)'::tid and ${writtenAgain(b, a)}`.replace(",
+      "replacement": "and ctid < '(%s,0)'::tid and false`.replace(",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },
     {

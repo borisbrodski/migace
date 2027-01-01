@@ -1,0 +1,60 @@
+{
+    "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts",
+    "breaks": [
+        {
+            "name": "chain: two renames of one column are not refused",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "    problems.push(...chainsOf(phases.renames!).map(chain => at(chain.second.place, chainText(chain, options.releases))));\n",
+            "replacement": ""
+        },
+        {
+            "name": "chain: a rename that the HA baseline has counts",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "        if (rolling && isRename(part) && compiled.steps.some(step => step.phase !== undefined)) {",
+            "replacement": "        if (phases.ha && isRename(part) && compiled.steps.some(step => step.phase !== undefined)) {"
+        },
+        {
+            "name": "chain: a rename in one statement counts",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "        if (rolling && isRename(part) && compiled.steps.some(step => step.phase !== undefined)) {",
+            "replacement": "        if (isRename(part)) {"
+        },
+        {
+            "name": "chain: the table does not count",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "find(each => each.table === second.table && each.to === second.from);",
+            "replacement": "find(each => each.to === second.from);"
+        },
+        {
+            "name": "chain: any two renames of a table are a chain",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "find(each => each.table === second.table && each.to === second.from);",
+            "replacement": "find(each => each.table === second.table);"
+        },
+        {
+            "name": "chain: the first rename of a table is named, not the one before",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "renames.slice(0, index).reverse().find(each => each.table === second.table && each.to === second.from);",
+            "replacement": "renames.slice(0, index).find(each => each.table === second.table);"
+        },
+        {
+            "name": "chain: the release of the second rename is named",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "    const has = releases?.oldestWith([first.uid]) ?? [];\n    return `the column ${second.table}",
+            "replacement": "    const has = releases?.oldestWith([second.uid]) ?? [];\n    return `the column ${second.table}"
+        },
+        {
+            "name": "chain: the error stands at the first rename",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "chainsOf(phases.renames!).map(chain => at(chain.second.place,",
+            "replacement": "chainsOf(phases.renames!).map(chain => at(chain.first.place,"
+        },
+        {
+            "name": "proof: the installation that is broken at a later step has nothing of the steps before",
+            "file": "cli/src/release-proof.ts",
+            "text": "(index === step - 1 ? fails : { ...each, undo: undefined })),",
+            "replacement": "(index === step - 1 ? fails : each)),",
+            "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/broken-proof.slow.test.ts"
+        }
+    ]
+}

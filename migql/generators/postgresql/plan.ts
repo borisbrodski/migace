@@ -164,12 +164,13 @@ export async function compileProject(project: Project, options: CompileOptions =
         return uid ? [{ uid, name: nameEntry(each.snippet)!.name }] : [];
     });
     const phases: Phases = {
-        ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', ranBefore: options.ranBeforeRolling, releases: options.releases, unused: [], notes: [], places: new Map(),
+        ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', ranBefore: options.ranBeforeRolling, releases: options.releases, unused: [], notes: [], places: new Map(), renames: [],
         install: schema.install, stopped: options.stopped ?? false, oldStrings: options.nativeStrings === 'off',
     };
     const active = project.snippets.filter(each => !each.archived).sort(byName);
     const snippets = active
         .map(each => compileSnippet(each, problems, schema.objects, findings, options.postgresqlVersion ?? DEFAULT_POSTGRESQL_VERSION, phases));
+    problems.push(...chainsOf(phases.renames!).map(chain => at(chain.second.place, chainText(chain, options.releases))));
     const notes = phases.notes;
     // A condition of a released part that asks for what a later part takes away: it can never be asked again where that part ran.
     const releases = options.releases;
@@ -254,6 +255,11 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
         // Without rolling upgrades the application is stopped or bears the gap: a warning. With them it runs during the
         // run, in both phases, and would miss what goes: an error, unless no rolling upgrade ever runs this snippet.
         const rolling = phases.ha && !phases.ranBefore?.has(uid ?? '');
+        if (rolling && isRename(part) && compiled.steps.some(step => step.phase !== undefined)) {
+            const action = part.entries.filter(isActionEntry).find(entry => actionName(entry) === 'column-rename')!;
+            const [table, from, to] = ['table', 'from', 'to'].map(each => asName(parameter(action, each))!);
+            phases.renames?.push({ table, from, to, uid: uid ?? '', snippet: nameEntry(snippet)!.name, part: part.name, place });
+        }
         // A snippet that a release has runs in no rolling upgrade that starts at that release or later: the other way out.
         const has = phases.releases?.oldestWith([uid ?? '']) ?? [];
         // Where the build makes something else than the part says, the author of a new part is told. A released part is not new.
@@ -426,6 +432,41 @@ interface Phases {
     notes: Message[];
     /** Collected while the parts are compiled: where each part stands, by the uid of its snippet and its name. */
     places?: Map<string, Place>;
+    /** Collected while the parts are compiled: the renames in two phases that a rolling upgrade can run, in the order of the run. */
+    renames?: RenameInPhases[];
+}
+
+/** A rename of a column that is generated in two phases, in a snippet that a rolling upgrade can run. */
+interface RenameInPhases {
+    table: string;
+    from: string;
+    to: string;
+    uid: string;
+    snippet: string;
+    part: string;
+    place: Place;
+}
+
+/**
+ * The renames that take the column of an earlier rename on, each with that earlier one. One rolling upgrade would
+ * run both, and then two triggers keep three columns the same, each pair on its own: PostgreSQL fires the triggers of
+ * a table in the order of their names, each once, and for a chain no order carries a value in both directions.
+ */
+function chainsOf(renames: RenameInPhases[]): Array<{ first: RenameInPhases, second: RenameInPhases }> {
+    return renames.flatMap((second, index) => {
+        const first = renames.slice(0, index).reverse().find(each => each.table === second.table && each.to === second.from);
+        return first ? [{ first, second }] : [];
+    });
+}
+
+function chainText({ first, second }: { first: RenameInPhases, second: RenameInPhases }, releases?: ReleaseSet): string {
+    const has = releases?.oldestWith([first.uid]) ?? [];
+    return `the column ${second.table}.${second.from} that this part renames got its name in the snippet ${first.snippet}, part ${first.part}, `
+        + `${has.length === 0 ? 'which no release has yet' : `of the release ${has.join(' or ')}`}, as a rename of ${first.from}. `
+        + 'An installation that takes both renames in one rolling upgrade loses what the older version of the application writes: each rename keeps its two columns the same with a '
+        + `trigger of its own, and no order of the two triggers carries a value from ${first.from} to ${second.to} and back. `
+        + (has.length === 0 ? `Rename ${first.from} to ${second.to} in one part.`
+            : `If no instance of a release before ${has.join(' or ')} runs any more, move the HA baseline there: mig ha-baseline ${has[0]}.`);
 }
 
 /** The compiled part with its phase. Only a project that upgrades while the application runs has a phase `finish`. */

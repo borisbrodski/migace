@@ -126,24 +126,37 @@ Some parts are more than one statement in the database, so that no statement hol
 
 Such a part rarely fails at its first step. It fails where it looks at the rows, and its first step is done then: the constraint stands, not validated.
 
-**When you change the text of such a part, a run starts it again at its first step.** What a step of the old text did counts for nothing, because the same step of the new text may do another thing. First the run takes away what the steps of the old text left, the last one first, and says so in one line:
+**A step that fails takes away what the steps before it made,** the last one first, and the run says so in one line:
+
+```text
+20261201-0900-book-last-review, part last-review-fk: what its steps before had made is taken away again. The part starts at its first step when it runs again.
+```
+
+So the database has nothing of the part, and the next run starts it at its first step, with the text of the release or with a repaired one:
 
 <!-- scenario foreign-key-wrong-table: broken -->
 ```text
-20261201-0900-book-last-review, part last-review-fk: starts again at its first step: it stopped before its end in another version than this script has (ran v1:…, now v1:…)
 20261201-0900-book-last-review, part last-review-fk: done
 ```
 
-In that scenario the foreign key named the table of the books in place of the table of the reviews. Its first step added the constraint, and its validation failed on a book with a review. The repair names the right table. The run drops the constraint that was never validated, adds the one of the repair, and validates it.
+In that scenario the foreign key named the table of the books in place of the table of the reviews. Its first step added the constraint, and its validation failed on a book with a review. The failed run dropped the constraint that was never validated. The repair names the right table; its run adds the constraint and validates it.
+
+This does not hold for a step of the finish phase of a rolling upgrade: the new version of the application already uses what the start phase made, so a step that fails there leaves everything, and the next run goes on at that step.
+
+**Where the things of the first steps are still there, a changed text takes them away first.** That is so in a database in which a version of MIG-Ace before this rule ran the part, where the run said that it could not take something away, such as a new column that a view of somebody reads, and where the session ended in the middle. A run with another text of the part starts it at its first step, takes away what the steps of the old text left, and says so in one line:
+
+```text
+20261201-0900-book-last-review, part last-review-fk: starts again at its first step: it stopped before its end in another version than this script has (ran v1:…, now v1:…)
+```
 
 What a repair of such a part has to look like:
 
 - **Keep the names.** The run takes away what the old text left by the names that the part has now: the constraint, the index, the new column of a rename. A thing that the old text made under another name stays where it is. If you must change a name, take the old thing away yourself, in a part before, with a `when` that asks whether it is there.
-- **A part with the same text goes on where it stopped,** as ever. Only another text starts again.
+- **A part with the same text goes on where it stopped** in such a database. Only another text starts again there.
 - **A lucky installation is not reached.** There the part ran to its end with the old text and is done. If what it built is wrong, a new part makes it right there, behind the edited one, and does nothing where the edited part did the work.
 - **A native part is yours.** A part of your own SQL is one statement, and nothing of it is left when it fails. Where you spread a change over several native parts, each of them is a part of its own and goes on as every part does.
 
-The proof plays the installation that is broken at each step. For the second step, the first one ran with the text of the release:
+The proof plays the installation that is broken at each step, with what the steps before it made still in place, which is the harder case. For the second step, the first one ran with the text of the release:
 
 <!-- scenario foreign-key-wrong-table: the proof of the repair -->
 ```text
@@ -157,7 +170,7 @@ broken     run again: nothing left to do                    ok
 
 A repair that leaves something of the old text behind fails there, and the comparison names it, such as `unexpected  check constraint orders.ck_orders_total` for a constraint that the repair gave another name.
 
-What a run undoes when a part starts again:
+What a run takes away when a step fails, and when a part starts again with another text:
 
 | The part | What goes, where the old text had made it |
 |---|---|

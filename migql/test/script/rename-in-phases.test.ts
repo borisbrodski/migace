@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { compare, differencesText } from '@openbrod/migace-core';
 import { fingerprintOf } from '@openbrod/migace-postgresql';
 import { nameBetweenThePhases, nameBetweenThePhasesBefore, nameBetweenThePhasesSql } from '../../generators/postgresql/rename-in-phases.js';
-import { createScriptDatabase, scriptWith } from './support.js';
+import { createScriptDatabase, leavingWhatItMade, scriptWith } from './support.js';
 
 const { empty, exec, model, rows, run, runFailing, schema } = createScriptDatabase();
 
@@ -158,6 +158,86 @@ describe('The rename of a column in the phase start', () => {
 });
 
 // M7.12-AC-05
+// M7.39-AC-04: before, the trigger stayed when the copy stopped, and with a type that it could not compare every write of the older version failed from then on.
+describe('A rename whose phase start stops at a step', () => {
+    /** The rename with a check that one row of before does not pass: the copy stops at that row. */
+    const CHECKED = { ...BEFORE, '20260302-0900-a': [...RENAME['20260302-0900-a'], '      new-column:', "        - alter table shop_customer add column email varchar(100) not null default 'none'",
+        "        - alter table shop_customer add constraint ck_customer_email check (email like '%@%')"] };
+    const stoppedAtTheCopy = async () => {
+        await finishedBefore();
+        await exec("update shop_customer set mail = 'no address' where id = 7");
+        return runFailing(await upgrade(CHECKED), phase('start'));
+    };
+
+    test('leaves nothing of the rename behind: the trigger, its function and the new column go, and the older version writes as before', async () => {
+        const { error, notices } = await stoppedAtTheCopy();
+
+        expect(error).toContain('ck_customer_email');
+        expect(await ownObjects()).toEqual([]);
+        expect(await columns()).toEqual(['id not null', "mail not null default 'none'::character varying", 'note', 'r']);
+        expect(notices).toContain('20260302-0900-a, part rename: what its steps before had made is taken away again. The part starts at its first step when it runs again.');
+        await exec("insert into shop_customer (id, mail) values (1001, 'old@example.org')");
+        await exec("update shop_customer set mail = 'old-changed@example.org' where id = 1");
+        expect(await rows('select mail from shop_customer where id in (1, 1001) order by id')).toEqual([{ mail: 'old-changed@example.org' }, { mail: 'old@example.org' }]);
+    });
+
+    test('says in the log what it took away, and the ledger keeps every try', async () => {
+        await stoppedAtTheCopy();
+
+        expect(await rows("select event, part, message ~ '^\\S+ \\d+$' as names_the_try from mig_log where event = 'undone'")).toEqual([{ event: 'undone', part: 'rename', names_the_try: true }]);
+        expect((await rows("select state, count(*)::integer as tries from mig_part_run where part = 'rename' group by state order by state"))).toEqual([{ state: 'done', tries: 6 }, { state: 'failed', tries: 1 }]);
+    });
+
+    test('starts again at its first step when the row is repaired, and ends as a rename that never stopped', async () => {
+        await stoppedAtTheCopy();
+        await exec("update shop_customer set mail = 'customer7@example.org' where id = 7");
+
+        const notices = await run(await upgrade(CHECKED), phase('start'));
+
+        expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
+        expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'trigger mig_sync_shop_customer_mail']);
+        expect(await differing()).toBe(0);
+        expect((await run(await upgrade(CHECKED), phase('finish'))).filter(notice => /FAILED/.test(notice))).toEqual([]);
+        expect(await columns()).toEqual(['id not null', 'note', 'r', "email not null default 'none'::character varying"]);
+    });
+
+    test('keeps what it made where the database refuses to take it away, says why, and goes on at the step that stopped when it runs again', async () => {
+        // The table has the new column already, empty, and a view of somebody reads it: the rename takes the column, and cannot drop it.
+        await finishedBefore(TABLES[0].replace('note text,', 'note text, email varchar(100),'), ...TABLES.slice(1), 'create view v_mails as select email from shop_customer');
+        await exec("update shop_customer set mail = 'no address' where id = 7");
+
+        const { notices } = await runFailing(await upgrade(CHECKED), phase('start'));
+
+        expect(notices.filter(notice => /taken away/.test(notice))).toEqual([expect.stringMatching(
+            /^20260302-0900-a, part rename: what its steps before had made could not be taken away \(cannot drop column email of table shop_customer because other objects depend on it\)\. It stays, and the part goes on at this step when it runs again\.$/)]);
+        expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'trigger mig_sync_shop_customer_mail']);
+        expect(await rows("select event from mig_log where event in ('undone', 'not undone')")).toEqual([{ event: 'not undone' }]);
+
+        await exec("update shop_customer set mail = 'customer7@example.org' where id = 7");
+        expect((await run(await upgrade(CHECKED), phase('start'))).filter(notice => /FAILED|starts again/.test(notice))).toEqual([]);
+        expect(await differing()).toBe(0);
+        // Every step once, and the copy a second time.
+        expect(await rows("select count(*) filter (where tries = 2)::integer as twice, max(tries)::integer as most from "
+            + "(select step, count(*) as tries from mig_part_run where part = 'rename' group by step) as each")).toEqual([{ twice: 1, most: 2 }]);
+    });
+
+    test('keeps everything where the step of the phase finish stops: the new version writes the new column already', async () => {
+        await finishedBefore();
+        await run(await upgrade(), phase('start'));
+        // A trigger of somebody else that names the old column stops the step that drops it.
+        await exec('create function note_it() returns trigger language plpgsql as $$ begin return new; end $$');
+        await exec('create trigger watches_mail before update of mail on shop_customer for each row execute function note_it()');
+        await exec("insert into shop_customer (id, email) values (1002, 'new@example.org')");
+
+        const { notices } = await runFailing(await upgrade(), phase('finish'));
+
+        expect(notices.filter(notice => /taken away again/.test(notice))).toEqual([]);
+        expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'function note_it', 'trigger mig_sync_shop_customer_mail', 'trigger watches_mail']);
+        expect(await rows('select mail, email from shop_customer where id = 1002')).toEqual([{ mail: 'new@example.org', email: 'new@example.org' }]);
+        expect(await rows("select count(*)::integer as n from mig_log where event = 'undone'")).toEqual([{ n: 0 }]);
+    });
+});
+
 describe('The rename of a column in the phase finish', () => {
     test('removes the trigger, its function and the old column, sets the default, and gives what start built the names that the part says', async () => {
         await finishedBefore();
@@ -337,6 +417,22 @@ describe('The rename of a column with more to it', () => {
             .toEqual([{ attname: 'email', collname: 'C' }, { attname: 'mail', collname: 'C' }]);
     });
 
+    // M7.39-AC-03: the equality of a type calls 1.0 and 1.00 equal, and json has none. A rename carries what was written.
+    test.each([
+        ['numeric', "'1.0'", "'1.00'", '1.00'],
+        ['json', `'{"a": 1}'`, `'{"a":1}'`, '{"a":1}'],
+    ])('carries a value of the type %s that is written again in another form, by either version, and copies the rows of before', async (type, first, again, expected) => {
+        await finishedBefore(`create table shop_customer (id bigint primary key, mail ${type}, note text)`, `insert into shop_customer (id, mail) select n, ${first} from generate_series(1, 3) as n`);
+        await run(await upgrade(RENAME), phase('start'));
+
+        await exec(`update shop_customer set mail = ${again} where id = 1`);
+        await exec(`update shop_customer set email = ${again} where id = 2`);
+
+        expect(await rows('select id, mail::text as mail, email::text as email from shop_customer order by id')).toEqual([
+            { id: 1, mail: expected, email: expected }, { id: 2, mail: expected, email: expected }, { id: 3, mail: first.slice(1, -1), email: first.slice(1, -1) },
+        ]);
+    });
+
     test('makes a foreign key of the old column again on the new one, and it has the name of the original after finish', async () => {
         await finishedBefore('create table shop_group (code text primary key)', "insert into shop_group values ('a')",
             'create table shop_customer (id bigint primary key, group_code text constraint fk_customer_group references shop_group (code) on delete cascade)', "insert into shop_customer values (1, 'a')");
@@ -365,16 +461,30 @@ describe('The rename of a column with more to it', () => {
         expect(Number((await rows('select count(distinct xmin::text)::integer as transactions from shop_customer'))[0].transactions)).toBeGreaterThan(2);
     });
 
-    test('copies the values of a table in partitions too, where the portions by blocks reach only the first blocks of every partition', async () => {
+    // M7.39-AC-05: a partitioned table has no blocks itself. The portions ended after the first, and one statement copied nearly every row.
+    test('copies the values of a table in partitions partition by partition, down the tree, each in portions by its own blocks: no transaction holds more rows than a portion', async () => {
         await finishedBefore('create table shop_customer (id bigint, mail text not null, note text) partition by range (id)',
-            'create table shop_customer_low partition of shop_customer for values from (0) to (100000)', 'create table shop_customer_high partition of shop_customer for values from (100000) to (200000)',
-            "insert into shop_customer (id, mail, note) select n, 'c' || n, repeat('x', 100) from generate_series(1, 20000) as n", "insert into shop_customer (id, mail) values (150000, 'high')");
-        expect((await rows("select pg_relation_size('shop_customer_low') / current_setting('block_size')::bigint as blocks"))[0].blocks).toBeGreaterThan(128);
+            'create table shop_customer_low partition of shop_customer for values from (0) to (100000)',
+            'create table shop_customer_high partition of shop_customer for values from (100000) to (200000) partition by range (id)',
+            'create table shop_customer_high_a partition of shop_customer_high for values from (100000) to (150000)',
+            'create table shop_customer_high_b partition of shop_customer_high for values from (150000) to (200000)',
+            "insert into shop_customer (id, mail, note) select n, 'c' || n, repeat('x', 100) from generate_series(1, 20000) as n",
+            "insert into shop_customer (id, mail, note) select 100000 + n, 'a' || n, repeat('x', 100) from generate_series(1, 12000) as n",
+            "insert into shop_customer (id, mail) values (150000, 'high')");
+        const [{ blocks, in_a_block: inABlock }] = await rows(`select pg_relation_size('shop_customer_low') / current_setting('block_size')::bigint as blocks,
+            (select max(n)::integer from (select count(*) as n from shop_customer group by tableoid, (ctid::text::point)[0]) as per_block) as in_a_block`);
+        expect(Number(blocks)).toBeGreaterThan(128);
 
         await run(await upgrade(RENAME), phase('start'));
 
         expect(await differing()).toBe(0);
-        expect(await rows('select count(*)::integer as rows from shop_customer where email is not null')).toEqual([{ rows: 20001 }]);
+        expect(await rows('select count(*)::integer as rows from shop_customer where email is not null')).toEqual([{ rows: 32001 }]);
+        const copied = await rows('select tableoid::regclass::text as leaf, count(distinct xmin::text)::integer as transactions, max(n)::integer as most from '
+            + '(select tableoid, xmin, count(*) over (partition by tableoid, xmin::text) as n from shop_customer) as each group by tableoid order by 1');
+        // A portion is 64 blocks of one partition.
+        expect(copied.map(each => each.leaf)).toEqual(['shop_customer_high_a', 'shop_customer_high_b', 'shop_customer_low']);
+        expect(copied.filter(each => Number(each.most) > 64 * Number(inABlock))).toEqual([]);
+        expect(copied.map(each => Number(each.transactions) > 2)).toEqual([true, false, true]);
     });
 });
 
@@ -667,7 +777,7 @@ describe('A rename that was repaired after it stopped half-way', () => {
     test('in two phases: the column, the trigger and what the text of before built on the new column go, and the text of the script builds its own', async () => {
         await finishedBefore();
         // The check of the description does not hold for the rows: the rename stops at its copy, with the new column, the trigger and the check in place.
-        const { error } = await runFailing(await upgrade(withCheck("email like '%@example.com'")), phase('start'));
+        const { error } = await runFailing(leavingWhatItMade(await upgrade(withCheck("email like '%@example.com'"))), phase('start'));
         expect(error).toContain('check constraint');
         expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'trigger mig_sync_shop_customer_mail']);
 
@@ -686,7 +796,7 @@ describe('A rename that was repaired after it stopped half-way', () => {
     test('as the one statement of PostgreSQL: the column has its old name again before the text of the script renames it', async () => {
         await empty(...TABLES);
         await run(await scriptWith(BEFORE));
-        const { error } = await runFailing(await scriptWith(withCheck("email like '%@example.com'")));
+        const { error } = await runFailing(leavingWhatItMade(await scriptWith(withCheck("email like '%@example.com'"))));
         expect(error).toContain('check constraint');
         expect((await columns()).map(each => each.split(' ')[0])).toEqual(['id', 'email', 'note', 'r']);
 

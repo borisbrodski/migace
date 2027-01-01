@@ -6,7 +6,7 @@ import { fingerprint } from '@openbrod/migace-core';
 import { fingerprintOf, holderOfTheLock, LEDGER_FORMAT, LIMITS, RUN_SETTINGS, ScriptError, writeScript } from '@openbrod/migace-postgresql';
 import { ADMINISTRATOR_TEXTS } from '../../src/constructs/administrator-texts.js';
 import { projectWith } from '../plan/project-folder.js';
-import { BOOKSHOP_MIGRATIONS, createScriptDatabase, FINALLY, mainAndLast, planOf, scriptOf, scriptWith } from './support.js';
+import { BOOKSHOP_MIGRATIONS, createScriptDatabase, FINALLY, leavingWhatItMade, mainAndLast, planOf, scriptOf, scriptWith } from './support.js';
 
 const { bare, bookshop, bookshopWithLedger, empty, run, runFailing, rows, exec, model, schema, session, sessionState } = createScriptDatabase();
 
@@ -592,19 +592,23 @@ describe('A step that fails', () => {
     });
 
     // M4.1-AC-29
-    test('a part with several steps continues at the step that failed', async () => {
+    // M7.39-AC-04
+    test('a part with several steps takes away what its steps before had made, says so, and starts at its first step when it runs again', async () => {
         await bookshop(CUSTOMERS);
         const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - mandatory:', '      column-set-not-null: { table: customer, column: mail }'] });
 
-        const { error } = await runFailing(script);
+        const { error, notices: failed } = await runFailing(script);
 
         expect(error).toMatch(/^20260302-0900-a, part mandatory: check constraint "customer_mail_not_null" of relation "customer" is violated by some row/);
         expect(await states()).toEqual(['mandatory 1/4 done', 'mandatory 2/4 failed']);
+        expect(failed).toContain('20260302-0900-a, part mandatory: what its steps before had made is taken away again. The part starts at its first step when it runs again.');
+        expect((await model()).tables.find(table => table.name === 'customer')!.checks).toEqual([]);
 
         await exec("update customer set mail = 'jo@example.org' where mail is null");
         const notices = await run(script);
 
-        expect(notices).toEqual(['20260302-0900-a, part mandatory: done', 'Done: 3 steps ran.']);
+        expect(notices).toEqual(['20260302-0900-a, part mandatory: done', 'Done: 4 steps ran.']);
+        expect(await states()).toEqual(['mandatory 1/4 done', 'mandatory 2/4 failed', 'mandatory 1/4 done', 'mandatory 2/4 done', 'mandatory 3/4 done', 'mandatory 4/4 done']);
         const customer = (await model()).tables.find(table => table.name === 'customer')!;
         expect(customer.columns.find(column => column.name === 'mail')!.nullable).toBe(false);
         expect(customer.checks).toEqual([]);
@@ -915,6 +919,15 @@ describe('Conditions', () => {
         ]);
     });
 
+    test('a part that stopped with what its steps had made still in place continues at the step that failed: a script of before, or a session that ended', async () => {
+        await bookshop(CUSTOMERS);
+        const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - mandatory:', '      column-set-not-null: { table: customer, column: mail }'] });
+        await runFailing(leavingWhatItMade(script));
+        await exec("update customer set mail = 'jo@example.org' where mail is null");
+
+        expect(await run(script)).toEqual(['20260302-0900-a, part mandatory: done', 'Done: 3 steps ran.']);
+    });
+
     test('a part of several steps that stopped at a later step has not run', async () => {
         await bookshop(CUSTOMERS);
         // "ran" names only parts that run before, so the script never asks this during a run. The function of the script is asked directly.
@@ -953,7 +966,7 @@ describe('A part of several steps that was repaired after it stopped half-way', 
     test('starts again at its first step with the text of the script, over what the text of before left, and says so in one line', async () => {
         await bookshop(SHELVES);
         const [wrong, repaired] = [await scriptWith(foreignKeyTo('room')), await scriptWith(foreignKeyTo('shelf'))];
-        await runFailing(wrong);
+        await runFailing(leavingWhatItMade(wrong));
         expect(await states()).toEqual(['link 1/2 done', 'link 2/2 failed']);
         expect(await constraints()).toEqual([{ name: 'box_shelf_fk', to: 'room', valid: false }]);
 
@@ -970,18 +983,19 @@ describe('A part of several steps that was repaired after it stopped half-way', 
         ]);
     });
 
-    test('a repair that stops too goes on where it stopped at the next run: its own first step is done, and nothing is said about a start', async () => {
+    test('a repair that stops too takes away what it made, and at the next run nothing is said about another text', async () => {
         await bookshop(SHELVES);
         await exec('insert into box values (2, 5)');
-        await runFailing(await scriptWith(foreignKeyTo('room')));
+        await runFailing(leavingWhatItMade(await scriptWith(foreignKeyTo('room'))));
         const repaired = await scriptWith(foreignKeyTo('shelf'));
         await runFailing(repaired);
         expect(await states()).toEqual(['link 1/2 done', 'link 2/2 failed', 'link 1/2 done', 'link 2/2 failed']);
+        expect(await constraints()).toEqual([]);
         await exec('delete from box where id = 2');
 
         const notices = await run(repaired);
 
-        expect(notices).toEqual(['20260302-0900-a, part link: done', 'Done: 1 step ran.']);
+        expect(notices).toEqual(['20260302-0900-a, part link: done', 'Done: 2 steps ran.']);
         expect(await constraints()).toEqual([{ name: 'box_shelf_fk', to: 'shelf', valid: true }]);
     });
 
@@ -989,8 +1003,8 @@ describe('A part of several steps that was repaired after it stopped half-way', 
         await bookshop(SHELVES);
         await exec('insert into box values (2, 5)');
         const [first, second] = [await scriptWith(foreignKeyTo('room')), await scriptWith(foreignKeyTo('shelf'))];
-        await runFailing(first);
-        await runFailing(second);
+        await runFailing(leavingWhatItMade(first));
+        await runFailing(leavingWhatItMade(second));
         // The boxes are in rooms now: the first text can be validated.
         await exec('insert into room values (1), (5)');
 
@@ -1005,7 +1019,7 @@ describe('A part of several steps that was repaired after it stopped half-way', 
         await bookshop('create table crate (id bigint primary key, code integer, shelf_id bigint, constraint crate_code_key check (code > 0))');
         const unique = (columns: string) => scriptWith({ '20260302-0900-a': ['parts:', '  - one:', `      do: alter table crate add constraint crate_code_key unique (${columns})`] }, { ha: true });
         const indexed = () => rows("select pg_get_indexdef(indexrelid) as definition from pg_index where indrelid = 'crate'::regclass and not indisprimary");
-        await runFailing(await unique('code'));
+        await runFailing(leavingWhatItMade(await unique('code')));
         expect(await states()).toEqual(['one 1/2 done', 'one 2/2 failed']);
         expect((await indexed())[0].definition).toMatch(/crate_code_key ON .*crate USING btree \(code\)$/);
         await exec('alter table crate drop constraint crate_code_key');
@@ -1019,7 +1033,7 @@ describe('A part of several steps that was repaired after it stopped half-way', 
     test('a primary key that is built in steps: the check that stood for it on the way goes, and the key is built on the columns of the script', async () => {
         await bookshop('create table crate (code integer, place bigint not null); insert into crate values (null, 1), (2, 2)');
         const key = (column: string) => scriptWith({ '20260302-0900-a': ['parts:', '  - key:', `      do: alter table crate add constraint crate_key primary key (${column})`] }, { ha: true });
-        await runFailing(await key('code'));
+        await runFailing(leavingWhatItMade(await key('code')));
         expect(await states()).toEqual(['key 1/5 done', 'key 2/5 failed']);
 
         const notices = await run(await key('place'));
@@ -1034,7 +1048,7 @@ describe('A part of several steps that was repaired after it stopped half-way', 
         await bookshop('create table crate (id bigint primary key); insert into crate values (1), (2)');
         const tagged = (rest: string) => scriptWith({ '20260302-0900-a': ['parts:', '  - tag:', `      do: alter table crate add column tag integer ${rest}`] }, { ha: true });
         // Every row gets the default, so the unique index cannot be built.
-        await runFailing(await tagged('default 0 unique'));
+        await runFailing(leavingWhatItMade(await tagged('default 0 unique')));
         expect((await states())[0]).toBe('tag 1/3 done');
 
         const notices = await run(await tagged('unique'));
@@ -1048,7 +1062,7 @@ describe('A part of several steps that was repaired after it stopped half-way', 
         await bookshop(SHELVES);
         const named = (name: string, table: string) => scriptWith({ '20260302-0900-a': ['parts:', '  - link:', '      constraint-add-foreign-key:', '        table: box', `        name: ${name}`,
             '        columns: [shelf_id]', `        references: ${table}`] });
-        await runFailing(await named('box_room_fk', 'room'));
+        await runFailing(leavingWhatItMade(await named('box_room_fk', 'room')));
 
         await run(await named('box_shelf_fk', 'shelf'));
 
@@ -1058,7 +1072,7 @@ describe('A part of several steps that was repaired after it stopped half-way', 
     test('an undo that the database refuses is a failure of the part, with words that say what was tried, and the next run tries it again', async () => {
         await bookshop('create table crate (id bigint primary key); insert into crate values (1), (2)');
         const tagged = (rest: string) => scriptWith({ '20260302-0900-a': ['parts:', '  - tag:', `      do: alter table crate add column tag integer ${rest}`] }, { ha: true });
-        await runFailing(await tagged('default 0 unique'));
+        await runFailing(leavingWhatItMade(await tagged('default 0 unique')));
         // Somebody built a view on the column that the text of before left.
         await exec('create view v_crate as select tag from crate');
 
@@ -1075,7 +1089,7 @@ describe('A part of several steps that was repaired after it stopped half-way', 
     test('only the steps that the text of before had done are undone: what stands under the name of a step that the part never reached is none of its things, and stays', async () => {
         await bookshop('create table crate (id bigint primary key, code integer, shelf_id bigint, constraint crate_code_key check (code > 0))');
         const unique = (columns: string) => scriptWith({ '20260302-0900-a': ['parts:', '  - one:', `      do: alter table crate add constraint crate_code_key unique (${columns})`] }, { ha: true });
-        await runFailing(await unique('code'));
+        await runFailing(leavingWhatItMade(await unique('code')));
 
         const { error } = await runFailing(await unique('code, shelf_id'));
 
@@ -1105,7 +1119,7 @@ describe('A part of several steps that was repaired after it stopped half-way', 
 
     test('a dry run says of such a part that it would run again, and clears nothing away', async () => {
         await bookshop(SHELVES);
-        await runFailing(await scriptWith(foreignKeyTo('room')));
+        await runFailing(leavingWhatItMade(await scriptWith(foreignKeyTo('room'))));
 
         const notices = await run(await scriptWith(foreignKeyTo('shelf')), { schema: schema(), dry_run: 'yes' });
 
@@ -1445,12 +1459,24 @@ describe('Former names in the ledger', () => {
     test('a part that failed under its old name continues under its new name at the step that failed', async () => {
         await bookshop(CUSTOMERS);
         const part = (name: string, former: string[]) => ({ '20260302-0900-a': ['parts:', `  - ${name}:`, ...former, '      column-set-not-null: { table: customer, column: mail }'] });
-        await runFailing(await scriptWith(part('mandatory', [])));
+        await runFailing(leavingWhatItMade(await scriptWith(part('mandatory', []))));
         await exec("update customer set mail = 'none' where mail is null");
 
         await run(await scriptWith(part('mail-mandatory', ['      former-names: mandatory'])));
 
         expect(await states()).toEqual(['mandatory 1/4 done', 'mandatory 2/4 failed', 'mail-mandatory 2/4 done', 'mail-mandatory 3/4 done', 'mail-mandatory 4/4 done']);
+    });
+
+    // M7.39-AC-04
+    test('a part that failed under its old name and took away what it had made starts at its first step under its new name', async () => {
+        await bookshop(CUSTOMERS);
+        const part = (name: string, former: string[]) => ({ '20260302-0900-a': ['parts:', `  - ${name}:`, ...former, '      column-set-not-null: { table: customer, column: mail }'] });
+        await runFailing(await scriptWith(part('mandatory', [])));
+        await exec("update customer set mail = 'none' where mail is null");
+
+        await run(await scriptWith(part('mail-mandatory', ['      former-names: mandatory'])));
+
+        expect((await states()).slice(2)).toEqual(['mail-mandatory 1/4 done', 'mail-mandatory 2/4 done', 'mail-mandatory 3/4 done', 'mail-mandatory 4/4 done']);
     });
 
     // M4.5-AC-12

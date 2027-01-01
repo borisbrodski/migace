@@ -1,0 +1,83 @@
+{
+    "command": "cd migql && npx vitest run test/script/rename-in-phases.test.ts test/script/behaviour.test.ts",
+    "breaks": [
+        {
+            "name": "undo: a step that fails takes nothing away",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    perform pg_temp.migace_undo_before(p_uid, p_snippet, p_part, p_step);\nend",
+            "replacement": "end"
+        },
+        {
+            "name": "undo: a statement outside a transaction that fails takes nothing away",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        if not v_gave_up then\n            perform pg_temp.migace_undo_before(",
+            "replacement": "        if false then\n            perform pg_temp.migace_undo_before("
+        },
+        {
+            "name": "undo: a step of the phase finish takes away what the phase start made",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "coalesce(current_setting('migace.undo', true), '') = ''${ha ? `\n            or current_setting('migace.part_phase') = 'finish'` : ''} then",
+            "replacement": "coalesce(current_setting('migace.undo', true), '') = '' then"
+        },
+        {
+            "name": "undo: the tries before the failure still count",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "r where r.id > coalesce(v_taken_away, 0)\n            and r.snippet_uid = p_uid",
+            "replacement": "r where true\n            and r.snippet_uid = p_uid"
+        },
+        {
+            "name": "undo: the log does not say it",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    perform pg_temp.migace_log('undone', p_snippet, p_part, p_step,",
+            "replacement": "    perform pg_temp.migace_log('taken away', p_snippet, p_part, p_step,"
+        },
+        {
+            "name": "undo: the first step goes first",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        for v_index in reverse least(p_step - 1, cardinality(v_undo)) .. 1 loop",
+            "replacement": "        for v_index in 1 .. least(p_step - 1, cardinality(v_undo)) loop"
+        },
+        {
+            "name": "undo: only the step before the failure goes",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        for v_index in reverse least(p_step - 1, cardinality(v_undo)) .. 1 loop",
+            "replacement": "        for v_index in reverse least(p_step - 1, cardinality(v_undo)) .. greatest(p_step - 1, 1) loop"
+        },
+        {
+            "name": "undo: a part under a new name does not find what it took away under the old one",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "where l.event = 'undone' and l.part = any(array[p_part] || p_former) and l.message like p_uid || ' %';",
+            "replacement": "where l.event = 'undone' and l.part = p_part and l.message like p_uid || ' %';"
+        },
+        {
+            "name": "undo: said also when it could not be done",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        perform pg_temp.migace_log('not undone', p_snippet, p_part, p_step, v_message);",
+            "replacement": "        perform pg_temp.migace_log('undone', p_snippet, p_part, p_step, p_uid || ' ' || (select max(r.id) from ${t('part_run')} r where r.snippet_uid = p_uid and r.part = p_part));"
+        },
+        {
+            "name": "same: the rename compares by the equality of the type",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "    return `row(${one})::record *<> row(${other})::record`;",
+            "replacement": "    return `${one} is distinct from ${other}`;"
+        },
+        {
+            "name": "partitions: the copy takes the table itself only",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": " or c.oid in (select p.relid from pg_partition_tree(${relation}) p where p.isleaf)) order by",
+            "replacement": ") order by"
+        },
+        {
+            "name": "partitions: every partition has the blocks of the first",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "                '                    v_blocks := null;',\n",
+            "replacement": ""
+        },
+        {
+            "name": "partitions: the copy stops behind the first partition",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "                '            if v_leaf <= cardinality(v_leaves) then',",
+            "replacement": "                '            if v_leaf <= least(cardinality(v_leaves), 1) then',"
+        }
+    ]
+}

@@ -103,8 +103,8 @@
         {
             "name": "cases: the index of a case is not wanted by the part",
             "file": "migql/test/server/renamed-column-postgresql.test.ts",
-            "text": "        ...indexes.map((index, at) => `        - create index ${index.wanted} on renamed_case (${columnsOf('new_name', at)})`)] }));",
-            "replacement": "] }));",
+            "text": "            ...indexes.map((index, at) => `        - create index ${index.wanted} on renamed_case (${columnsOf('new_name', at)})`)] : [])] }));",
+            "replacement": "] : [])] }));",
             "command": "cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts renamed-column"
         }
     ]

@@ -186,8 +186,8 @@
         {
             "name": "proof: the steps before the one that fails fail too",
             "file": "cli/src/release-proof.ts",
-            "text": "at.part.steps.map((each, index) => (index === step - 1 ? fails : each)),",
-            "replacement": "at.part.steps.map((each, index) => (index <= step - 1 ? fails : each)),",
+            "text": "at.part.steps.map((each, index) => (index === step - 1 ? fails : { ...each, undo: undefined })),",
+            "replacement": "at.part.steps.map((each, index) => (index <= step - 1 ? fails : { ...each, undo: undefined })),",
             "command": "npm run build && cd cli && npx vitest run --config vitest.slow.config.ts test/broken-proof.slow.test.ts"
         },
         {
