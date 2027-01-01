@@ -55,7 +55,7 @@ The pages come from before the tool. The ones that were written from a run are h
 
 The snippet of *Complete example* is right to the letter: typed as printed, with the schema that the page describes, it is proven, and `mig make` finds nothing more. All links of the 47 pages lead to a page and a heading that is there, and all options in 183 commands are known to the tools (`tests/field/manual/check.mjs`).
 
-**More of them, on 4cb41ac, 2027-01-01.** I played *Statements*, *Snippets*, *Data migrations*, *Test data*, *Native SQL* and *Editor support* sentence by sentence (`tests/field/manual/pages.mjs`, `tests/field/editors/hover.mjs`). 50 of 54 promises hold, and every line of *Quick fixes* and *Hover and navigation*. These do not:
+**More of them, on 4cb41ac, 2027-01-01.** I played *Statements*, *Snippets*, *Data migrations*, *Test data*, *Native SQL* and *Editor support* sentence by sentence (`tests/field/manual/pages.mjs`, `tests/field/editors/hover.mjs`). 49 of 54 promises hold, and every line of *Quick fixes* and *Hover and navigation*. These do not:
 
 | The page | Played |
 |---|---|
@@ -64,3 +64,5 @@ The snippet of *Complete example* is right to the letter: typed as printed, with
 | *Statements*, for a join in `update` or `delete` and for special indexes: "MIG-Ace tells you when a statement belongs there", in native SQL. | `Unexpected "from". The value is complete before it.`, and for `using gin`: `Expected "(", but found "using".` Only an unknown function is told: "Anything else belongs in a native part." |
 | *Native SQL*, "It cannot check the statement while you type. Mistakes show up when the proof loop runs it." | The other way round: the editor checks it while I type, with the right word, and *Editor support* says so. |
 | *Data migrations*: "MIG-Ace reports how many rows are wrong and shows the ids of a few of them." | `verify-after is not true: all: book.price_cents is not null`, [[2026-12-28-failed-check-names-no-rows]]. |
+
+**On 9ad59eb:** *Releases and branches* and *Commands* are right from the first to the last sentence that I could play (`tests/field/manual/branches.sh`): two features, a hotfix picked to a branch, the merge, a release on both, six upgrade paths, a shallow clone, a release file edited by hand, the moved baseline, the archive. One small thing beside them: `testdata` takes no entry in one line. `- { table: customer, fill: all }` is YAML as good as the rows of an `insert`, which *Statements* shows that way; the seven errors begin with `A testdata entry needs "table"`, which it has, and none says to write it in lines.

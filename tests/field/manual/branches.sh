@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# branches.sh — Releases and branches and the options of Commands, played in order: two features, a hotfix on a branch, the merge, a release on both, a moved baseline, the archive. MIG=<mig.mjs>
+set -u; P=$(mktemp -d "${TMPDIR:-/tmp}/branches-XXXXXX"); trap 'rm -rf "$P"' EXIT; cd "$P" || exit 1; export HOME="$P/home" GIT_CONFIG_NOSYSTEM=1; mkdir home; mkdir p; cd p || exit 1
+m() { echo "\$ mig $*"; node "$MIG" "$@" > ../out 2>&1; local code=$?; cut -c1-230 ../out | grep -vE '^$| ok$|lines? of|^warning: the schemas' | head -"${N:-5}"; echo "  = $code"; }; g() { git -c user.name=t -c user.email=t@example.invalid -c advice.detachedHead=false "$@" > ../git 2>&1 || { echo "git $*: $(head -3 ../git)"; }; }
+say() { echo; echo "### $*"; }; snippet() { printf 'migration: %s\nuid: %s\ndoc: %s\n\nparts:\n%s\n' "$1" "$2" "$3" "$4" > "migrations/$1.migql.yaml"; }
+schema() { printf 'create table customer (id bigint primary key, name varchar(100)%s);\ncreate table orders (id bigint primary key, customer_id bigint%s);\n%s\n' "$1" "$2" "$3" > schema/101.sql; }; T=$'\ntestdata:\n  - table: customer\n    fill: all\n  - table: customer\n    fill: required'
+g init -b main; mkdir migrations schema; printf 'dialects: [ postgresql ]\nname: bookshop\n' > migace.yaml; printf 'build/\n' > .gitignore; schema '' '' ''; m baseline 1.0.0 --no-llm; m release 1.0.0; g add -A; g commit -m 1.0.0; g tag v1.0.0
+say "1.1.0, and --dry-run before it"; schema ', level varchar(10)' '' ''; snippet 20260302-0900-loyalty 01JF2A6QW3ZK8M4T7R9B5X0C1D Loyalty "  - add:
+      do: alter table customer add column level varchar(10)
+$T"; m test; m release 1.1.0 --dry-run; ls releases; m release 1.1.0; g add -A; g commit -m 1.1.0; g tag v1.1.0; g branch release-1.1
+say "main goes on: 1.2.0 is prepared; the hotfix is written on main and picked to the branch"; snippet 20260401-0830-index 01JFM8W1Y3A5C7E9G1J3L5N7Q9 Index "  - index:
+      do: create index ix_orders_customer on orders (customer_id)"; schema ', level varchar(10)' '' 'create index ix_orders_customer on orders (customer_id);'; g add -A; g commit -m hotfix
+g checkout release-1.1; g cherry-pick main; m test; m release 1.1.1; g add -A; g commit -m 1.1.1; g tag v1.1.1; grep -E '^(based-on|release)' releases/1.1.1.yaml
+g checkout main; snippet 20260320-1000-note 01JFM8W1Y3A5C7E9G1J3L5N7QA Note "  - note:
+      do: alter table customer add column note varchar(20)
+$T"; schema ', level varchar(10), note varchar(20)' '' 'create index ix_orders_customer on orders (customer_id);'; m test; m release 1.2.0; grep -cE '20260401-0830-index' releases/1.2.0.yaml; g add -A; g commit -m 1.2.0; g merge release-1.1 -m merge; git status --short | head -3
+say "the next release builds on both"; schema ', level varchar(10), note varchar(20), age int' '' 'create index ix_orders_customer on orders (customer_id);'; N=3 m make --empty; N=3 m make by-hand --empty; ls migrations; grep -A3 parts "$(ls migrations/*.yaml | tail -1)"; for each in migrations/*; do git ls-files --error-unmatch "$each" > /dev/null 2>&1 || { echo "gone again: $each"; rm "$each"; }; done; m make customer-age --batch --no-llm; m test; m release 1.2.1; grep -E '^based-on' releases/1.2.1.yaml; g add -A; g commit -m 1.2.1; g tag v1.2.1; m compile
+say "the paths of the three stores"; for path in 1.0.0,1.1.1,1.2.1 1.1.0,1.2.1 1.1.1 1.2.0,1.1.1 v1.1.0 nonsense; do N=3 m test --path "$path"; done
+say "a released file gone, and a name taken twice"; mv migrations/20260302-0900-loyalty.migql.yaml ../away; m compile; mv ../away migrations/20260302-0900-loyalty.migql.yaml; m release 1.2.1; m release 'a/b'; m release 2024-Q3 --dry-run
+say "a release file edited by hand"; cp releases/1.1.0.yaml ../keep; sed -i 's/doc: Loyalty/doc: loyalty/' releases/1.1.0.yaml; m compile; sed 's/^format: 2/format: 9/' ../keep > releases/1.1.0.yaml; m compile; cp ../keep releases/1.1.0.yaml
+say "a shallow clone without history"; g clone --depth 1 "file://$PWD" ../shallow; (cd ../shallow && P=$P && N=3 m test --path 1.1.0,1.1.1)
+say "the baseline moves, the archive"; m archive --dry-run; m baseline 1.2.0 --release 1.2.0 --keep; ls baselines; m archive --dry-run; m test --from 1.2.0; m baseline 1.2.1 --release 1.2.1; ls baselines; m archive --from 1.2.0 --dry-run; m archive --from 1.2.0; find archive migrations -type f | sort; m test; m compile; m test --path 1.1.0,1.2.0; m baseline 1.2.1 --release 1.2.1 --from 1.2.0; ls baselines; g rm -rq --cached baselines; mv baselines/1.0.0 ../old; m test; m archive; m compile; snippet 20270101-0900-loyalty 01JFM8W1Y3A5C7E9G1J3L5N7QB Again "  - a:
+      do: update customer set age = 1 where age is null"; m test
