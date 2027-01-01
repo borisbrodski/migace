@@ -7,17 +7,17 @@ spec: T14
 
 Nothing of a project is in this repository, only the scripts in `tests/field/ports/<project>/`, which fetch it. The data is made up, and made by the application itself.
 
-| | Spring PetClinic | The sample application of JHipster |
-|---|---|---|
-| Licence, what of it | Apache License 2.0; 43beff9 (6 January 2022) to 3be767b (14 December 2026) | Apache License 2.0; v2.20.0 (25 August 2015) to v10.0.0-beta.0 (2026) |
-| Tables, migrations | 7 tables; no migration tool: a `schema.sql` with `if not exists`, run at every start | 10 tables, later 7; Liquibase, whose six files are written anew in every version |
-| Releases replayed | 4, which are all states of its schema for PostgreSQL | 10 |
-| 1. The first hour | its two files taken as they are, 0 statements refused; rows in 1 of 7 tables until [the sequences stand behind its rows](2027-01-01-rows-of-schema-with-their-keys-leave-the-sequence-at-one.md) | the file of `pg_dump` taken as it is, but for [two lines](2027-01-01-schema-file-of-pg-dump-stops-at-restrict.md); rows in all tables |
-| 2. The history | 3 steps, 10 parts, no `todo`; 2 steps right, 1 [right by hand](2027-01-01-unique-constraint-stops-at-the-rows-that-the-tool-wrote-before.md) | 9 steps, 64 parts, 20 `todo`; 3 steps right as made or with "yes" to each `todo`, 6 right by hand, 0 not possible |
-| 3. The real upgrade | right, PostgreSQL 15 and 18: every row, and the schema of a new database | the same |
-| 4. Rolling | not played: no middle size | not played |
-| 5. A year | not played | not played |
-| Product, my time | ac82f09, a quarter of an hour | ac82f09, 25 minutes |
+| | Spring PetClinic | The sample application of JHipster | Keycloak |
+|---|---|---|---|
+| Licence, what of it | Apache License 2.0; 43beff9 (6 January 2022) to 3be767b (14 December 2026) | Apache License 2.0; v2.20.0 (25 August 2015) to v10.0.0-beta.0 (2026) | Apache License 2.0; 20.0.5 (March 2023) to 26.8.4, source 25276df |
+| Tables, migrations | 7 tables; no migration tool: a `schema.sql` with `if not exists`, run at every start | 10 tables, later 7; Liquibase, whose six files are written anew in every version | 90 tables, later 99; Liquibase, 17 files in this stretch and 19 classes in Java |
+| Releases replayed | 4, which are all states of its schema for PostgreSQL | 10 | 9 of 10; 22.0.5 has the schema of 21.1.2 |
+| 1. The first hour | its two files taken as they are, 0 statements refused; rows in 1 of 7 tables until [the sequences stand behind its rows](2027-01-01-rows-of-schema-with-their-keys-leave-the-sequence-at-one.md) | the file of `pg_dump` taken as it is, but for [two lines](2027-01-01-schema-file-of-pg-dump-stops-at-restrict.md); rows in all tables | the file of `pg_dump` taken as it is; rows of the baseline written by the server itself |
+| 2. The history | 3 steps, 10 parts, no `todo`; 2 steps right, 1 [right by hand](2027-01-01-unique-constraint-stops-at-the-rows-that-the-tool-wrote-before.md) | 9 steps, 64 parts, 20 `todo`; 3 steps right as made or with "yes" to each `todo`, 6 right by hand, 0 not possible | 8 steps, 173 parts, 4 `todo`; 1 step right as made, 7 right by hand, 0 not possible |
+| 3. The real upgrade | right, PostgreSQL 15 and 18: every row, and the schema of a new database | the same | right, PostgreSQL 17 and 18: schema and every row as by its own way |
+| 4. Rolling | not played: no middle size | not played | right for two steps, 7,896 requests, 1 wrong answer; one change [has no way](2027-01-01-wider-key-has-no-way-through-a-rolling-upgrade.md) |
+| 5. A year | not played | not played | not played |
+| Product, my time | ac82f09, a quarter of an hour | ac82f09, 25 minutes | eab04e0 to 417b7e4, about two hours |
 
 ## Spring PetClinic
 
@@ -106,6 +106,33 @@ So the schema was right in every step, two steps needed nothing at all or test r
 | Rows, after the server ran on both | 2,287 rows compared, **none differs** | |
 
 Not compared, because each run makes them anew: sessions, events, the keys that the newer server adds, and the hash of a password that it writes again at a login. Before the newest server starts it has to find the two tables of Liquibase with every change in them, otherwise it begins at 2014 and stops with `relation "client" already exists`; I copied them from a new database.
+
+**Rolling.** The same project with `ha.enabled`, from a baseline that 26.2.5 filled, now with three organizations, and two steps: to 26.4.7 and to 26.8.4. The proof named every part that the running servers cannot bear, each with its reason:
+
+| | Parts | Moved to `finish`, as the message says | More by hand |
+|---|---|---|---|
+| to 26.4.7 | 9 | 2 unique constraints | |
+| to 26.8.4 | 97 | a unique constraint, a foreign key, a column that gets mandatory, the removed column, the old attribute | 2 parts that copy again in `finish` what the old servers wrote behind `start` |
+
+`mig make` writes none of these phases, and moving a part to `finish` means moving it behind all others of its snippet too. `drop column` splits itself over the phases, and its second half ran before my copy out of that column, until I wrote `phase: finish` at it and put it behind the copy.
+
+**One change has no way:** two keys that get one column more, [[2027-01-01-wider-key-has-no-way-through-a-rolling-upgrade]]. I left the old keys in place for this play. The server of 26.8.4 works with them, as long as nobody grants one scope twice with two parameters.
+
+Then `rolling.mjs`, PostgreSQL 18, two servers of two versions on one database, and a client at each: make a user, log in, change it, join an organization and a group, read, delete. 7,896 requests in the first run, 7,678 in the second.
+
+| | to 26.4.7 | to 26.8.4 |
+|---|---|---|
+| `start`, `finish` | 0.6 s, 0.4 s | 1.2 s, 0.6 s |
+| While `start` ran | no error, slowest answer 42 ms | no error, 63 ms |
+| Both versions at work | no error | 1 wrong answer of 1,415 |
+| While `finish` ran | no error, 37 ms | no error, 45 ms |
+| Errors in the log of the new server | 0 | 0 |
+
+The one wrong answer came in both runs, once each: the old server answers 400 `unknown_error` to the list of providers, in the phase in which the new one makes its first provider. It logs nothing, and the next request is right. I did not find the cause.
+
+What each version cannot see of the other is the nature of this release: a provider that the new server links is without its organization for the old one, and the other way round until `finish`. Everything was in the database after `finish`, and the new server showed it once [its cache was empty](2027-01-01-finish-changes-rows-behind-the-cache-of-the-application.md).
+
+The ledger of Liquibase has to be brought up to date between `start` and the first new server, for otherwise that server runs its own migrations.
 
 **Not ported,** because the filled database has no row for it: two consents of one user for one client, attributes of federated users longer than 2,024 characters, the setting `kc.org.broker.public`, and the routing of the domains of an organization. A port for real customers needs them.
 

@@ -45,3 +45,17 @@ The model keeps a comment for some kinds of objects and not for the others, and 
 ## The scenario as data
 
 `tests/field/odd/comments/base.sql` is `schema/` of the release 1.0.0; `base.sql` and `comments.sql` together are `schema/` of 1.1.0. `mig make`, `mig test`, both releases compiled. Afterwards in both databases: `select description from pg_description where description like 'c-%' order by 1`.
+
+**Played again on 417b7e4 (M7.41-AC-08), 2027-01-01,** although the status is still "in a spec". `tests/field/make/comments.mjs`, 18 kinds, each new, changed, taken away, with a new object, and beside a rename of the table, 102 plays, all comments of the upgraded database against those of a new one. The text has an apostrophe, a double quote, `--`, `$$`, an `ä` and two lines.
+
+Right in every play: a table, a column, a primary key, a unique constraint, a check, a foreign key, an index, a sequence, a materialized view, an enum, a domain. 75 plays. A rename of the table keeps the comments of all of them.
+
+Red, and so not silent: a view, a function, a procedure, a trigger that are there already, 14 plays; this is [[2027-01-01-comment-on-an-old-view-has-no-way]] and M7.41-AC-09. One more red one is the play itself, which takes a `todo` away without an answer.
+
+**Proven, and different still:** the columns of a view, which the journal names as open; and two kinds that neither this finding nor the journal has:
+
+| | New, changed, taken away |
+|---|---|
+| `comment on constraint ck_isbn on domain isbn13` | the upgraded database keeps what it had, "Proven"; with a new domain too |
+| `comment on schema public` | the same |
+
