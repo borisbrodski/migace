@@ -34,7 +34,12 @@ export type Change =
     | { kind: 'rename-constraint' | 'rename-index', table: string, from: string, to: string }
     | { kind: 'add-index', table: string, index: Index }
     | { kind: 'drop-index', table: string, index: string }
-    | { kind: 'create-sequence', sequence: Sequence }
+    /**
+     * `feeds`: the key that takes its numbers from the new sequence, in a table that is there already and may have rows;
+     * `unknown` where the database has tables and none says that it takes its numbers there. Nothing for a sequence
+     * whose table is new too.
+     */
+    | { kind: 'create-sequence', sequence: Sequence, feeds?: { table: string, column: string } | 'unknown' }
     | { kind: 'change-sequence', from: Sequence, to: Sequence }
     | { kind: 'create-enum', enum: EnumType }
     | { kind: 'change-enum', from: EnumType, to: EnumType }
@@ -359,10 +364,25 @@ export function isWider(from: Column, to: Column): boolean {
     return false;
 }
 
+/**
+ * The key that a new sequence is to feed. A column says it by its default, and a table by its name, `<table>_seq`, the
+ * name that Hibernate gives the sequence of an entity, where its key is one column. Rows that are there have keys
+ * already, so the sequence must start behind them; a table that is new has none.
+ */
+function fedBy(sequence: Sequence, a: SchemaModel, b: SchemaModel): { feeds?: { table: string, column: string } | 'unknown' } {
+    const byDefault = a.tables.flatMap(table => table.columns.filter(column => column.default?.includes(`'${sequence.name}'::regclass`)).map(column => ({ table: table.name, column: column.name })))[0];
+    const named = a.tables.find(table => sequence.name === `${table.name}_seq` && table.primaryKey?.columns.length === 1);
+    const fed = byDefault ?? (named ? { table: named.name, column: named.primaryKey!.columns[0] } : undefined);
+    if (fed === undefined) {
+        return b.tables.length > 0 ? { feeds: 'unknown' } : {};
+    }
+    return byName(b.tables, fed.table) ? { feeds: fed } : {};
+}
+
 function objectChanges(a: SchemaModel, b: SchemaModel): Change[] {
     const usesType = (name: string) => [...a.tables, ...b.tables].some(table => table.columns.some(column => column.type.replace(/\[\]$/, '') === name));
     return [
-        ...objectsOfKind(a.sequences, b.sequences, sequence => [{ kind: 'create-sequence', sequence }], (from, to) => [{ kind: 'change-sequence', from, to }], name => ({ kind: 'drop-sequence', name })),
+        ...objectsOfKind(a.sequences, b.sequences, sequence => [{ kind: 'create-sequence', sequence, ...fedBy(sequence, a, b) }], (from, to) => [{ kind: 'change-sequence', from, to }], name => ({ kind: 'drop-sequence', name })),
         ...objectsOfKind(a.enums, b.enums, value => [{ kind: 'create-enum', enum: value }], (from, to) => [{ kind: 'change-enum', from, to }], name => ({ kind: 'drop-enum', name })),
         ...objectsOfKind(a.domains, b.domains, domain => [{ kind: 'create-domain', domain }], (from, to) => [{ kind: 'change-domain', from, to, used: usesType(to.name) }], name => ({ kind: 'drop-domain', name })),
         // A materialized view cannot be changed: the old one goes before the tables change, the new one comes after them.

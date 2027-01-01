@@ -440,3 +440,35 @@ describe('A sequence that goes while one comes with the same properties', () => 
             .toEqual([{ kind: 'rename-sequence', from: 'customer_seq', to: 'client_seq', undecided: false }]);
     });
 });
+
+// M7.39-AC-15: mig make wrote "create sequence … start with 1", the proof said "Proven", and the first row that the new
+// application saved failed with a duplicate key.
+describe('A new sequence that is to feed the key of a table', () => {
+    const SEQUENCE = { name: 'orders_seq', type: 'bigint', start: '1', increment: '50', min: '1', max: '9223372036854775807', cache: '1', cycle: false };
+    const created = async (a: SchemaModel, b: SchemaModel) => (await changes(a, b)).filter(change => change.kind === 'create-sequence');
+
+    test('is known by its name, the name that Hibernate gives, <table>_seq: it feeds the key of that table, which has rows already', async () => {
+        expect(await created(model([ORDERS], { sequences: [SEQUENCE] }), model([ORDERS]))).toEqual([{ kind: 'create-sequence', sequence: SEQUENCE, feeds: { table: 'orders', column: 'id' } }]);
+    });
+
+    test('is known by the column that has it as its default, whatever its name is', async () => {
+        const numbered = (text?: string) => ({ ...ORDERS, columns: [column('id', 'bigint', undefined, { nullable: false, ...(text ? { default: text } : {}) }), ...ORDERS.columns.slice(1)] });
+        const sequence = { ...SEQUENCE, name: 'numbers' };
+
+        expect(await created(model([numbered("nextval('numbers'::regclass)")], { sequences: [sequence] }), model([numbered()])))
+            .toEqual([{ kind: 'create-sequence', sequence, feeds: { table: 'orders', column: 'id' } }]);
+    });
+
+    test('feeds nothing that is there where its table is new too: no row has a key yet', async () => {
+        expect(await created(model([ORDERS], { sequences: [SEQUENCE] }), model([]))).toEqual([{ kind: 'create-sequence', sequence: SEQUENCE }]);
+    });
+
+    test('is asked about where no table says that it takes its numbers there, and the database has tables', async () => {
+        const sequence = { ...SEQUENCE, name: 'numbers' };
+
+        expect(await created(model([ORDERS], { sequences: [sequence] }), model([ORDERS]))).toEqual([{ kind: 'create-sequence', sequence, feeds: 'unknown' }]);
+        // A table of that name whose key has two columns, or none, is no table that one sequence feeds.
+        const twoColumns = { ...ORDERS, primaryKey: { name: 'orders_pkey', columns: ['id', 'customer_id'] } };
+        expect(await created(model([twoColumns], { sequences: [SEQUENCE] }), model([twoColumns]))).toEqual([{ kind: 'create-sequence', sequence: SEQUENCE, feeds: 'unknown' }]);
+    });
+});

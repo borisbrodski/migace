@@ -11,6 +11,11 @@ export const TODO = {
         starts: 'Decide whether the sequence',
         text: (from: string, to: string) => `Decide whether the sequence ${from} is renamed to ${to}, which keeps the number that it has reached; if not, create ${to} and remove ${from}, and ${to} starts at its first number`,
     },
+    sequenceStart: {
+        starts: 'Say which key takes its numbers from',
+        text: (sequence: string) => `Say which key takes its numbers from the new sequence ${sequence}, by the two ? of the statement, its column and its table, so that the sequence starts behind the rows that are there. `
+            + 'Delete this part if no table with rows takes its numbers there',
+    },
     columnRename: {
         starts: 'Decide whether',
         text: (table: string, from: string, to: string) => `Decide whether ${table}.${from} is renamed to ${table}.${to}; if not, add ${table}.${to} and remove ${table}.${from}`,

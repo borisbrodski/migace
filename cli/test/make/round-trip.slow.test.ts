@@ -72,6 +72,8 @@ const CASES: Record<string, Case> = {
     'new columns with defaults of every kind': { after: shop([STOCK, `${STOCK}  rating numeric(3, 1) default 0.0,\n  listed_at timestamp not null default now(),\n  visible boolean not null default true,\n` +
         "  lang char(2) default 'en',\n  weight double precision default -1.5,\n  added date default current_date,\n  token uuid default gen_random_uuid(),\n  tags text[] default '{}',\n  facts jsonb,\n  seen timestamp(3) with time zone,\n"]) },
     'a new column whose name is a key word': { after: shop([EMAIL, `${EMAIL}  "right" integer,\n  "where" integer not null,\n  "like" integer default 0,\n  "Mixed Case" integer,\n`]) },
+    // M7.39-AC-15: the sequence that Hibernate names after an entity, for a table that is there.
+    'a new sequence for the key of a table that is there': { after: shop(['', 'create sequence book_seq start with 1 increment by 50;']) },
     // M7.39-AC-14: the sequence keeps its position, which a new one would not have.
     'a sequence with another name': { after: shop(['create sequence bookshop_seq start with 1 increment by 50;', 'create sequence shop_seq start with 1 increment by 50;']) },
     // Found by the tester on 1 January 2027 (odd input).
@@ -146,7 +148,7 @@ const CASES: Record<string, Case> = {
     'a foreign key that changes what a delete does': { after: shop(['references customer\n', 'references customer on delete cascade\n']) },
     'a foreign key to a unique column, and one over two columns': { after: shop([EMAIL, `${EMAIL}  constraint uq_customer_name unique (name, id),\n`],
         ['  constraint fk_review_customer', '  customer_name varchar(100),\n  constraint fk_review_name foreign key (customer_name, customer_id) references customer (name, id),\n  constraint fk_review_customer']) },
-    'a changed sequence, a new one and a removed one': { after: shop(['create sequence bookshop_seq start with 1 increment by 50;', 'create sequence other_seq increment by 10 minvalue 5 maxvalue 500 cycle;']),
+    'a changed sequence, a new one and a removed one': { after: shop(['create sequence bookshop_seq start with 1 increment by 50;', 'create sequence customer_seq increment by 10 minvalue 5 cycle;']),
         before: shop(['', 'create sequence old_seq;']) },
     'a sequence with another increment': { after: shop(['increment by 50', 'increment by 100']) },
     'an enum with new labels at its end': {

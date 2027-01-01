@@ -135,3 +135,13 @@ Where a sequence goes and one comes that is the same but for its name, `mig make
 "The same" means every property of the model: type, start, increment, bounds, cache, cycle. A sequence that also changes its increment in the same release is a drop and a create as before; that case is AC-15, with M7.35-AC-09.
 
 Breaks: `tools/break-series/breaks/m7-39-a-renamed-sequence.json`, seven, all noticed. The page *Generated snippets* has the `todo`; a case of the round-trip test renames the sequence of the shop.
+
+## Part four, AC-15: a new sequence starts behind the rows that are there
+
+For a new sequence, `mig make` looks for the key that it is to feed (`fedBy` in `cli/src/make/changes.ts`): a column that has the sequence as its default, or a table after which it is named, `<table>_seq`, with a key of one column. Where that table is there already, a second part behind `create sequence` sets the sequence behind the highest key, with the statement that the tester proved against an application that takes numbers in blocks: `select setval('<sequence>', (select max(<key>) from <table>))`. A table without rows gives nothing, and `setval` leaves the sequence alone. Where the table is new too, nothing is written. Where the database has tables and none says that it takes its numbers there, the same part has a `todo` and two `?`.
+
+- **A cost of the rule:** every new sequence that no table claims, in a project that has tables, stops the build with a `todo` until the author says which key it feeds or deletes the part. That is what the criterion says ("elsewhere a `todo` asks"); a case of the round-trip test that had such a sequence has one named after a table now.
+- **Not built:** the change between an identity and a sequence in both directions, which is the third way to know the table; and the start far above for a project with `ha.enabled`, which waits for M7.35-AC-09 and the distance that a project can set. In such a project the part is written as here, and the older version goes on taking numbers from the old place until `finish`.
+- **A limit seen on the way:** a sequence with a `maxvalue` below the highest key is refused by `setval`, which is right and reads like a failure of the part.
+
+The page *Generated snippets* has the section and the `todo`. Breaks: `tools/break-series/breaks/m7-39-a-new-sequence-behind-the-rows.json`, nine, all noticed. AC-16, the proof that asks a sequence for its next number, and AC-17, the five kinds of the tester as cases, are open.

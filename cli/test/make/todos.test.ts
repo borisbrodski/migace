@@ -7,6 +7,7 @@ describe('The texts of the todos that mig make writes', () => {
         const written: Record<keyof typeof TODO, string> = {
             tableRename: TODO.tableRename.text('orders', 'purchase'),
             sequenceRename: TODO.sequenceRename.text('customer_seq', 'client_seq'),
+            sequenceStart: TODO.sequenceStart.text('numbers'),
             columnRename: TODO.columnRename.text('orders', 'note', 'remark'),
             removal: TODO.removal.text('column orders.note'),
             value: TODO.value.text('customer.loyalty_level'),

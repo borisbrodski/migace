@@ -471,6 +471,27 @@ describe('The parts of sequences, enums, domains and materialized views', () => 
                 ['mv-sales-add-ix-mv', { native: 'create unique index ix_mv on mv_sales using btree (one)' }]]);
     });
 
+    // M7.39-AC-15
+    test('a new sequence that feeds the key of a table with rows is set behind the highest key, by a part of its own; a table without rows leaves it alone', async () => {
+        const sequence = { name: 'orders_seq', type: 'bigint', start: '1', increment: '50', min: '1', max: '9223372036854775807', cache: '1', cycle: false };
+
+        expect((await body({ kind: 'create-sequence', sequence, feeds: { table: 'orders', column: 'id' } })).map(([name, part]) => [name, part])).toEqual([
+            ['orders-seq-create-sequence', { native: 'create sequence orders_seq as bigint increment by 50 minvalue 1 maxvalue 9223372036854775807 start with 1 cache 1 no cycle' }],
+            ['orders-seq-start-behind-the-rows', { native: "select setval('orders_seq', (select max(id) from orders))" }],
+        ]);
+        expect((await body({ kind: 'create-sequence', sequence: { ...sequence, name: 'Order Seq' }, feeds: { table: 'Order', column: 'Order Id' } }))[1][1])
+            .toEqual({ native: `select setval('"Order Seq"', (select max("Order Id") from "Order"))` });
+        expect(await body({ kind: 'create-sequence', sequence })).toHaveLength(1);
+    });
+
+    test('a new sequence of which no table says that it takes its numbers there gets the same part with a todo that asks for the key', async () => {
+        const sequence = { name: 'numbers', type: 'bigint', start: '1', increment: '1', min: '1', max: '9223372036854775807', cache: '1', cycle: false };
+
+        expect((await body({ kind: 'create-sequence', sequence, feeds: 'unknown' }))[1]).toEqual(['numbers-start-behind-the-rows', { native: "select setval('numbers', (select max(?) from ?))" },
+            'Say which key takes its numbers from the new sequence numbers, by the two ? of the statement, its column and its table, so that the sequence starts behind the rows that are there. '
+            + 'Delete this part if no table with rows takes its numbers there']);
+    });
+
     // M7.39-AC-14
     test('a renamed sequence is one statement that keeps its position, with a todo where nobody said that it is the same sequence', async () => {
         expect(await body({ kind: 'rename-sequence', from: 'customer_seq', to: 'client_seq', undecided: false }))
