@@ -55,3 +55,15 @@ At the question of `mig make`, Ctrl+D ends with `an error of MIG-Ace itself. Ple
 ## The scenario as data
 
 `MIG=… tests/field/values/one-of-two.sh`
+
+## The same with a column that a trigger fills
+
+Added later on 1 January, product as of b268470. An optional column `name_key` that a `before insert or update` trigger always fills can never be empty either, and `mig test` is red in the same way, also behind a mere `column-rename`:
+
+```text
+  ✗ customer has no row in which every column that may be empty is empty
+    never empty: name_key
+    Add a testdata entry with "fill: required" to 20270102-0900-name-key.
+```
+
+The entry that it asks for cannot help, since the trigger fills that row too. What goes is to make the column mandatory. `tests/field/stories/filled.mjs`, the four forms with an optional column.

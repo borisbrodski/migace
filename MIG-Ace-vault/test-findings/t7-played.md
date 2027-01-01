@@ -218,3 +218,7 @@ To play it again: `node tests/field/tree/build-tree.mjs <folder>`, then `RELEASE
 | [a new table that refers to an old one](2026-12-31-new-table-stops-the-deletes-of-the-old-version.md) | Proven | the old version cannot delete |
 
 Not played here: writes that arrive while `start` still runs. The plays of T3 have them for the rename, and not for the copies of an author.
+
+## Random walks on the tree of 46cdf25, 1 January 2027
+
+`walks.mjs`, runner and releases as of b268470 and 46cdf25, seeds 4115 and 4118: 80 walks with 838 steps, 40 each on PostgreSQL 15 and 18. In between 20 connections were cut, 42 runs killed and 37 servers crashed in the middle of a run. None broken. The same walks on the second tree (`story-2.mjs`) say nothing yet: a change "by hand" of the play names the column `customer.notes`, which that tree does not have.
