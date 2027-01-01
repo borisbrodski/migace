@@ -13,7 +13,9 @@ export function partsOf(snippet: Snippet): Part[] {
 
 /** The name of a snippet without its date and time. Other snippets refer to it by this name. */
 export function slugOf(snippet: Snippet): string | undefined {
-    return nameEntry(snippet)?.name.replace(/^\d{8}-\d{4}-/, '');
+    // While somebody types, the entry is there before its name: the parser mends the tree and leaves the name out.
+    const name = nameEntry(snippet)?.name as string | undefined;
+    return name?.replace(/^\d{8}-\d{4}-/, '');
 }
 
 const ARCHIVED = new WeakSet<Snippet>();

@@ -51,3 +51,7 @@ Seven findings came with `b795ccf` to `0ba04e7`. Two are repaired; five are ques
 - **`check` on a database at the first release did not say which side is newer** ([finding](../test-findings/2027-01-01-check-after-the-first-release-does-not-say-which-is-newer.md)). Such a database names no release before its own, and `MigAceCheck` took the missing row for a ledger of before the format 5. A database that names its release is of that format; a build at another release is the newer one then. M7.24-AC-12 names two cases in which the check cannot tell, a script that no release has and a ledger of before the format, and this was neither; one assertion of its test had held the wrong answer.
 
 Breaks: `tools/break-series/breaks/t12-parameters-and-the-first-release.json`, five, all noticed. The server stage passed on PostgreSQL 14 (278).
+
+# One of T13: the language server ended at a snippet without a name
+
+[Finding](../test-findings/2027-01-01-language-server-ends-at-migration-without-a-name.md). `migration:` without a name is how every snippet begins. The parser mends the tree and leaves the name of the entry out, and `slugOf` of `migql/src/model/snippet.ts` asked the name for its text; the exception came out of the building of the document and ended the process. It gives no slug for such an entry now. The guard around the work on one document, which the tester also names, is question 185 (b).
