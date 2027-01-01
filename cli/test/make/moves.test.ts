@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { ForeignKey, SchemaModel, Table } from '@openbrod/migace-core';
 import type { Change } from '../../src/make/changes.js';
-import { copyProposal, withMoves } from '../../src/make/moves.js';
+import { copyProposal, readByCopy, withMoves } from '../../src/make/moves.js';
 import { column, ID, model, table } from './models.js';
 
 const STREET = column('street', 'character varying', '200');
@@ -96,6 +96,22 @@ describe('The copy that the todo of such a removal proposes', () => {
         expect(copyProposal('address', { to: 'customer', columns: ['street'], created: false }, model([CUSTOMER_WITH_ADDRESS]), model([CUSTOMER, { ...ADDRESS, foreignKeys: [] }])))
             .toBe('update customer set street = (select o.street from address o where o.? = customer.?)');
         expect(copyProposal('address', { to: 'customer', columns: ['street'], created: false }, model([CUSTOMER_WITH_ADDRESS]), model([CUSTOMER, twice]))).toContain('where o.? = customer.?');
+    });
+
+    // M7.40-AC-07
+    test('reads the columns that join the rows, in both tables; nothing where the join is left to the author or the rows are inserted', () => {
+        const home = keyed('customer', [column('name', 'character varying', '100'), column('home_id', 'bigint')], { foreignKeys: [key(['home_id'], 'address')] });
+        const place = keyed('address', [STREET]);
+
+        expect(readByCopy('address', { to: 'customer', columns: ['street'], created: false }, model([keyed('customer', [column('name', 'character varying', '100'), STREET])]), model([home, place])))
+            .toEqual(['address.id', 'customer.home_id']);
+        expect(readByCopy('address', { to: 'customer', columns: ['street'], created: false }, model([CUSTOMER_WITH_ADDRESS]), model([CUSTOMER, ADDRESS]))).toEqual(['address.customer_id', 'customer.id']);
+        expect(readByCopy('address', { to: 'customer', columns: ['street'], created: false }, model([CUSTOMER_WITH_ADDRESS]), model([CUSTOMER, { ...ADDRESS, foreignKeys: [] }]))).toEqual([]);
+        expect(readByCopy('customer', { to: 'address', columns: ['street', 'city'], created: true }, after, model([CUSTOMER_WITH_ADDRESS]))).toEqual(['customer.id']);
+        // Each table points to the other: which key joins the rows is the author's to say, so the copy names no column.
+        const both = model([{ ...home, columns: [...home.columns] }, { ...ADDRESS, columns: [ID, column('customer_id', 'bigint'), STREET] }]);
+        expect(copyProposal('address', { to: 'customer', columns: ['street'], created: false }, model([CUSTOMER_WITH_ADDRESS]), both)).toContain('where o.? = customer.?');
+        expect(readByCopy('address', { to: 'customer', columns: ['street'], created: false }, model([CUSTOMER_WITH_ADDRESS]), both)).toEqual([]);
     });
 
     test('names are written as MigQL reads them', () => {

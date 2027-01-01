@@ -33,6 +33,24 @@ export function ordered(parts: GeneratedPart[]): GeneratedPart[] {
         next.provides.forEach(each => missing.set(each, missing.get(each)! - 1));
         result.push(next);
     }
+    return withCopiesBeforeWhatTheyRead(result);
+}
+
+/**
+ * The todo of a removal that proposes a copy stands at the first part that takes away a column which the copy reads:
+ * a table that is taken into the one that refers to it loses the reference in a part before its own, and the copy
+ * that an author put "before this part" read a column that was gone. A part with a todo of its own keeps it.
+ */
+function withCopiesBeforeWhatTheyRead(parts: GeneratedPart[]): GeneratedPart[] {
+    const result = [...parts];
+    result.forEach((part, place) => {
+        const first = part.todo === undefined ? -1 : result.findIndex((each, at) => at < place && each.drops !== undefined && (part.copyReads ?? []).includes(each.drops));
+        if (first >= 0 && result[first].todo === undefined) {
+            const { todo, ...without } = part;
+            result[first] = { ...result[first], todo };
+            result[place] = without;
+        }
+    });
     return result;
 }
 

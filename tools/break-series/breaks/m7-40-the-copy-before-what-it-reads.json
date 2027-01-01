@@ -1,0 +1,59 @@
+{
+    "command": "cd cli && npx vitest run test/make/order.test.ts test/make/moves.test.ts && npx vitest run --config vitest.slow.config.ts test/make/round-trip.slow.test.ts -t \"columns that move\"",
+    "breaks": [
+        {
+            "name": "copy: the todo stays at the removal whose columns move",
+            "file": "cli/src/make/order.ts",
+            "text": "    return withCopiesBeforeWhatTheyRead(result);",
+            "replacement": "    return result;"
+        },
+        {
+            "name": "copy: the todo goes to the first removal of a column, whatever the copy reads",
+            "file": "cli/src/make/order.ts",
+            "text": "each.drops !== undefined && (part.copyReads ?? []).includes(each.drops));",
+            "replacement": "each.drops !== undefined);"
+        },
+        {
+            "name": "copy: a part loses its own todo to the one of the copy",
+            "file": "cli/src/make/order.ts",
+            "text": "        if (first >= 0 && result[first].todo === undefined) {",
+            "replacement": "        if (first >= 0) {"
+        },
+        {
+            "name": "copy: the part that had the todo keeps it too",
+            "file": "cli/src/make/order.ts",
+            "text": "            result[place] = without;\n",
+            "replacement": ""
+        },
+        {
+            "name": "copy: a removal of a column does not say which column it takes away",
+            "file": "cli/src/make/parts.ts",
+            "text": " drops: `${change.table}.${change.column}`,",
+            "replacement": ""
+        },
+        {
+            "name": "copy: the removal does not say what its copy reads",
+            "file": "cli/src/make/parts.ts",
+            "text": "copyReads: [...new Set(change.moved.flatMap(move => readByCopy(change.table, move, schema, reached)))], ",
+            "replacement": ""
+        },
+        {
+            "name": "copy: only the columns of the table that goes are read",
+            "file": "cli/src/make/moves.ts",
+            "text": "    return toFrom && !fromTo ? [...of(from, toFrom.targetColumns), ...of(move.to, toFrom.columns)]",
+            "replacement": "    return toFrom && !fromTo ? [...of(from, toFrom.targetColumns)]"
+        },
+        {
+            "name": "copy: a join that is left to the author reads the columns of a key all the same",
+            "file": "cli/src/make/moves.ts",
+            "text": "        : fromTo && !toFrom ? [...of(from, fromTo.columns), ...of(move.to, fromTo.targetColumns)] : [];",
+            "replacement": "        : fromTo ? [...of(from, fromTo.columns), ...of(move.to, fromTo.targetColumns)] : toFrom ? of(from, toFrom.targetColumns) : [];"
+        },
+        {
+            "name": "copy: an insert into a new table reads nothing",
+            "file": "cli/src/make/moves.ts",
+            "text": "        return toFrom ? of(from, toFrom.targetColumns) : [];",
+            "replacement": "        return [];"
+        }
+    ]
+}

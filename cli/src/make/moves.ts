@@ -52,6 +52,30 @@ export function withMoves(changes: Change[], reached: SchemaModel, phases = fals
     });
 }
 
+/** The foreign key by which the rows of a move belong together: the table that gets the columns points to the one that loses them, or the other way round. */
+function joinOf(from: string, move: Move, after: SchemaModel, before: SchemaModel): { toFrom?: ForeignKey, fromTo?: ForeignKey } {
+    const keysOf = (model: SchemaModel, table: string, target: string) => model.tables.find(each => each.name === table)?.foreignKeys.filter(key => key.target === target) ?? [];
+    const only = (keys: ForeignKey[]) => (keys.length === 1 ? keys[0] : undefined);
+    return {
+        toFrom: only([...keysOf(after, move.to, from), ...keysOf(before, move.to, from).filter(key => keysOf(after, move.to, from).every(each => each.name !== key.name))]),
+        fromTo: only(keysOf(before, from, move.to)),
+    };
+}
+
+/**
+ * The columns that the proposed copy reads to find the rows that belong together, as `<table>.<column>`: a part that
+ * takes one of them away has to stand behind the copy. Nothing where the join is left to the author.
+ */
+export function readByCopy(from: string, move: Move, after: SchemaModel, before: SchemaModel): string[] {
+    const { toFrom, fromTo } = joinOf(from, move, after, before);
+    const of = (table: string, columns: string[]) => columns.map(column => `${table}.${column}`);
+    if (move.created) {
+        return toFrom ? of(from, toFrom.targetColumns) : [];
+    }
+    return toFrom && !fromTo ? [...of(from, toFrom.targetColumns), ...of(move.to, toFrom.columns)]
+        : fromTo && !toFrom ? [...of(from, fromTo.columns), ...of(move.to, fromTo.targetColumns)] : [];
+}
+
 /**
  * A statement that copies the values of a move, as a proposal for the author. Into a new table it inserts the rows of
  * the old one; into a table that exists it sets the columns from the row of the old table that belongs to each row.
@@ -59,12 +83,8 @@ export function withMoves(changes: Change[], reached: SchemaModel, phases = fals
  * schema of `schema/`, or in `before`, the schema that the snippets reach. Otherwise the place is left open with `?`.
  */
 export function copyProposal(from: string, move: Move, after: SchemaModel, before: SchemaModel): string {
-    const keysOf = (model: SchemaModel, table: string, target: string) => model.tables.find(each => each.name === table)?.foreignKeys.filter(key => key.target === target) ?? [];
-    const only = (keys: ForeignKey[]) => (keys.length === 1 ? keys[0] : undefined);
     const names = (columns: string[]) => columns.map(name).join(', ');
-    // The table that gets the columns points to the one that loses them, or the other way round.
-    const toFrom = only([...keysOf(after, move.to, from), ...keysOf(before, move.to, from).filter(key => keysOf(after, move.to, from).every(each => each.name !== key.name))]);
-    const fromTo = only(keysOf(before, from, move.to));
+    const { toFrom, fromTo } = joinOf(from, move, after, before);
     if (move.created) {
         const [into, select] = toFrom ? [[...toFrom.columns, ...move.columns], [...toFrom.targetColumns, ...move.columns]] : [move.columns, move.columns];
         return `insert into ${name(move.to)} (${names(into)}) select ${names(select)} from ${name(from)}`;

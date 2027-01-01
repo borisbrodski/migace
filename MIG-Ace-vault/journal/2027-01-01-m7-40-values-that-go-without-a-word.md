@@ -54,3 +54,11 @@ Page: *Generated snippets* says the rules (`tools/website/candidates-of-a-rename
 Two things, both on Windows alone. In `migql/test/server/hard-cases.test.ts` the test of the owner of a schema compared every notice of a run, and the run said once that a transaction of the server itself was open when its index was built; the filter that another group of the file has for that line since it was first seen is now at the top of the file and used there too. And the coverage of statements was 98.99 %, one statement below the limit. A run on this computer gave 99.04 %; the terminal question for the zone of a time (M7.39-AC-07) had no test and has one now, which covers two statements more. The margin on Windows stays small: about three statements.
 
 The tester's finding of the afternoon, a later unique constraint that stops at the generated rows of an earlier release, is question 194.
+
+## Part three, first step: the copy stands before what it reads (AC-07)
+
+[Finding](../test-findings/2027-01-01-proposed-copy-reads-a-column-that-is-gone.md): an entity became an embedded value, `address` went and `customer` got `street`. The `todo` with the proposed copy stood at `drop table address`, behind the part that drops `customer.home_id`, which the copy reads; a person who put the copy "before this part" was told that a column does not exist.
+
+The drop of the reference cannot stand behind the drop of the table, so the `todo` moves: a removal whose columns move says which columns its proposed copy reads to join the rows (`readByCopy` in `cli/src/make/moves.ts`, `copyReads` of a part), the removal of a column says which column it takes away (`drops`), and the order puts the `todo` at the first part before it that takes one of them away (`withCopiesBeforeWhatTheyRead` in `cli/src/make/order.ts`). The part that had the `todo` keeps `copiesTo`, by which the tables of a copy are one snippet. A part that has a `todo` of its own keeps it, and the one of the copy stays where it was.
+
+The tester's schema is a test of the round trip, and the page *Moving columns* says where the `todo` stands. Breaks: `tools/break-series/breaks/m7-40-the-copy-before-what-it-reads.json`, nine, all noticed after one more case.

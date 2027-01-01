@@ -71,6 +71,8 @@ The part as `mig make` wrote it:
 
 The `todo` names both tables and proposes the copy. `mig make` knows that `shipment.order_id` points to `orders`, so the proposal fills that column too. Whether every order gets a shipment is not a question of the schema: here only an order with a day does. You put the copy before the drop, with that condition, and take the `todo` away:
 
+The `todo` stands at the first part that takes away something that the proposed copy reads. Where a table is taken into the table that refers to it, that is the part which drops the reference, and the drop of the table follows it. So a copy that you put before the part with the `todo` finds every column that it names.
+
 <!-- in migrations/20270111-0900-shipment.migql.yaml, the part orders-drop-column-ship-by becomes -->
 ```yaml
   - shipment-copy-ship-by:

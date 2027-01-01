@@ -1,7 +1,7 @@
 import { type Column, type Domain, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, referringTables, type SchemaModel, type Sequence, type Table } from '@openbrod/migace-core';
 import { ADMINISTRATOR_TEXTS, expressionProblem, inSpelling, statementProblem } from '@openbrod/migace-migql';
 import type { Change, DescribedColumn, RenameQuestion } from './changes.js';
-import { copyProposal } from './moves.js';
+import { copyProposal, readByCopy } from './moves.js';
 import type { CheckQuestion } from './passing-rows.js';
 import { hasSqlValueWord, migqlDefault, migqlType, name, partSlug, postgresqlType, slug } from './sql.js';
 import { TODO } from './todos.js';
@@ -46,6 +46,10 @@ export interface GeneratedPart {
     testTable?: string;
     /** For a removal whose columns other tables of the same `mig make` get: those tables. The author may copy rows to them first, so they are one snippet. */
     copiesTo?: string[];
+    /** For such a removal: the columns that the proposed copy reads, as `<table>.<column>`. The todo stands before the first part that takes one away. */
+    copyReads?: string[];
+    /** For the removal of a column: the column, as `<table>.<column>`. */
+    drops?: string;
     /** For a new foreign key: the table that it points to, and whether a row can be inserted before the row it points to. For the order of the test rows. */
     pointsTo?: { table: string, waits: boolean };
 }
@@ -152,7 +156,7 @@ function copiedFirst(change: Change, draft: Draft, schema: SchemaModel, reached:
         return draft;
     }
     const columns = [...new Set(change.moved.flatMap(move => move.columns))];
-    return { ...draft, copiesTo: change.moved.map(move => move.to), todo: TODO.copyFirst.text(change.table, change.kind === 'drop-table', columns, change.moved.map(move => move.to), change.moved.map(move => copyProposal(change.table, move, schema, reached)), change.moved.some(move => move.betweenThePhases)) };
+    return { ...draft, copiesTo: change.moved.map(move => move.to), copyReads: [...new Set(change.moved.flatMap(move => readByCopy(change.table, move, schema, reached)))], todo: TODO.copyFirst.text(change.table, change.kind === 'drop-table', columns, change.moved.map(move => move.to), change.moved.map(move => copyProposal(change.table, move, schema, reached)), change.moved.some(move => move.betweenThePhases)) };
 }
 
 /**
@@ -231,7 +235,7 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
         case 'add-column': return addColumn(change.table, change.column, questions);
         case 'drop-column': return removal(questions, `column ${change.table}.${change.column}`, {
             owner: change.table, ...named(change.table, 'drop-column', change.column), sign: '-', sentence: `Removes the column ${change.table}.${change.column} and its values.`,
-            construct: 'alter-table-drop-column', testTable: change.table, body: await statement(`alter table ${name(change.table)} drop column ${name(change.column)}`),
+            construct: 'alter-table-drop-column', testTable: change.table, drops: `${change.table}.${change.column}`, body: await statement(`alter table ${name(change.table)} drop column ${name(change.column)}`),
             requires: [KEY.unreferenced(change.table), KEY.unconstrained(change.table)],
         });
         case 'rename-column': return [{

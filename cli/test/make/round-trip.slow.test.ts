@@ -368,6 +368,19 @@ describe('The snippets of mig make for columns that move', () => {
         expect(trip.failure).toContain('a todo is left: Copy the rows first if their values move');
         expect(trip.failure).toContain(`such as "${proposal}". Then take this todo away`);
     });
+
+    // M7.40-AC-07: found by the tester on 1 January 2027. An entity became an embedded value, and the copy that was put "before this part" read a column that an earlier part had dropped.
+    test('a table that is taken into the one that refers to it: the todo stands at the part that drops the reference, which the copy reads', async () => {
+        const before = 'create table address (id bigint primary key, street varchar(50));\ncreate table customer (id bigint primary key, name varchar(50), home_id bigint unique references address);\n';
+        const after = 'create table customer (id bigint primary key, name varchar(50), street varchar(50));\n';
+
+        const trip = await trips.run(before, after, { testData: false });
+
+        const todo = trip.parts.findIndex(part => part.endsWith('(todo)'));
+        expect(trip.parts.filter(part => part.endsWith('(todo)'))).toEqual(['- customer-drop-column-home-id (todo)']);
+        expect(trip.parts.slice(todo)).toEqual(['- customer-drop-column-home-id (todo)', '- address-drop-table']);
+        expect(trip.failure).toContain('such as "update customer set street = (select o.street from address o where o.id = customer.home_id)"');
+    });
 });
 
 describe('The snippets of mig make when nobody answers', () => {

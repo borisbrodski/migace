@@ -35,6 +35,33 @@ describe('The order of the parts', () => {
         expect(names(snippetsOf(parts, { single: true }))[0][1]).toEqual(['review-drop-fk', 'book-author-drop-table', 'book-drop-table', 'author-drop-table']);
     });
 
+    // M7.40-AC-07: found by the tester on 1 January 2027, with a table that is taken into the one that refers to it.
+    test('puts the todo of a copy at the first part that takes away a column which the copy reads', () => {
+        const parts: GeneratedPart[] = [
+            { ...part('address', 'address-drop-table', [], ['unreferenced:address']), dropsData: true, todo: 'Copy the rows first', copyReads: ['address.id', 'customer.home_id'], copiesTo: ['customer'] },
+            { ...part('customer', 'customer-drop-column-note'), dropsData: true, drops: 'customer.note' },
+            { ...part('customer', 'customer-drop-column-home-id', ['unreferenced:address']), dropsData: true, drops: 'customer.home_id' },
+            part('customer', 'customer-add-column-street'),
+        ];
+
+        const [[, order]] = names(snippetsOf(parts, { single: true }));
+        const written = snippetsOf(parts, { single: true })[0].parts;
+
+        expect(order).toEqual(['customer-add-column-street', 'customer-drop-column-note', 'customer-drop-column-home-id', 'address-drop-table']);
+        expect(written.map(each => each.todo)).toEqual([undefined, undefined, 'Copy the rows first', undefined]);
+        // The tables of the copy stay one snippet by the part that had the todo.
+        expect(written[3].copiesTo).toEqual(['customer']);
+    });
+
+    test('leaves the todo of a copy where it is when nothing before it takes away what the copy reads, or when that part has a todo of its own', () => {
+        const drop = { ...part('shipment', 'shipment-drop-table'), dropsData: true, todo: 'Copy the rows first', copyReads: ['shipment.order_id', 'orders.id'], copiesTo: ['orders'] };
+        const other = { ...part('orders', 'orders-drop-column-note'), dropsData: true, drops: 'orders.note' };
+        const own = { ...part('orders', 'orders-drop-column-id'), dropsData: true, drops: 'orders.id', todo: 'Decide whether' };
+
+        expect(snippetsOf([other, drop], { single: true })[0].parts.map(each => each.todo)).toEqual([undefined, 'Copy the rows first']);
+        expect(snippetsOf([own, drop], { single: true })[0].parts.map(each => each.todo)).toEqual(['Decide whether', 'Copy the rows first']);
+    });
+
     test('keeps the order of the changes where two parts need each other, and no part is lost', () => {
         const parts = [part('a', 'a-1', ['x'], ['y']), part('a', 'a-2', ['y'], ['x']), part('a', 'a-3', [], ['x'])];
 

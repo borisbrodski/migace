@@ -88,8 +88,8 @@
         {
             "name": "copy: a table that exists gets an insert",
             "file": "cli/src/make/moves.ts",
-            "text": "    if (move.created) {",
-            "replacement": "    if (true) {"
+            "text": "    if (move.created) {\n        const [into, select]",
+            "replacement": "    if (true) {\n        const [into, select]"
         },
         {
             "name": "copy: the foreign key of the table that gets the columns is not used",
@@ -106,8 +106,8 @@
         {
             "name": "copy: the foreign key that the schema before had is not looked at",
             "file": "cli/src/make/moves.ts",
-            "text": "const fromTo = only(keysOf(before, from, move.to));",
-            "replacement": "const fromTo = only(keysOf(after, from, move.to));"
+            "text": "fromTo: only(keysOf(before, from, move.to)),",
+            "replacement": "fromTo: only(keysOf(after, from, move.to)),"
         },
         {
             "name": "copy: the names are written without their quotes",
@@ -136,14 +136,14 @@
         {
             "name": "todo: a removal whose columns move is written without a todo",
             "file": "cli/src/make/parts.ts",
-            "text": "    return { ...draft, copiesTo: change.moved.map(move => move.to), todo: TODO.copyFirst.text(",
-            "replacement": "    return { ...draft, copiesTo: change.moved.map(move => move.to), todos: TODO.copyFirst.text("
+            "text": "copyReads: [...new Set(change.moved.flatMap(move => readByCopy(change.table, move, schema, reached)))], todo: TODO.copyFirst.text(",
+            "replacement": "copyReads: [...new Set(change.moved.flatMap(move => readByCopy(change.table, move, schema, reached)))], todos: TODO.copyFirst.text("
         },
         {
             "name": "todo: the tables that may get the rows are not named to the order",
             "file": "cli/src/make/parts.ts",
-            "text": "    return { ...draft, copiesTo: change.moved.map(move => move.to), todo: TODO.copyFirst.text(",
-            "replacement": "    return { ...draft, todo: TODO.copyFirst.text("
+            "text": "    return { ...draft, copiesTo: change.moved.map(move => move.to), copyReads:",
+            "replacement": "    return { ...draft, copyReads:"
         },
         {
             "name": "todo: the todo of a removal that was refused is written over",
