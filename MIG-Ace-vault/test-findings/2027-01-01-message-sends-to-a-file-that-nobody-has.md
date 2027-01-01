@@ -30,3 +30,5 @@ belongs in a native part.
 ## How often
 
 Every time, for every unknown function.
+
+**Tried again on eab04e0, 2027-01-01:** right. "They are described on the page Statements of the manual, under Values and expressions." Seen for `left`, `replace`, `now` and `concat`.

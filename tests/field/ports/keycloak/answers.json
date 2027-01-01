@@ -1,0 +1,62 @@
+{
+  "21.1.2": [
+    [
+      "^( *do: alter table \\w+ alter column (\\w+) type smallint)$",
+      "$1 using cast($2 as smallint)"
+    ]
+  ],
+  "24.0.5": [
+    [
+      "^(  - table: user_attribute\\n    fill: all\\n)",
+      "$1    row: { id: 'one for 24' }\n"
+    ],
+    [
+      "^(  - table: user_attribute\\n    fill: required\\n)",
+      "$1    row: { id: 'two for 24' }\n"
+    ]
+  ],
+  "25.0.6": [
+    [
+      "^testdata:\\n  - table: org_domain\\n    fill: all\\n  - table: org_domain\\n    fill: required\\n",
+      "testdata:\n  - table: org\n    as: first\n    fill: all\n    row: { id: 'org of a domain', name: 'org of a domain', group_id: 'g1' }\n  - table: org_domain\n    fill: all\n    row: { org_id: first.id }\n  - table: org_domain\n    fill: required\n    row: { org_id: first.id }\n"
+    ]
+  ],
+  "26.0.8?": [
+    [
+      "rename of table client_session_auth_status",
+      "n"
+    ],
+    [
+      "Value for the rows of org that exist, column alias",
+      "name"
+    ],
+    [
+      "column membership_type",
+      "'UNMANAGED'"
+    ],
+    [
+      "\\[[yY]/[nN]\\]",
+      "y"
+    ]
+  ],
+  "26.8.4": [
+    [
+      "^(  - identity-provider-drop-column-organization-id:)$",
+      "  - organizations-of-the-providers:\n      doc: The link of a provider to its organization moves to the table of its own.\n      do: insert into org_identity_provider (identity_provider_id, organization_id, membership_type) select internal_id, organization_id, 'MANAGED' from identity_provider where organization_id in (select id from org)\n\n$1"
+    ],
+    [
+      "^testdata:\\n  - table: user_consent_client_scope\\n",
+      "testdata:\n  - table: user_consent\n    fill: all\n  - table: user_consent_client_scope\n"
+    ]
+  ],
+  "26.8.4?": [
+    [
+      "Value for the rows of org_domain that exist, column realm_id",
+      "(select realm_id from org where org.id = org_domain.org_id)"
+    ],
+    [
+      "\\[[yY]/[nN]\\]",
+      "y"
+    ]
+  ]
+}

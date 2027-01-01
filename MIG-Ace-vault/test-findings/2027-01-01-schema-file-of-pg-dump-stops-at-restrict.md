@@ -30,3 +30,5 @@ Either `mig` leaves them out, as it knows what they are, or the message says tha
 ## How often
 
 Every time with a current `pg_dump`. Seen with 18.7.
+
+**Tried again on eab04e0, 2027-01-01:** right. The files of `pg_dump` 18.7 for v2.20.0 and v10 of the sample of JHipster go into `schema/` as they are, one after the other, with Windows line ends too. Another command of `psql`, such as `\connect` of `pg_dump --create`, is refused as before, at its line. Inside a text the line goes too: [[2027-01-01-restrict-is-cut-out-of-a-text-too]].
