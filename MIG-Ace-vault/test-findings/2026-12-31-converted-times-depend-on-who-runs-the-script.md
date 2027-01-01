@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: b7063b8 (product as of b7063b8)
 spec: T9
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # The same release turns the same time into another one, depending on the computer that runs it

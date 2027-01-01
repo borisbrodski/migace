@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: d3cff79 (product as of c53057b)
 spec: T7
 severity: breaks an upgrade
-status: in a spec
+status: corrected
 ---
 
 # A new optional column with a foreign key: the proof of a rolling upgrade asks for `phase: finish`, and then fails because of it

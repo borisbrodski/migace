@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: fb13b0e (product as of e4461cf)
 spec: T8
 severity: breaks an upgrade
-status: in a spec
+status: corrected
 ---
 
 # A refusal "too old" changes nothing, and after it the version that serves cannot start any more

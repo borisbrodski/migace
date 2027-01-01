@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: b7063b8 (product as of b7063b8)
 spec: T3
 severity: disturbs a running application
-status: new
+status: in a spec
 ---
 
 # The rename of a column of a partitioned table changes nearly all rows in one statement, and writes wait for it

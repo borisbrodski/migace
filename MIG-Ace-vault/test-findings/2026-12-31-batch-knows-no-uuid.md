@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: b7063b8 (product as of b7063b8)
 spec: T9
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # `batch` does not work on a table whose key is a UUID

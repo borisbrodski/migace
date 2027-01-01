@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: dde6d62 (product as of d8131a7)
 spec: M7.28
 severity: breaks an upgrade
-status: in a spec
+status: corrected
 ---
 
 # A part that its condition left out is asked again by every release, also when the column of the condition is gone

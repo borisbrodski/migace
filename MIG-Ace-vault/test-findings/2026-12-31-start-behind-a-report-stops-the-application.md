@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: ea58ef8 (product as of c53057b)
 spec: T3
 severity: disturbs a running application
-status: in a spec
+status: corrected
 ---
 
 # While `start` waits for a table, the whole application stands still every other five seconds, and a page says it never waits

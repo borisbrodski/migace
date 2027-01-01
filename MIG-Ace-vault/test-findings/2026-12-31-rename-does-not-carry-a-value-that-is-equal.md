@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 0bb042b (product as of 0bb042b)
 spec: T7
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # A rename does not carry a value that PostgreSQL calls equal to the one before, and fails for `json`

@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: da76377 (product as of e4461cf)
 spec: T5
 severity: misleads
-status: in a spec
+status: corrected
 ---
 
 # `mig baseline` stops at every column with a list of allowed values, so a Hibernate project with an enum cannot begin

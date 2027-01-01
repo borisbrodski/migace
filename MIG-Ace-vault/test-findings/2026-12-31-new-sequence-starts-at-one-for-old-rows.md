@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: b7063b8 (product as of b7063b8)
 spec: T9
 severity: breaks an upgrade
-status: new
+status: in a spec
 ---
 
 # A new sequence for old rows starts at 1: the new release cannot write, and all was proven

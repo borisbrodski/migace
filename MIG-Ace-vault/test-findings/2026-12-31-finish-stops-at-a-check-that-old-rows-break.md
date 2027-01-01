@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 0c71893 (product as of 0bb042b)
 spec: T7
 severity: breaks an upgrade
-status: new
+status: in a spec
 ---
 
 # `finish` stops at a new check that rows of the old version break, and all was proven

@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 85223e8 (product as of 0c224df)
 spec: T7
 severity: misleads
-status: in a spec
+status: corrected
 ---
 
 # In the middle of a rolling upgrade, the runner says "The database is up to date" for the old script of a project that had no rolling upgrades yet

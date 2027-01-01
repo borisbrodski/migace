@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 073e645 (product as of b7063b8)
 spec: T9
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # Rows that every new database needs are missing in one, and the check that the page names is not built

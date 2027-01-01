@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 988cb0f (product as of d8131a7)
 spec: M7.28
 severity: loses or damages data
-status: in a spec
+status: corrected
 ---
 
 # With rolling upgrades, the copy that `mig make` proposes loses what the old version writes between the phases, and all is proven

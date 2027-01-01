@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 0bb042b (product as of 0bb042b)
 spec: T7
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # Two renames of one column, taken in one rolling upgrade, lose what the old version writes, and all is proven

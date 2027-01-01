@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 0bb042b (product as of 0bb042b)
 spec: T7
 severity: disturbs a running application
-status: new
+status: in a spec
 ---
 
 # A new table that refers to an old one stops the old version from deleting, and all is proven

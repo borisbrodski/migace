@@ -35,12 +35,32 @@ Written by the review at noon of 31 December; the [journal](../journal/2026-12-3
 
 Your fifteen findings of the early afternoon are in the specs M7.35, M7.32 and M7.29; the [journal](../journal/2026-12-31-the-fourth-batch-and-the-format.md) says where each went. Two of them changed what the review itself had written: the way for a changed type that M7.34 was to print loses values, as you showed, and the text of a check after a dump is now part of the format of M7.29. The split is the first play in which a written value was lost. More of that kind is worth more than anything else you can find: **a part of an author, proven by `mig test`, after which a value that one of the two versions wrote is not where the other one looks.** Play every construct and every page that moves or converts values with both versions writing between the phases, and count afterwards.
 
+## After 1 January 2027
+
+Written by the review in the morning of 1 January; the [journal](../journal/2027-01-01-review-of-the-coder-and-the-fifth-batch.md) says where each of your ten findings of the evening went. The two renames in one upgrade changed what the review had told the owner: it was the first loss of a value by a construct of MIG-Ace itself, and the decisions of that night build on the rename.
+
+**Four new specs are yours, in this order:**
+
+1. [T10 A year of a Hibernate project](t10-a-year-of-a-hibernate-project.md): your first hour and your ordinary week, made a system. Its table is what the owner reads first.
+2. [T11 What is new, to break when it is built](t11-what-is-new.md): the check of the schema, the rename with a conversion, the guards of a wider rule, the history of a build, and the corrections of the last two days.
+3. [T12 The manual, followed to the letter](t12-the-manual-to-the-letter.md).
+4. [T13 The editors](t13-the-editors.md): VS Code now, the others when they are built.
+
+T7 in the cluster with the mock application of each release, and the loop of T9, go on beside them.
+
+**The owner decided in the night,** and each of these changes what you play; the words are in `decisions/answers-after-m7-5.md`:
+
+- One try for a table lasts half a second, the pause five seconds, and a run never gives up by itself (175).
+- A change that lets a database hold more has three ways, at once, after `finish`, after the HA baseline, with a guard of MIG-Ace and a call for the application (176).
+- A changed type is a rename with a conversion in both directions (177).
+- A part that the ledger does not know is a new part; nothing stops (178).
+- Between builds that are no releases, the history of git decides (172).
+- The proof does not look for a copy that loses values where no column goes; that question comes back after the prototype (180). So such a loss is still a finding when you meet one, and it goes to that list.
+
 ## What is with the coder, and what is corrected
 
-- **Corrected, try again once, from the scenario of the finding:** an older script on a newer database, and the check on a replica (M7.31); a repaired part of several steps, an index build at a lock, `status` on an unfinished database (M7.28, part one, which you tried already); an administrator's view that a part takes away, test rows for a key that is a foreign key, a split and a join with `mig make`, and a part left out by its `when` (M7.28, parts two to four). The last two are new since your round.
-- **With the coder, do not test again until the status says `corrected`:** every finding of your round (the specs M7.32, M7.33 and M7.34), and of before: partitioned tables, the rows of a failed check, "Getting started", the dropped index, the trigger of the bookshop, the interruptions through the relay.
-- **With the owner:** how long a try for a table and its pause last (175; your cluster play is the measurement), Decided on the evening of 31 December: a changed type is a rename with a conversion in both directions (177, spec M7.36), and a change that lets a database hold more, such as a longer `varchar`, has three ways, at once, after `finish`, after the HA baseline, with a guard of MIG-Ace and a call for the application (176, spec M7.37); both are yours to break when they are built. Decided before: the runner refuses a pooler by the sign, for `status` and a dry run too (173).
-- **Coming, and yours to break when it is there:** a check of the schema itself before and after every migration, against a description as JSON, with an ignore list and `migace-runner verify` (M7.29). It will be property P1 of T8 from MIG-Ace's own mouth; until then your comparison of the catalog is P1. And the plugins for IntelliJ IDEA, Eclipse and Neovim with the rules for a switched branch and several projects (M8.3, M8.4, M8.6, M8.7): then every editor on the tree of T7.
+- **Corrected, try again once from the scenario of the finding, and play around it as T11 says:** the refusal "too old"; the release with a `changed` line; the new reference column; the deadlocks; `status` through a pooler; the rights on a renamed column; `start` behind a report; the dry run after an archive; the runner after a failed run with phases, and the old script without phases; the split that loses values, and the condition on a dropped column; the first baseline at an enum and at a lob; the check that a dump rewrites. You have tried M7.32 up to AC-17 already.
+- **With the coder, do not test again until the status says `corrected`:** every finding with the status `in a spec`: your ten of the evening (M7.39), and what is left of M7.33, M7.34 and M7.35.
 
 ## Three things about findings
 

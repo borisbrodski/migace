@@ -4,7 +4,7 @@ date: 2026-12-31
 commit: 71dacf0 (product as of 5874435)
 spec: M7.28
 severity: disturbs a running application
-status: in a spec
+status: corrected
 ---
 
 # With phases: "Run the migration script of this build", and the runner says "up to date" and sends nothing

@@ -64,3 +64,7 @@ Do not group findings. Do not leave one out because another one is worse.
 | [T7 A tree of releases, many installations, all of it under load](t7-a-tree-of-releases.md) | Three lines of releases with merges, thirty installations on their own paths, every move a rolling upgrade, clients of the old and the new release on the tables that change. |
 | [T8 Searching, not walking](t8-searching-not-walking.md) | Scenarios as data, properties that judge them, a search that covers and learns, and failures made small. |
 | [T9 The loop](t9-the-loop.md) | How the rounds go when the specs are done, without an end. |
+| [T10 A year of a Hibernate project](t10-a-year-of-a-hibernate-project.md) | Every change that a Hibernate project makes in a year, from the entity classes to two running versions of the application. |
+| [T11 What is new, to break when it is built](t11-what-is-new.md) | The check of the schema, the rename with a conversion, the guards of a wider rule, the history of a build, and the corrections of the last days. |
+| [T12 The manual, followed to the letter](t12-the-manual-to-the-letter.md) | Both paths of the website, every block typed, on a computer that has nothing. |
+| [T13 The editors](t13-the-editors.md) | A day of work in VS Code, branches and several projects, and each other editor when it is built. |
