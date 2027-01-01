@@ -1,0 +1,35 @@
+{
+    "command": "cd cli && npx vitest run test/rows-of-a-new-database.test.ts && npx vitest run --config vitest.slow.config.ts test/rows-of-a-new-database.slow.test.ts",
+    "breaks": [
+        {
+            "name": "rows: an insert from a query counts",
+            "file": "cli/src/rows-of-a-new-database.ts",
+            "text": "if (table !== undefined && /\\)\\s*values\\s*\\(/i.test(step.sql) && !found.has(table)) {",
+            "replacement": "if (table !== undefined && !found.has(table)) {"
+        },
+        {
+            "name": "rows: a table is named with its last part",
+            "file": "cli/src/rows-of-a-new-database.ts",
+            "text": "test(step.sql) && !found.has(table)) {",
+            "replacement": "test(step.sql)) {"
+        },
+        {
+            "name": "rows: a name in quotes is not read",
+            "file": "cli/src/rows-of-a-new-database.ts",
+            "text": "return found === null ? undefined : found[1]?.replace(/\"\"/g, '\"') ?? found[2];",
+            "replacement": "return found === null ? undefined : found[2];"
+        },
+        {
+            "name": "rows: the proof does not ask the new database",
+            "file": "cli/src/test-command.ts",
+            "text": "            proof.rowsOfParts = fixedInserts(plan);\n",
+            "replacement": ""
+        },
+        {
+            "name": "rows: a table with rows is warned about too",
+            "file": "cli/src/test-command.ts",
+            "text": "if (there.there === true && (await built.database.query(`select 1 from ${table} limit 1`)).length === 0) {",
+            "replacement": "if (there.there === true) {"
+        }
+    ]
+}

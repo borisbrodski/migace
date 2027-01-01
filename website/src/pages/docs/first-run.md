@@ -65,15 +65,13 @@ insert into order_status (id, code, label) values
   (5, 'UNKNOWN',   'Unknown');
 ```
 
-Name such tables in the [project file](/docs/configuration/), and the proof loop compares their rows as well:
+`mig test` looks at this for you. Where a part of a snippet inserts rows with fixed values into a table, and the database that it builds from the schema folder has no row in that table, it warns:
 
-```yaml
-# migace.yaml
-reference-tables:
-  - order_status
+```text
+warning: 20260518-1000-order-status, part add-statuses inserts rows into order_status, and a database that is installed new has no row there: schema/ makes the table and not its rows. An installation that is upgraded has the rows, and a new one does not. Write the same insert into a file of schema/, behind the table. See https://migace.openbrod.org/docs/first-run/#rows-a-new-database-needs
 ```
 
-If the snippet and the schema file ever disagree, the build fails and shows the rows that differ.
+It does not compare the rows themselves: a table that has rows in both places, and other rows in one of them, is not found. The setting `reference-tables`, which is to compare them, is not built yet.
 
 ## A database from an older release
 

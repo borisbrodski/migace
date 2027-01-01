@@ -6,6 +6,7 @@ import { applied, copyLine, dryRunBefore, type DryRunBefore, type WrittenRow, ha
 import { type Command, EXIT, type Invocation } from './command.js';
 import { testRowsBehind } from './test-rows-behind.js';
 import { REVISION } from './script-about.js';
+import { type FixedInsert, fixedInserts, missingRowsText } from './rows-of-a-new-database.js';
 import { count, expectedSchema, failureText, notComparedLines, OUTPUT, planOf, slashes, writeFile, writeScriptFiles } from './compile-command.js';
 import { UsageError } from './errors.js';
 import { haOf, rangeWarning } from './ha.js';
@@ -67,6 +68,7 @@ export function testCommand(databases: DatabaseProvider, plays: ProofPlays = PLA
                 }
                 baselines = baselines.filter(baseline => baseline.name === from);
             }
+            proof.rowsOfParts = fixedInserts(plan);
             const expected = await proof.expected();
             if (!expected) {
                 proof.end(baselines.length);
@@ -220,6 +222,8 @@ export class Proof {
     private failedWalks = 0;
     /** The objects of every schema that was read, of a kind that the comparison does not see. */
     private notCompared: NotCompared[] = [];
+    /** The tables that a part of the plan fills with rows of fixed values: the proof of the working tree asks whether a new database has rows there. */
+    rowsOfParts: FixedInsert[] = [];
     /** The columns that each snippet had when an upgrade of this proof wrote its test rows, by the `uid` of the snippet. A walk reads them. */
     readonly columnsOfSnippets = new Map<string, Set<string>>();
     private readonly schema: string;
@@ -249,6 +253,14 @@ export class Proof {
             this.notCompared = mergeNotCompared([this.notCompared, built.notCompared]);
             if (!step) {
                 await this.dump(built.database, dump);
+                // The comparison of A and B looks at no row: a table that a part fills and that schema/ leaves empty is said here.
+                for (const insert of this.rowsOfParts) {
+                    const table = `"${this.schema.replace(/"/g, '""')}"."${insert.table.replace(/"/g, '""')}"`;
+                    const [there] = await built.database.query('select to_regclass($1) is not null as there', [table]);
+                    if (there.there === true && (await built.database.query(`select 1 from ${table} limit 1`)).length === 0) {
+                        this.invocation.environment.stderr.write(`${missingRowsText(insert, project.settings.get<string>('schema').replace(/\/$/, ''))}\n`);
+                    }
+                }
             }
             return built;
         } finally {

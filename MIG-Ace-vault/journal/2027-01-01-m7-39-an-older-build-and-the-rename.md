@@ -145,3 +145,16 @@ For a new sequence, `mig make` looks for the key that it is to feed (`fedBy` in 
 - **A limit seen on the way:** a sequence with a `maxvalue` below the highest key is refused by `setval`, which is right and reads like a failure of the part.
 
 The page *Generated snippets* has the section and the `todo`. Breaks: `tools/break-series/breaks/m7-39-a-new-sequence-behind-the-rows.json`, nine, all noticed. AC-16, the proof that asks a sequence for its next number, and AC-17, the five kinds of the tester as cases, are open.
+
+## Part three, AC-12: rows that every new database needs
+
+`mig test` reads from the plan which parts insert rows with values of their own (`fixedInserts` in `cli/src/rows-of-a-new-database.ts`: a statement `insert into <table> (…) values (…)`, not an insert from a query), and asks the database that it builds from `schema/` whether each of those tables has a row. Where it has none, the command warns with the snippet, the part, the table, the way out and the place of the page. It is a warning on the error stream; the proof passes as before. On the bookshop without its file of reference rows: one warning, for `order_status`.
+
+- **Not built: "or others".** The criterion also names a table that has rows in both places and other rows in one of them. The migrated database of a proof holds the rows of the baseline and the test rows beside those of the part, so a comparison of the two tables says nothing without knowing which rows the part made. Where the table has a row at all in a new database, nothing is said. The pages say so.
+- **The pages** *New and existing databases* and *Configuration* no longer say that `reference-tables` compares the rows: they say that it is not built, and show the warning. The example of the setting in `migace.yaml` went from the first page.
+
+Breaks: `tools/break-series/breaks/m7-39-rows-of-a-new-database.json`, five, all noticed.
+
+## Where M7.39 stands
+
+Built: AC-01 to AC-06, AC-08, AC-09, AC-11 to AC-15, AC-18, AC-19, each with the limits that its section above names. Open: AC-07 (the question of `mig make` for a time with and without a zone), AC-10 (a check of the phase `finish` that rows of the older version break), and AC-16 and AC-17, which wait for question 188.

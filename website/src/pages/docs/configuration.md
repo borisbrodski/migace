@@ -49,7 +49,7 @@ reference-tables:
 | `archive` | The folder with the [archived snippets](/docs/releases-and-branches/#archiving-old-snippets), one folder per year. | `archive/` |
 | `baselines` | A folder with database dumps you add yourself, for the [proof loop](/docs/proof-loop/). | none |
 | `upgrade-from` | The oldest release a database may still be on. Every release from here on is tested as a starting point. | the first release |
-| `reference-tables` | Tables whose rows are compared too. See [New and existing databases](/docs/first-run/). | none |
+| `reference-tables` | Not built yet: tables whose rows the proof is to compare too. What is built: `mig test` warns where a part fills a table that a new database has without rows. See [New and existing databases](/docs/first-run/#rows-a-new-database-needs). | none |
 | `ledger.prefix` | The name prefix of the ledger tables. | `mig_` |
 | `ha.enabled` | The project upgrades while older instances of the application still run: a part can be of the phase `finish`, and `mig test` proves the rolling upgrade. See [Zero-downtime changes](/docs/zero-downtime/). | `false` |
 | `ha.baseline` | The HA baseline: the oldest release from which a rolling upgrade is proven. `mig ha-baseline <release>` writes it. Write a release that looks like a number in quotes: `"1.10"`. | none |
