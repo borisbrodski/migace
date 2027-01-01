@@ -15,6 +15,14 @@ Spec: [M7.41](../specs/m7-41-what-the-model-does-not-know.md). This note grows w
 - **The comparison** says them as properties of the table where they hold, so a table that is a partition on one side and an ordinary table on the other is a difference: "table sale_2027: partition: expected yes, actual nothing". The text of a schema without partitions is what it was, and no golden file changed.
 - **What is not compared is said:** the proof names "key of a partitioned table" and "bounds of a partition" with their tables in its line of what it does not compare.
 
-**Still to do of AC-01:** `mig make` writes an ordinary `create table` for a partition today. It is to stop with a `todo` that says what `schema/` has and that the part is written by hand; and an index on a partitioned table is to be written without `concurrently`, with the three steps of PostgreSQL's manual named. The build of a project with rolling upgrades also writes `concurrently` for an index of the phase `start`, and does not know whether its table is partitioned.
+## AC-01, second half: `mig make` leaves a partition to a person
 
-Breaks: `tools/break-series/breaks/m7-41-partitions.json`, five, all noticed.
+- **A partition that comes, goes or changes** is no `create table` and no `drop table`: the change is `partition-by-hand` (`tableChanges` in `cli/src/make/changes.ts`), and its part is a `todo`, "Write this part by hand", which says what `schema/` and the database have and that MIG-Ace does not know of which table or for which rows a partition is. The part holds a statement that only stands for the one to write, so that the snippet can be read; the build does not pass with a `todo`. A table that is partitioned on one side alone is left to a person in the same way, and nothing else of it is written.
+- **A partition is no candidate of a rename,** and one that is a partition on both sides changes like every table.
+- **An index on a partitioned table** ([finding](../test-findings/2027-01-01-index-on-a-partitioned-table-cannot-be-built.md)) is written without `concurrently`, and its doc says why and names the three steps of PostgreSQL's manual for a large table.
+
+**Not done:** the build of a project with rolling upgrades writes `concurrently` for every index of the phase `start`, and does not know whether the table is partitioned: a part written by hand for such a table needs `phase: finish` or native SQL there.
+
+Page: *Generated snippets* has the row of the `todo`.
+
+Breaks: `tools/break-series/breaks/m7-41-partitions.json`, twelve, all noticed.

@@ -1,5 +1,5 @@
 {
-    "command": "cd core && npx vitest run test/compare.test.ts && cd ../databases/postgresql && npx vitest run test/reader.test.ts",
+    "command": "cd core && npx vitest run test/compare.test.ts && cd ../databases/postgresql && npx vitest run test/reader.test.ts && cd ../../cli && npx vitest run test/make/changes.test.ts test/make/parts.test.ts",
     "breaks": [
         {
             "name": "partitions: the reader does not say that a table is partitioned",
@@ -30,6 +30,48 @@
             "file": "databases/postgresql/src/catalog-queries.ts",
             "text": "    'key of a partitioned table', 'bounds of a partition',\n] as const;",
             "replacement": "    'key of a partitioned table',\n] as const;"
+        },
+        {
+            "name": "partitions: mig make creates a partition as an ordinary table",
+            "file": "cli/src/make/changes.ts",
+            "text": "            return table.partition ? [byHand(table, 'comes')] : [{ kind: 'create-table' as const, table }];",
+            "replacement": "            return [{ kind: 'create-table' as const, table }];"
+        },
+        {
+            "name": "partitions: mig make drops a partition that schema/ no longer has",
+            "file": "cli/src/make/changes.ts",
+            "text": "    const gone = missing(b, a).filter(table => !table.partition);",
+            "replacement": "    const gone = missing(b, a);"
+        },
+        {
+            "name": "partitions: a table that becomes partitioned is changed like every table",
+            "file": "cli/src/make/changes.ts",
+            "text": "return sameKindOfTable(table, before) ? changesOfTable(table, before) : [byHand(table, 'changes')];",
+            "replacement": "return changesOfTable(table, before);"
+        },
+        {
+            "name": "partitions: a partition is a candidate of a rename",
+            "file": "cli/src/make/changes.ts",
+            "text": "    const whole = (tables: Table[]) => tables.filter(table => !table.partition);",
+            "replacement": "    const whole = (tables: Table[]) => tables;"
+        },
+        {
+            "name": "partitions: an index on a partitioned table is written with concurrently",
+            "file": "cli/src/make/parts.ts",
+            "text": "const index = await addIndex(change.table, change.index, { concurrently: !partitioned });",
+            "replacement": "const index = await addIndex(change.table, change.index, { concurrently: true });"
+        },
+        {
+            "name": "partitions: the doc of such an index does not say why",
+            "file": "cli/src/make/parts.ts",
+            "text": "return [partitioned ? { ...index, sentence: `${index.sentence} ${ON_A_PARTITIONED_TABLE}` } : index];",
+            "replacement": "return [index];"
+        },
+        {
+            "name": "partitions: the part that a person writes has no todo",
+            "file": "cli/src/make/parts.ts",
+            "text": "            todo: TODO.partition.text(change.table, change.what),\n",
+            "replacement": ""
         }
     ]
 }

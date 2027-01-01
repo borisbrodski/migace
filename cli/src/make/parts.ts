@@ -311,7 +311,16 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
             body: { native: `alter table ${name(change.table)} rename constraint ${name(change.from)} to ${name(change.to)}` },
             provides: [KEY.free(change.from)], requires: [KEY.table(change.table), KEY.free(change.to)],
         }];
-        case 'add-index': return [await addIndex(change.table, change.index, { concurrently: true })];
+        case 'add-index': {
+            // PostgreSQL has no build of an index of a partitioned table that lets the table be written meanwhile.
+            const partitioned = schema.tables.find(table => table.name === change.table)?.partitioned === true;
+            const index = await addIndex(change.table, change.index, { concurrently: !partitioned });
+            return [partitioned ? { ...index, sentence: `${index.sentence} ${ON_A_PARTITIONED_TABLE}` } : index];
+        }
+        case 'partition-by-hand': return [{
+            ...native(change.table, 'partition', '~', `Changes the partition ${change.table}.`, `select ${literal(`the statement for the partition ${change.table} is to write`)}`),
+            todo: TODO.partition.text(change.table, change.what),
+        }];
         case 'drop-index': return [{
             owner: change.table, ...named(change.table, 'drop', change.index, 'drop index'), sign: '-', sentence: `Removes the index ${change.index} of ${change.table}.`, construct: 'drop-index',
             body: await statement(`drop index ${name(change.index)}`), provides: [KEY.unconstrained(change.table), KEY.free(change.index)],
@@ -573,6 +582,9 @@ async function alterColumn(owner: string, column: string, what: string, change: 
 
 /** The two types of a moment: one that is written without a zone, and one that is a moment everywhere. */
 const ZONED = ['timestamp without time zone', 'timestamp with time zone'];
+/** What the doc of an index says that is built on a partitioned table. */
+const ON_A_PARTITIONED_TABLE = 'The table is partitioned, and PostgreSQL builds no index of such a table while it is written: the table takes no write until the index is built. '
+    + 'For a large table, build it in three steps as the manual of PostgreSQL says: create index on only the table, create index concurrently on each partition, and alter index … attach partition for each.';
 const TEXTS = ['character varying', 'character', 'text'];
 
 /** The expression that reads the content of a large object into a text or bytes, or writes one from them; nothing for other types. */

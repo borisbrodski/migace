@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: a455563 (product as of a455563)
 spec: T5
 severity: stops a developer
-status: in a spec
+status: corrected
 ---
 
 # The index that `mig make` writes for a partitioned table cannot be built

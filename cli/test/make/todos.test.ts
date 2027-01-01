@@ -61,6 +61,8 @@ describe('The texts of the todos that mig make writes', () => {
             domain: TODO.domain.text('money', 'integer', 'bigint'),
             labels: TODO.labels.text('order_state', ['open', 'paid'], ['open', 'shipped']),
             copyFirst: TODO.copyFirst.text('customer', false, ['street', 'city'], ['address'], ['insert into address (street, city) select street, city from customer']),
+            partition: TODO.partition.text('sale_2027', 'comes'),
+            largeObject: TODO.largeObject.text('customer', 'notes', 'oid', 'text'),
             copyLinks: TODO.copyLinks.text('book', 'author_id', 'book_author', 'insert into book_author (book_id, authors_id) select id, author_id from book where author_id is not null'),
             chooseLink: TODO.chooseLink.text('book_author', 'book', 'author_id', 'update book set author_id = (select min(o.authors_id) from book_author o where o.book_id = book.id)'),
             noParts: TODO.noParts.text(),

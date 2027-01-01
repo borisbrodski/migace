@@ -38,6 +38,42 @@ const REVIEW = table('review', [ID, column('book_id', 'bigint', undefined, { nul
     indexes: [{ name: 'ix_review_book', unique: false, method: 'btree', columns: ['book_id'] }],
 });
 
+// M7.41-AC-01
+describe('A partition that mig make leaves to a person', () => {
+    test.each([
+        ['comes', 'sale_2027 is a partition in schema/, and the database that the snippets reach has no such table'],
+        ['goes', 'sale_2027 is a partition in the database that the snippets reach, and schema/ has no such table'],
+        ['changes', 'sale_2027 is partitioned, or a partition, in schema/ or in the database that the snippets reach, and not in the other'],
+    ] as const)('that %s is one part with a todo, whose statement stands for the one to write', async (what, says) => {
+        const [part] = await partsFor([{ kind: 'partition-by-hand', table: 'sale_2027', what }]);
+
+        expect(part.name).toBe('sale-2027-partition');
+        expect(part.todo).toBe(`Write this part by hand. ${says}. MIG-Ace knows that a table is a partition and not of which table or for which rows, so it writes no statement for it. `
+            + 'Put the statement here as native SQL, such as create table … partition of … for values …, or alter table … attach partition, in place of the one that is there');
+        expect(part.body).toEqual({ native: "select 'the statement for the partition sale_2027 is to write'" });
+    });
+});
+
+describe('An index on a partitioned table', () => {
+    const SALE = { ...table('sale', [ID, column('sold', 'date')]), partitioned: true as const };
+    const index = { name: 'ix_sale_sold', unique: false, method: 'btree', columns: ['sold'] };
+
+    test('is written without concurrently, which PostgreSQL has not for such a table, and its doc says why and names the three steps for a large table', async () => {
+        const [part] = await partsOf([{ kind: 'add-index', table: 'sale', index }], answers(), model([SALE]));
+
+        expect(part.body).toEqual({ do: 'create index ix_sale_sold on sale (sold)' });
+        expect(part.doc).toContain('The table is partitioned, and PostgreSQL builds no index of such a table while it is written: the table takes no write until the index is built. '
+            + 'For a large table, build it in three steps as the manual of PostgreSQL says: create index on only the table, create index concurrently on each partition, and alter index … attach partition for each.');
+    });
+
+    test('on an ordinary table is built while the table is written, as before', async () => {
+        const [part] = await partsOf([{ kind: 'add-index', table: 'sale', index }], answers(), model([table('sale', [ID, column('sold', 'date')])]));
+
+        expect(part.body).toEqual({ do: 'create index concurrently ix_sale_sold on sale (sold)' });
+        expect(part.doc).not.toContain('partitioned');
+    });
+});
+
 // Found by the tester on 1 January 2027: a field with an enum got another name and the enum one more constant, and the new
 // check was written before the rename of its column, which did not exist yet.
 describe('A new check', () => {

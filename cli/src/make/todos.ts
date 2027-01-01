@@ -40,6 +40,16 @@ export const TODO = {
         starts: 'Confirm the new type of',
         text: (owner: string, column: string, from: string, to: string) => `Confirm the new type of ${owner}.${column}, ${from} to ${to}, or give the conversion behind the type, as "using <expression>"`,
     },
+    partition: {
+        starts: 'Write this part by hand',
+        /** The text has no colon with a space behind it, so that it stands on one line of YAML. */
+        text: (table: string, what: 'comes' | 'goes' | 'changes') => `Write this part by hand. ${table} is ${{
+            comes: 'a partition in schema/, and the database that the snippets reach has no such table',
+            goes: 'a partition in the database that the snippets reach, and schema/ has no such table',
+            changes: 'partitioned, or a partition, in schema/ or in the database that the snippets reach, and not in the other',
+        }[what]}. MIG-Ace knows that a table is a partition and not of which table or for which rows, so it writes no statement for it. `
+            + 'Put the statement here as native SQL, such as create table … partition of … for values …, or alter table … attach partition, in place of the one that is there',
+    },
     largeObject: {
         starts: 'Say whether',
         /** The text has no colon with a space behind it, so that it stands on one line of YAML. */

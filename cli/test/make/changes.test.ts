@@ -359,6 +359,41 @@ describe('A column that goes and a column that comes', () => {
     });
 });
 
+// M7.41-AC-01: found by the tester on 1 January 2027. mig make wrote a new partition as an ordinary table, and that was proven.
+describe('A table that is a partition', () => {
+    const SALE = { ...table('sale', [ID, column('sold', 'date')]), partitioned: true as const };
+    const YEAR = { ...table('sale_2027', [ID, column('sold', 'date')]), partition: true as const };
+
+    test('that schema/ has and the database has not is no table to create: the change says that a person writes it', async () => {
+        expect(await changes(model([SALE, YEAR]), model([SALE]))).toEqual([{ kind: 'partition-by-hand', table: 'sale_2027', what: 'comes' }]);
+    });
+
+    test('that the database has and schema/ has not is no table to drop', async () => {
+        expect(await changes(model([SALE]), model([SALE, YEAR]))).toEqual([{ kind: 'partition-by-hand', table: 'sale_2027', what: 'goes' }]);
+    });
+
+    test('on one side and an ordinary table on the other, or a table that is partitioned on one side alone, is left to a person too, and nothing else of the table is written', async () => {
+        const plain = table('sale_2027', [ID, column('sold', 'date'), column('note', 'text')]);
+
+        expect(await changes(model([SALE, YEAR]), model([SALE, plain]))).toEqual([{ kind: 'partition-by-hand', table: 'sale_2027', what: 'changes' }]);
+        expect(await changes(model([SALE]), model([table('sale', [ID, column('sold', 'date')])]))).toEqual([{ kind: 'partition-by-hand', table: 'sale', what: 'changes' }]);
+    });
+
+    test('that is one on both sides changes like every table', async () => {
+        const wider = { ...YEAR, columns: [...YEAR.columns, column('note', 'text')] };
+
+        expect((await changes(model([SALE, wider]), model([SALE, YEAR]))).map(each => each.kind)).toEqual(['add-column']);
+    });
+
+    test('is no candidate of a rename', async () => {
+        const asked: string[] = [];
+
+        await changes(model([SALE, YEAR]), model([SALE, { ...YEAR, name: 'sale_27' }]), async from => { asked.push(from); return true; });
+
+        expect(asked).toEqual([]);
+    });
+});
+
 describe('After a rename', () => {
     test('of a table, its constraints and indexes keep their names, and the foreign keys to it follow: only a new name of theirs is a change', async () => {
         const client = { ...CUSTOMER, name: 'client', primaryKey: { name: 'client_pkey', columns: ['id'] } };

@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: a455563 (product as of a455563)
 spec: T5
 severity: breaks an upgrade
-status: in a spec
+status: corrected
 ---
 
 # A new partition becomes an ordinary table, "Proven", and the first row of the new year is refused

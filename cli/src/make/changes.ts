@@ -50,6 +50,8 @@ export type Change =
     | { kind: 'change-domain', from: Domain, to: Domain, used: boolean }
     | { kind: 'create-materialized-view', view: MaterializedView }
     | { kind: 'drop-sequence' | 'drop-enum' | 'drop-domain' | 'drop-materialized-view', name: string }
+    /** A table that is a partition, or partitioned, on one side alone: the model does not know of which table or for which rows, so a person writes the part. */
+    | { kind: 'partition-by-hand', table: string, what: 'comes' | 'goes' | 'changes' }
     | { kind: 'left-to-schema', what: string }
     | { kind: 'extension', name: string };
 
@@ -101,7 +103,9 @@ const missing = <T extends { name: string }>(from: T[], other: T[]) => from.filt
 export async function changesBetween(a: SchemaModel, b: SchemaModel, isRename: RenameQuestion = async () => undefined, phases = false): Promise<Change[]> {
     const renames: Change[] = [];
     let renamed = b;
-    for (const pair of inTurn(missing(b.tables, a.tables), missing(a.tables, b.tables), [(from, to) => same(columnsOf(from), columnsOf(to)), (from, to) => alike(from.name, to.name), mostColumnsFit])) {
+    // A partition is no candidate of a rename: whether a table is one says nothing of which rows it holds.
+    const whole = (tables: Table[]) => tables.filter(table => !table.partition);
+    for (const pair of inTurn(whole(missing(b.tables, a.tables)), whole(missing(a.tables, b.tables)), [(from, to) => same(columnsOf(from), columnsOf(to)), (from, to) => alike(from.name, to.name), mostColumnsFit])) {
         const answer = await isRename(`table ${pair.from.name}`, pair.to.name);
         if (answer !== false) {
             renames.push({ kind: 'rename-table', from: pair.from.name, to: pair.to.name, undecided: answer === undefined });
@@ -294,15 +298,21 @@ export function withRenamedColumn<Model extends Pick<SchemaModel, 'tables'>>(mod
 }
 
 function tableChanges(a: Table[], b: Table[]): Change[] {
-    const gone = missing(b, a);
+    const byHand = (table: Table, what: 'comes' | 'goes' | 'changes'): Change => ({ kind: 'partition-by-hand', table: table.name, what });
+    const sameKindOfTable = (one: Table, other: Table) => one.partition === other.partition && one.partitioned === other.partitioned;
+    const gone = missing(b, a).filter(table => !table.partition);
     const rings = ringsOf(gone.map(table => ({ name: table.name, references: table.foreignKeys.map(key => ({ name: key.name, target: key.target, waits: false })) })));
     // In a ring every table is referenced by another: none can go before a foreign key of the ring is gone.
     const inRing = (table: Table, key: ForeignKey) => key.target !== table.name && rings.some(ring => ring.includes(table.name) && ring.includes(key.target));
     return [
         ...a.flatMap(table => {
             const before = byName(b, table.name);
-            return before ? changesOfTable(table, before) : [{ kind: 'create-table' as const, table }];
+            if (before) {
+                return sameKindOfTable(table, before) ? changesOfTable(table, before) : [byHand(table, 'changes')];
+            }
+            return table.partition ? [byHand(table, 'comes')] : [{ kind: 'create-table' as const, table }];
         }),
+        ...missing(b, a).filter(table => table.partition).map(table => byHand(table, 'goes')),
         ...gone.flatMap(table => table.foreignKeys.filter(key => inRing(table, key)).map(key => ({ kind: 'drop-foreign-key' as const, table: table.name, constraint: key.name, references: key.target }))),
         ...gone.map(table => ({
             kind: 'drop-table' as const, table: table.name,
