@@ -31,8 +31,10 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     # On 2026-12-25 Linux and macOS took 38 minutes, and Windows more than 40, with 21 of them for the coverage run.
+    # On 2027-01-01 Windows took 42, 52 and 70 minutes in three green runs, with 33 for the coverage run and 17 for the
+    # tests on a server, and the run behind them was cancelled at the limit of 70 that stood here.
     # A step that hangs fails here and keeps its log.
-    timeout-minutes: 70
+    timeout-minutes: 100
     defaults:
       run:
         shell: bash

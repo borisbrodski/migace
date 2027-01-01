@@ -26,3 +26,7 @@ Spec: [M7.41](../specs/m7-41-what-the-model-does-not-know.md). This note grows w
 Page: *Generated snippets* has the row of the `todo`.
 
 Breaks: `tools/break-series/breaks/m7-41-partitions.json`, twelve, all noticed.
+
+## The Windows job at its limit of time
+
+The run of `b3908bf` ended red with no test that failed: its Windows job was cancelled after 70 minutes, the limit of the build job, in the middle of a step. The three green runs before it took 42, 52 and 70 minutes on Windows. The long steps alone are 65 minutes there: 33 for the coverage run, 17 for the tests on a server, 7.5 for the Gradle plugin, 4 for the slow scenarios, 3 for the slow acceptance tests. So the job was at its limit at every run. The limit is 100 minutes now (`.github/workflows/build.yml`). That is no answer to how long the build takes: the coverage run on Windows grew from 21 to 33 minutes in a week, and wants a look of its own.
