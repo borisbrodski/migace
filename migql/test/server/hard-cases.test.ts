@@ -235,7 +235,8 @@ describe('A lock that another session holds', () => {
         const database = await bookshop();
         const script = await scriptWith({ '20260302-0900-a': ['parts:', '  - slow:', '      native:', '        postgresql: select pg_sleep(5)'] });
 
-        const message = await failure(run(database, script, { statement_timeout: '200ms' }));
+        // Long enough for the statements of the script itself on a slow computer: on Windows in the workflow one of them once took more than 200 ms and was ended in place of the part.
+        const message = await failure(run(database, script, { statement_timeout: '1500ms' }));
 
         expect(message).toBe('20260302-0900-a, part slow: canceling statement due to statement timeout');
     });

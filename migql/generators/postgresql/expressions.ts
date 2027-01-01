@@ -141,7 +141,8 @@ export function typeText(type: TypeSpec): string {
 
 /** A type that MigQL knows has the same name in PostgreSQL. Every other type is a type of the schema with an exact name. */
 export function typeName(type: TypeSpec): string {
-    return knownTypeOf(type) ?? name(type.name);
+    // One name means another type in quotes than without them: "char" is the type of one byte of PostgreSQL's catalogs, char is character(1).
+    return knownTypeOf(type) ?? (type.quoted && type.name === 'char' ? '"char"' : name(type.name));
 }
 
 /** The type of the list of MigQL, if it is one. A type name in quotes is always a type of the schema. */

@@ -3,7 +3,7 @@ import { ADMINISTRATOR_TEXTS, expressionProblem, inSpelling, statementProblem } 
 import type { Change, DescribedColumn, RenameQuestion } from './changes.js';
 import { copyProposal } from './moves.js';
 import type { CheckQuestion } from './passing-rows.js';
-import { hasSqlValueWord, migqlDefault, migqlType, name, postgresqlType, slug } from './sql.js';
+import { hasSqlValueWord, migqlDefault, migqlType, name, partSlug, postgresqlType, slug } from './sql.js';
 import { TODO } from './todos.js';
 
 /** The spelling that the project uses most for a function, by the main name of the function, where it is not the main name. */
@@ -129,7 +129,8 @@ export async function partsOf(changes: Change[], questions: Questions, schema: S
             ...draft,
             name: count === 1 ? draft.name : `${draft.name}-${count}`,
             summary: sentence,
-            doc: [sentence, ...(draft.todo ? [`Still to decide: ${draft.todo}.`] : []), ...(text ? [text] : [])].join(' '),
+            // The question of a todo stands in the todo alone: the doc stays when the decision is made, and an administrator reads it.
+            doc: [sentence, ...(text ? [text] : [])].join(' '),
             provides: provides ?? [],
             requires: requires ?? [],
         };
@@ -162,7 +163,7 @@ function behindItsRename(change: Change, changes: Change[], draft: Draft): Draft
     return rename?.kind === 'rename-column' ? { ...draft, requires: [...(draft.requires ?? []), KEY.column(rename.table, rename.to)] } : draft;
 }
 
-const partName = (owner: string, what: string, object = '') => [slug(owner), what, slug(object)].filter(each => each !== '').join('-');
+const partName = (owner: string, what: string, object = '') => partSlug([slug(owner), what, slug(object)].filter(each => each !== '').join('-'));
 
 /**
  * The name of a part, and the facts that an LLM may see of it: the kind of change in words, such as `add foreign key`,

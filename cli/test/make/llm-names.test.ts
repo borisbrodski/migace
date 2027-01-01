@@ -73,7 +73,7 @@ describe('The question', () => {
             '',
             'Answer with one JSON object and nothing else:',
             '{"snippets": [{"name": "<snippet name>", "doc": "<one line on what the snippet changes>", "parts": [{"id": "p1", "name": "<part name>", "doc": "<the description of the part>"}]}]}',
-            'Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. ' +
+            'Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. The name of a part begins with a letter. ' +
                 'Two snippets, or two parts of one snippet, never have the same name.',
         ].join('\n'));
     });
@@ -205,7 +205,8 @@ describe('A wrong answer', () => {
         ['a part twice', () => answer(snippets => { snippets[0].parts.push({ ...snippets[1].parts[0], name: 'again' }); }), 'the part p2 is in more than one place'],
         ['an unknown part', () => answer(snippets => { snippets[0].parts.push({ id: 'p9', name: 'ghost', doc: 'x' }); }), 'there is no part p9'],
         ['a snippet name that is no slug', () => answer(snippets => { snippets[0].name = 'Order Status'; }), 'the snippet name "Order Status" is not a slug'],
-        ['a part name that is no slug', () => answer(snippets => { snippets[0].parts[0].name = 'create_table'; }), 'the part name "create_table" is not a slug'],
+        ['a part name that is no slug', () => answer(snippets => { snippets[0].parts[0].name = 'create_table'; }), 'the part name "create_table" is not a slug that begins with a letter'],
+        ['a part name that begins with a digit', () => answer(snippets => { snippets[0].parts[0].name = '2fa-token'; }), 'the part name "2fa-token" is not a slug that begins with a letter'],
         ['two snippets of one name', () => answer(snippets => { snippets[1].name = 'order-status-table'; }), 'two snippets are named order-status-table'],
         ['two parts of one name in a snippet', () => answer(snippets => { snippets[1].parts[1].name = 'add-status-id'; }), 'two parts of the snippet orders-status are named add-status-id'],
         ['the name of a snippet that exists', () => answer(snippets => { snippets[0].name = 'customer-loyalty'; }), 'a snippet is named customer-loyalty already'],

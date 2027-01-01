@@ -324,7 +324,7 @@ describe('The part of a removal whose columns another table of the same mig make
         const [part] = await partsOf([{ kind: 'drop-column', table: 'customer', column: 'street', moved: MOVED }], questions, SCHEMA, 'short', new Map(), before);
 
         expect([part.body, part.todo, part.dropsData, part.copiesTo]).toEqual([{ do: 'alter table customer drop column street' }, TODO_TEXT, true, ['address']]);
-        expect(part.doc).toBe(`Removes the column customer.street and its values. Still to decide: ${TODO_TEXT}.`);
+        expect(part.doc).toBe('Removes the column customer.street and its values.');
     });
 
     // M7.35-AC-02: the proof would find it; the todo says it before.
@@ -568,13 +568,13 @@ describe('The doc of a part', () => {
     const docOf = async (change: Change, questions = answers(), doc: 'short' | 'full' = 'full') => (await partsOf([change], questions, SCHEMA, doc)).map(part => part.doc);
 
     // M6.5-AC-24
-    test('is short when nothing else is asked: the sentence of the change alone, and what is still to decide', async () => {
+    test('is short when nothing else is asked: the sentence of the change alone', async () => {
         expect((await partsOf([{ kind: 'add-column', table: 'customer', column: LEVEL }], answers(), SCHEMA)).map(part => part.doc)).toEqual(['Adds the column customer.loyalty_level.']);
         expect(await docOf({ kind: 'create-table', table: REVIEW }, answers(), 'short')).toEqual([
             'Creates the table review.', 'Adds the foreign key fk_review_book from review to book.', 'Adds the index ix_review_book on review.',
         ]);
         expect(await docOf({ kind: 'set-not-null', table: 'customer', column: { ...CUSTOMER.columns[2], nullable: false } }, answers(), 'short'))
-            .toEqual(['Fills the empty rows of the column customer.mail. Still to decide: Choose a value for the rows of customer that exist.', 'Makes the column customer.mail mandatory.']);
+            .toEqual(['Fills the empty rows of the column customer.mail.', 'Makes the column customer.mail mandatory.']);
     });
 
     // M6.5-AC-24
@@ -595,9 +595,11 @@ describe('The doc of a part', () => {
             .toEqual([`Removes the table old_report and its rows. ${ADMINISTRATOR_TEXTS['drop-table']}`]);
     });
 
-    test('of a part with a todo says what is still to decide', async () => {
+    // Found by the tester on 1 January 2027: the question stood in the doc too, stayed there when the todo was resolved,
+    // and the administrator of a customer read "Still to decide" above the part in the script.
+    test('of a part with a todo does not repeat the question: the todo has it, and the doc is what an administrator reads when it is decided', async () => {
         expect((await docOf({ kind: 'set-not-null', table: 'customer', column: { ...CUSTOMER.columns[2], nullable: false } }))[0])
-            .toBe(`Fills the empty rows of the column customer.mail. Still to decide: Choose a value for the rows of customer that exist. ${ADMINISTRATOR_TEXTS.update}`);
+            .toBe(`Fills the empty rows of the column customer.mail. ${ADMINISTRATOR_TEXTS.update}`);
     });
 
     test('of a native part without a construct is the sentence alone', async () => {

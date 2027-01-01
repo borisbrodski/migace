@@ -393,6 +393,8 @@ function plainValue(column: ColumnFacts, table: string, fill: 'all' | 'required'
         case 'json':
         case 'jsonb': return typed('{}');
         case 'bytea': return typed('\\x00');
+        // The type of one byte of PostgreSQL's catalogs, which is written "char": a letter.
+        case 'char': return typed(String.fromCharCode(97 + (unique ? count % 26 : 0)));
         // A large object, as Hibernate maps a @Lob: the column holds its number, and nothing checks that the object exists.
         case 'oid': return typed(String(unique ? 4_000_000_000 - count : 1));
         default:

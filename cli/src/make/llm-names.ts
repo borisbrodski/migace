@@ -2,7 +2,7 @@ import { ADMINISTRATOR_TEXTS } from '@openbrod/migace-migql';
 import { firstJson } from '../llm.js';
 import { type GeneratedSnippet, inOrderOfNeeds, ordered } from './order.js';
 import type { GeneratedPart } from './parts.js';
-import { isSlug } from './sql.js';
+import { isPartSlug, isSlug } from './sql.js';
 
 /** M6.2: an LLM groups the parts into snippets, names them, and describes them for administrators. It never sees a value. */
 
@@ -56,7 +56,7 @@ export function namingQuestion(parts: GeneratedPart[], options: NamingOptions): 
         ...(options.single || options.name !== undefined ? [`Put all parts into one snippet.${options.name !== undefined ? ` Its name is ${options.name}.` : ''}`, ''] : []),
         'Answer with one JSON object and nothing else:',
         '{"snippets": [{"name": "<snippet name>", "doc": "<one line on what the snippet changes>", "parts": [{"id": "p1", "name": "<part name>", "doc": "<the description of the part>"}]}]}',
-        'Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. ' +
+        'Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. The name of a part begins with a letter. ' +
             'Two snippets, or two parts of one snippet, never have the same name.',
     ].join('\n');
 }
@@ -123,8 +123,8 @@ function wrongness(snippets: AnswerSnippet[], ids: Set<string>, options: NamingO
         }
         const partNames = new Set<string>();
         for (const part of snippet.parts) {
-            if (!isSlug(part.name)) {
-                return `the part name "${part.name}" is not a slug`;
+            if (!isPartSlug(part.name)) {
+                return `the part name "${part.name}" is not a slug that begins with a letter`;
             }
             if (partNames.has(part.name)) {
                 return `two parts of the snippet ${snippet.name} are named ${part.name}`;

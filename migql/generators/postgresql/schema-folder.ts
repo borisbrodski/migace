@@ -224,6 +224,8 @@ function ownerOf(type: string, body: Node, objects: SchemaObject[]): SchemaObjec
         const object = body.object as Node;
         switch (body.objtype) {
             case 'OBJECT_VIEW': return find('view', ((object.List as Node).items as Node[]).map(stringOf).join('.'));
+            // The column of a view: its comment goes and comes with the view, which an install makes behind its tables.
+            case 'OBJECT_COLUMN': return find('view', ((object.List as Node).items as Node[]).map(stringOf).at(-2) ?? '');
             case 'OBJECT_FUNCTION': return find('function', routineIdentity(object.ObjectWithArgs as Node));
             case 'OBJECT_PROCEDURE': return find('procedure', routineIdentity(object.ObjectWithArgs as Node));
             case 'OBJECT_TRIGGER': {

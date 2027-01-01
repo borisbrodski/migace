@@ -293,7 +293,7 @@ describe('mig make with an LLM that does not help', () => {
         const folder = withColumn('  fax           varchar(30),');
         const { code, stdout, stderr } = await make(folder, []);
 
-        expect(stderr).toContain('warning: the answer of the LLM is not used: the part name "Add Fax" is not a slug. The snippets are named by MIG-Ace.\n');
+        expect(stderr).toContain('warning: the answer of the LLM is not used: the part name "Add Fax" is not a slug that begins with a letter. The snippets are named by MIG-Ace.\n');
         expect(Object.keys(written(folder))).toEqual(['20261206-0905-customer.migql.yaml']);
         expect(stdout).toContain('    + customer-add-column-fax\n');
         // M6.3-AC-14: the question for the test data is asked all the same; here the LLM does not answer it.

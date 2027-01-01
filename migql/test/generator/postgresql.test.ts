@@ -215,6 +215,8 @@ describe('PostgreSQL: types', () => {
         ['Loyalty_Level', '"Loyalty_Level"'],
         ['"Loyalty Level"', '"Loyalty Level"'],
         ['"varchar"', 'varchar'],
+        // Found by the tester on 1 January 2027: in quotes this is the type of one byte of PostgreSQL's catalogs, and without them character(1).
+        ['"char"', '"char"'],
     ])('the type %s is generated as %s', async (type, generated) => {
         expect(await statement(`alter table customer add column c ${type}`)).toBe(`alter table customer add column c ${generated};`);
     });

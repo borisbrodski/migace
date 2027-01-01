@@ -72,6 +72,9 @@ const CASES: Record<string, Case> = {
     'new columns with defaults of every kind': { after: shop([STOCK, `${STOCK}  rating numeric(3, 1) default 0.0,\n  listed_at timestamp not null default now(),\n  visible boolean not null default true,\n` +
         "  lang char(2) default 'en',\n  weight double precision default -1.5,\n  added date default current_date,\n  token uuid default gen_random_uuid(),\n  tags text[] default '{}',\n  facts jsonb,\n  seen timestamp(3) with time zone,\n"]) },
     'a new column whose name is a key word': { after: shop([EMAIL, `${EMAIL}  "right" integer,\n  "where" integer not null,\n  "like" integer default 0,\n  "Mixed Case" integer,\n`]) },
+    // Found by the tester on 1 January 2027 (odd input).
+    'a new column of the type "char", which is another type than char': { after: shop([EMAIL, `${EMAIL}  flag "char",\n`]) },
+    'a new table whose name begins with a digit': { after: shop(['', 'create table "2fa_token" (id bigint not null, token varchar(40), primary key (id));']) },
     'a new column of a new enum': { after: shop(['create table customer', "create type customer_kind as enum ('private', 'company');\ncreate table customer"], [EMAIL, `${EMAIL}  kind customer_kind,\n`]) },
     // M6.4-AC-04
     'the date and the time of now, as defaults and in a check': { after: shop([STOCK, `${STOCK}  listed_on date not null default current_date constraint ck_book_listed check (listed_on <= current_date),\n  changed_at timestamp default current_timestamp,\n  seen_at timestamp default now(),\n`]) },

@@ -153,6 +153,24 @@ describe('Replaceable objects and install statements', () => {
     });
 });
 
+// Found by the tester on 1 January 2027: the comment went to the statements of an install, which run before the view is made.
+describe('A comment on a column', () => {
+    const schema = () => readSchemaFolder(folderWith({ '10.sql': [
+        'create table book (id bigint primary key, title text);', "comment on column book.title is 'As printed';",
+        'create view v_titles as select id, title from book;', "comment on column v_titles.title is 'The title';", "comment on column public.v_titles.id is 'The key';",
+    ].join('\n') }));
+
+    test('of a view belongs to the view, with or without a schema before its name, and comes back with it', () => {
+        expect(schema().objects.map(object => [object.identity, object.extras])).toEqual([
+            ['v_titles', ["comment on column v_titles.title is 'The title'", "comment on column public.v_titles.id is 'The key'"]],
+        ]);
+    });
+
+    test('of a table is a statement of an install', () => {
+        expect(schema().install.map(each => each.sql)).toEqual(['create table book (id bigint primary key, title text)', "comment on column book.title is 'As printed'"]);
+    });
+});
+
 // M4.6-AC-07
 describe('The text of a statement', () => {
     const textsOf = (text: string) => {

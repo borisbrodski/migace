@@ -85,7 +85,7 @@
 
     Answer with one JSON object and nothing else:
     {"snippets": [{"name": "<snippet name>", "doc": "<one line on what the snippet changes>", "parts": [{"id": "p1", "name": "<part name>", "doc": "<the description of the part>"}]}]}
-    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. Two snippets, or two parts of one snippet, never have the same name.
+    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. The name of a part begins with a letter. Two snippets, or two parts of one snippet, never have the same name.
   answer: |
     {"snippets": [{"name": "customer-phone", "doc": "Customers can leave a phone number", "parts": [{"id": "p1", "name": "add-phone", "doc": "Adds the empty column phone to customer. A short ACCESS EXCLUSIVE lock; the table is not read or rewritten."}]}]}
 - system: |
@@ -171,7 +171,7 @@
 
     Answer with one JSON object and nothing else:
     {"snippets": [{"name": "<snippet name>", "doc": "<one line on what the snippet changes>", "parts": [{"id": "p1", "name": "<part name>", "doc": "<the description of the part>"}]}]}
-    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. Two snippets, or two parts of one snippet, never have the same name.
+    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. The name of a part begins with a letter. Two snippets, or two parts of one snippet, never have the same name.
   answer: |
     {"snippets": [{"name": "contact", "doc": "Customers can leave a phone number", "parts": [{"id": "p1", "name": "add-phone-column", "doc": "Adds the empty column phone to customer. A short ACCESS EXCLUSIVE lock; the table is not read or rewritten."}]}]}
 - system: |
@@ -255,7 +255,7 @@
 
     Answer with one JSON object and nothing else:
     {"snippets": [{"name": "<snippet name>", "doc": "<one line on what the snippet changes>", "parts": [{"id": "p1", "name": "<part name>", "doc": "<the description of the part>"}]}]}
-    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. Two snippets, or two parts of one snippet, never have the same name.
+    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. The name of a part begins with a letter. Two snippets, or two parts of one snippet, never have the same name.
   answer: |
     {"snippets": [{"name": "customer-fax", "doc": "Customers can leave a fax number", "parts": [{"id": "p1", "name": "Add Fax", "doc": "Adds the empty column fax to customer."}]}]}
 - system: |
@@ -339,7 +339,7 @@
 
     Answer with one JSON object and nothing else:
     {"snippets": [{"name": "<snippet name>", "doc": "<one line on what the snippet changes>", "parts": [{"id": "p1", "name": "<part name>", "doc": "<the description of the part>"}]}]}
-    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. Two snippets, or two parts of one snippet, never have the same name.
+    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. The name of a part begins with a letter. Two snippets, or two parts of one snippet, never have the same name.
   answer: |
     {"snippets": [{"name": "customer-mobile", "doc": "Customers can leave a mobile number", "parts": [{"id": "p1", "name": "add-mobile", "doc": "Adds the empty column mobile to customer. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be. This sentence only makes the description longer than it may be."}]}]}
 - system: |
@@ -601,7 +601,7 @@
 
     Answer with one JSON object and nothing else:
     {"snippets": [{"name": "<snippet name>", "doc": "<one line on what the snippet changes>", "parts": [{"id": "p1", "name": "<part name>", "doc": "<the description of the part>"}]}]}
-    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. Two snippets, or two parts of one snippet, never have the same name.
+    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. The name of a part begins with a letter. Two snippets, or two parts of one snippet, never have the same name.
   answer: |
     {"snippets": [{"name": "review-headline", "doc": "A review can have a headline", "parts": [{"id": "p1", "name": "add-headline", "doc": "Adds the empty column headline to review. A short ACCESS EXCLUSIVE lock; the table is not read or rewritten."}]}]}
 - system: |
@@ -792,7 +792,7 @@
 
     Answer with one JSON object and nothing else:
     {"snippets": [{"name": "<snippet name>", "doc": "<one line on what the snippet changes>", "parts": [{"id": "p1", "name": "<part name>", "doc": "<the description of the part>"}]}]}
-    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. Two snippets, or two parts of one snippet, never have the same name.
+    Every part id appears exactly once. A name is a slug: lower-case letters and digits, words separated by single dashes. The name of a part begins with a letter. Two snippets, or two parts of one snippet, never have the same name.
   answer: |
     {"snippets": [{"name": "order-status", "doc": "Orders refer to a table of statuses", "parts": [{"id": "p1", "name": "create-order-status", "doc": "Creates the table order_status with its primary key and the unique constraint uq_order_status_code. The table is new, so nothing is locked."}, {"id": "p2", "name": "add-status-id", "doc": "Adds the empty column status_id to orders. A short ACCESS EXCLUSIVE lock; the table is not rewritten."}, {"id": "p3", "name": "fill-status-id", "doc": "Gives every row of orders a status_id. The update locks the rows of orders that it changes and takes as long as the table is large."}, {"id": "p4", "name": "status-id-not-null", "doc": "Makes orders.status_id mandatory. It fails when a row of orders still has no status_id."}, {"id": "p5", "name": "add-fk-orders-status", "doc": "Adds the foreign key fk_orders_status from orders.status_id to order_status. It fails when an order points to a status that is not in order_status."}]}]}
 - system: |

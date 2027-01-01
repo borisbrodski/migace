@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { hasSqlValueWord, migqlDefault, migqlType, name, postgresqlType, slug } from '../../src/make/sql.js';
+import { hasSqlValueWord, isPartSlug, migqlDefault, migqlType, name, partSlug, postgresqlType, slug } from '../../src/make/sql.js';
 import { column } from './models.js';
 
 // M6.1-AC-17, choice 2: where MigQL cannot say it, the part is native.
@@ -90,5 +90,15 @@ describe('A name', () => {
 
     test.each([['order_item', 'order-item'], ['ix_Orders__customer', 'ix-orders-customer'], ['Loyalty Level', 'loyalty-level'], ['_x_', 'x']])('%s as a slug is %s', (written, expected) => {
         expect(slug(written)).toBe(expected);
+    });
+
+    // Found by the tester on 1 January 2027: a table "2fa_token" gave the part "2fa-token-create-table", which MigQL does not read.
+    test.each([['2fa-token-create-table', 'the-2fa-token-create-table'], ['orders-add-note', 'orders-add-note'], ['7', 'the-7']])('the name of a part begins with a letter: %s becomes %s', (written, expected) => {
+        expect(partSlug(written)).toBe(expected);
+        expect(isPartSlug(expected)).toBe(true);
+    });
+
+    test.each(['2fa-token', 'Orders', 'a_b', '', '-a'])('%s is no name of a part', written => {
+        expect(isPartSlug(written)).toBe(false);
     });
 });

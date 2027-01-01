@@ -1,0 +1,55 @@
+{
+    "command": "cd cli && npx vitest run test/make/sql.test.ts test/make/llm-names.test.ts test/make/parts.test.ts && cd ../migql && npx vitest run test/generator/postgresql.test.ts test/plan/schema-folder.test.ts",
+    "breaks": [
+        {
+            "name": "digit: the name of a part may begin with a digit",
+            "file": "cli/src/make/sql.ts",
+            "text": "    return /^[0-9]/.test(written) ? `the-${written}` : written;",
+            "replacement": "    return written;"
+        },
+        {
+            "name": "digit: a name of an LLM that begins with a digit is taken",
+            "file": "cli/src/make/sql.ts",
+            "text": "    return isSlug(text) && /^[a-z]/.test(text);",
+            "replacement": "    return isSlug(text);"
+        },
+        {
+            "name": "digit: mig make does not use the rule for its own names",
+            "file": "cli/src/make/parts.ts",
+            "text": "=> partSlug([slug(owner), what, slug(object)].filter(each => each !== '').join('-'));",
+            "replacement": "=> [slug(owner), what, slug(object)].filter(each => each !== '').join('-');",
+            "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/make/round-trip.slow.test.ts -t 'begins with a digit'"
+        },
+        {
+            "name": "todo: the question stands in the doc too",
+            "file": "cli/src/make/parts.ts",
+            "text": "            doc: [sentence, ...(text ? [text] : [])].join(' '),",
+            "replacement": "            doc: [sentence, ...(draft.todo ? [`Still to decide: ${draft.todo}.`] : []), ...(text ? [text] : [])].join(' '),"
+        },
+        {
+            "name": "comment: the comment on a column of a view is a statement of an install",
+            "file": "migql/generators/postgresql/schema-folder.ts",
+            "text": "            case 'OBJECT_COLUMN': return find('view', ((object.List as Node).items as Node[]).map(stringOf).at(-2) ?? '');\n",
+            "replacement": ""
+        },
+        {
+            "name": "comment: the comment on a column goes to the view by the name of the column",
+            "file": "migql/generators/postgresql/schema-folder.ts",
+            "text": ".map(stringOf).at(-2) ?? '');",
+            "replacement": ".map(stringOf).at(-1) ?? '');"
+        },
+        {
+            "name": "char: the type in quotes is written without them",
+            "file": "migql/generators/postgresql/expressions.ts",
+            "text": "(type.quoted && type.name === 'char' ? '\"char\"' : name(type.name))",
+            "replacement": "name(type.name)"
+        },
+        {
+            "name": "char: no test value for the type",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "        case 'char': return typed(String.fromCharCode(97 + (unique ? count % 26 : 0)));\n",
+            "replacement": "",
+            "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/make/round-trip.slow.test.ts -t 'which is another type than char'"
+        }
+    ]
+}

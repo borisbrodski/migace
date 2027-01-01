@@ -81,6 +81,16 @@ export function isSlug(text: string): boolean {
     return /^[a-z0-9]+(-[a-z0-9]+)*$/.test(text);
 }
 
+/** Whether a text can be the name of a part: a slug that begins with a letter, as MigQL reads the name of a part. */
+export function isPartSlug(text: string): boolean {
+    return isSlug(text) && /^[a-z]/.test(text);
+}
+
+/** A slug as the name of a part: one that begins with a digit, as the slug of a table "2fa_token" does, gets a word before it. */
+export function partSlug(written: string): string {
+    return /^[0-9]/.test(written) ? `the-${written}` : written;
+}
+
 /** A name as a slug: lower case, words separated by single dashes. */
 export function slug(written: string): string {
     return written.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');

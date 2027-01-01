@@ -64,8 +64,7 @@ The part as `mig make` wrote it:
 <!-- the part orders-drop-column-ship-by of migrations/20270111-0900-shipment.migql.yaml -->
 ```yaml
   - orders-drop-column-ship-by:
-      doc: |
-        Removes the column orders.ship_by and its values. Still to decide: Copy the rows first if their values move. orders loses ship_by, and shipment gets a column of the same name and type. A part before this one can copy them, such as "insert into shipment (order_id, ship_by) select id, ship_by from orders". Then take this todo away; take it away too if nothing is to copy.
+      doc: Removes the column orders.ship_by and its values.
       todo: Copy the rows first if their values move. orders loses ship_by, and shipment gets a column of the same name and type. A part before this one can copy them, such as "insert into shipment (order_id, ship_by) select id, ship_by from orders". Then take this todo away; take it away too if nothing is to copy
       do: alter table orders drop column ship_by
 ```
@@ -201,8 +200,7 @@ This time the part with the `todo` drops a table:
 <!-- the part shipment-drop-table of migrations/20270118-0900-orders.migql.yaml -->
 ```yaml
   - shipment-drop-table:
-      doc: |
-        Removes the table shipment and its rows. Still to decide: Copy the rows first if their values move. shipment goes with ship_by, and orders gets a column of the same name and type. A part before this one can copy them, such as "update orders set ship_by = (select o.ship_by from shipment o where o.order_id = orders.id)". Then take this todo away; take it away too if nothing is to copy.
+      doc: Removes the table shipment and its rows.
       todo: Copy the rows first if their values move. shipment goes with ship_by, and orders gets a column of the same name and type. A part before this one can copy them, such as "update orders set ship_by = (select o.ship_by from shipment o where o.order_id = orders.id)". Then take this todo away; take it away too if nothing is to copy
       do: drop table shipment
 ```
