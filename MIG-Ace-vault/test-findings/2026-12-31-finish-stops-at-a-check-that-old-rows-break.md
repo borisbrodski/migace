@@ -62,9 +62,9 @@ The value of M7.35-AC-01, which the old version writes and which is looked for a
 
 `node tests/field/values/both-write.mjs enum-constant-renamed enum-constant-renamed-converted-again`
 
-**Tried again on ba7c559 (M7.39-AC-10), 2027-01-01:** right for the case of the finding, and for most of what I put beside it. Seventeen kinds of check, each healed in `start` alone and healed in `finish` too, and four that refuse nothing (`node tests/field/values/checks-later.mjs`):
+**Tried again on ba7c559 (M7.39-AC-10), 2027-01-01:** right for the enum constant that the finding is about, when the check is a list as Hibernate writes it, and for most of what I put beside it. My own scenario below, with `<> 'PREMIUM'` before and `<> 'GOLD'` after, is still proven and still stops at `finish`; it has the note now. Eighteen kinds of check, each healed in `start` alone and healed in `finish` too, and four that refuse nothing (`node tests/field/values/checks-later.mjs`):
 
 - **Found by a row that the walk writes:** a value of a list that gets another name or goes, a range that gets smaller in two ways of writing it, a number above zero, a `numeric`. Healed in `finish` too, each is proven.
-- **Not tried, and a note says so:** a list where there was no check, one forbidden value, not empty, a length, a regular expression, `lower(s)`, a date, a boolean. The note says plainly that "the proof could not make a value of s that the release allows and the check refuses". That is enough to know where to look.
+- **Not tried, and a note says so:** a list where there was no check, one forbidden value, another forbidden value, not empty, a length, a regular expression, `lower(s)`, a date, a boolean. The note says plainly that "the proof could not make a value of s that the release allows and the check refuses". That is enough to know where to look.
 - **Silent: a check over two columns**, `s >= t`. Proven, without the note. The older version can write such a row as easily as any other.
 - The note stays when the rows are healed in `finish` too, and for `length(s) <= 9` on a `varchar(9)`, where nothing can be refused. After the second release nobody reads it any more; I would be content with it where no part of `finish` changes that column before the check.
