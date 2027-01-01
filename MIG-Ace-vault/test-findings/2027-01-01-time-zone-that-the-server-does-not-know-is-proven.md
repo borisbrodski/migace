@@ -11,7 +11,7 @@ status: new
 
 ## What I did
 
-The new setting `postgresql.time-zone` with names that people use: `US/Eastern`, `EST`, `Asia/Calcutta`, `GB`, `Europe/Kiev`. `mig test`, `mig release`, then the upgrade of a database on PostgreSQL 18, `docker.io/library/postgres:18`.
+The new setting `postgresql.time-zone` with `US/Eastern`: `mig test`, `mig release`, then the upgrade of a database on PostgreSQL 18, `docker.io/library/postgres:18`. With `EST` an install. Then the names that the proof knows against those of five images.
 
 ## What I expected, and why
 
