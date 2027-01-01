@@ -203,7 +203,18 @@ class MigAceCheckTest {
         String neither = "The schema \"shop\" is not at the state of this application: the database holds the fingerprint " + OTHER + ", and this build has " + BUILT + ". " + EITHER;
 
         assertEquals(neither, failureOf(atRelease(OTHER, "1.4.0", "1.3.0 s1:" + "c".repeat(64)), FILE));
-        assertEquals(neither, failureOf(atRelease(OTHER, "1.4.0", null), FILE.replace("\"script\"", "\"release\": \"1.5.0\",\n  \"script\"")));
+    }
+
+    // Found by the tester on 1 January 2027: a database at the first release of a project names no release before its
+    // own, because there is none. That was taken for a ledger of before the format that names them.
+    @Test
+    void aDatabaseAtTheFirstReleaseNamesNoReleaseBeforeItAndABuildAtAnotherReleaseIsTheNewerOne() {
+        String atARelease = FILE.replace("\"script\"", "\"release\": \"1.1.0\",\n  \"script\"");
+
+        String message = failureOf(atRelease(OTHER, "1.0.0", null), atARelease);
+
+        assertEquals("This database is at release 1.0.0 (" + OTHER + "), migrated on 2026-12-29. This build is release 1.1.0 (" + BUILT + "), which is newer. "
+            + "Run the migration script of this build first.", message);
     }
 
     // M7.24-AC-12

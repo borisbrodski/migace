@@ -615,6 +615,35 @@ describe('A step that fails', () => {
     });
 });
 
+// Found by the tester on 1 January 2027: three parameters took any value, where the others were checked.
+describe('A parameter with a value that it does not take', () => {
+    const FIRST = { '20260302-0900-a': ['parts:', '  - p:', '      do: alter table customer add column a integer'] };
+
+    test.each([
+        [{ install: 'YES' }, 'The parameter install is "YES". It takes yes or no.'],
+        [{ install: 'maybe' }, 'The parameter install is "maybe". It takes yes or no.'],
+        [{ replace_objects: 'maybe' }, 'The parameter replace_objects is "maybe". It takes all.'],
+        [{ lock_attempts: 'many' }, 'The parameter lock_attempts is "many". It takes a whole number; 0 means that the tries have no limit.'],
+        [{ lock_attempts: '-1' }, 'The parameter lock_attempts is "-1". It takes a whole number; 0 means that the tries have no limit.'],
+    ])('%o ends the run before it begins, with the values that the parameter takes, and nothing is recorded', async (parameters, message) => {
+        await bookshop();
+        const script = await scriptWith(FIRST);
+        await run(script);
+        const runs = await rows('select count(*)::integer as runs from mig_run');
+
+        const { error } = await runFailing(await scriptWith({ ...FIRST, '20260303-0900-b': ['parts:', '  - q:', '      do: alter table customer add column b integer'] }), { schema: schema(), ...parameters });
+
+        expect(error).toBe(message);
+        expect(await rows('select count(*)::integer as runs from mig_run')).toEqual(runs);
+    });
+
+    test.each([{ install: 'no' }, { install: 'yes' }, { replace_objects: 'all' }, { lock_attempts: '0' }, { lock_attempts: '12' }])('%o is taken', async parameters => {
+        await bookshop();
+
+        expect((await run(await scriptWith(FIRST), { schema: schema(), ...parameters })).at(-1)).toBe('Done: 1 step ran.');
+    });
+});
+
 // M4.1-AC-30, M4.1-AC-31, M4.1-AC-32, M4.1-AC-33
 describe('Conditions on parts', () => {
     // M4.4-AC-40

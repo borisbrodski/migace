@@ -632,8 +632,9 @@ public final class MigAceCheck {
             return database + ". This build is release " + older.get(built) + " (" + built
                 + (between ? "), which is older. Start the build that this database was migrated with or a later one." : "), which is older. Start release " + release + " or a later one.");
         }
-        // A build at a release that the script of the database does not know as older came after it.
-        if (database != null && olderReleases != null && releaseOfTheBuild != null) {
+        // A build at a release that the script of the database does not know as older came after it. A database that
+        // names its release and no release before it is at the first release of its project: every other release is later.
+        if (database != null && releaseOfTheBuild != null) {
             return database + ". This build is release " + releaseOfTheBuild + " (" + built + "), which is newer. Run the migration script of this build first.";
         }
         return "The schema " + name() + " is not at the state of this application: the database holds the fingerprint " + fingerprint

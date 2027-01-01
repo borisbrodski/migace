@@ -42,3 +42,12 @@ The six findings that the tester pushed later that day are question 183.
 # One more of T5: the comment on a new materialized view
 
 [Finding](../test-findings/2027-01-01-comment-on-a-new-materialized-view-is-not-written.md), found by the tester while it retried the repairs above. `mig make` wrote the view and its indexes and not its comment, and its own check then called the difference a defect of MIG-Ace. A materialized view is made by a snippet, so the comment is written by a part behind it (`materializedView` in `cli/src/make/parts.ts`); a case of the round-trip test holds a comment on the view and on one of its columns.
+
+# Two of T12, later the same day
+
+Seven findings came with `b795ccf` to `0ba04e7`. Two are repaired; five are question 184.
+
+- **Three parameters of the script took any value** ([finding](../test-findings/2027-01-01-three-parameters-of-the-script-are-not-checked.md)). `install` takes yes or no, `replace_objects` takes `all`, and `lock_attempts` a whole number; another value ends the run before it begins, as a wrong value of `dry_run` does, with the values that the parameter takes (`start` in `databases/postgresql/src/script.ts`). Before, `install=YES` was taken for no, and `lock_attempts=many` stopped the run at its first part with an error of PostgreSQL. Not changed: a schema that does not exist, and a dry run by a user who may not read the ledger (question 184 (e)).
+- **`check` on a database at the first release did not say which side is newer** ([finding](../test-findings/2027-01-01-check-after-the-first-release-does-not-say-which-is-newer.md)). Such a database names no release before its own, and `MigAceCheck` took the missing row for a ledger of before the format 5. A database that names its release is of that format; a build at another release is the newer one then. M7.24-AC-12 names two cases in which the check cannot tell, a script that no release has and a ledger of before the format, and this was neither; one assertion of its test had held the wrong answer.
+
+Breaks: `tools/break-series/breaks/t12-parameters-and-the-first-release.json`, five, all noticed. The server stage passed on PostgreSQL 14 (278).

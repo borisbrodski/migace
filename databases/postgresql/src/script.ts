@@ -975,6 +975,18 @@ begin
         -- refusal: a value that a parameter does not take
         raise exception 'The parameter ${DECIDE_AGAIN_PARAMETER} is "%". It takes yes or no.', v_again;
     end if;
+    if coalesce(current_setting('migace.install', true), '') not in ('', 'yes', 'no') then
+        -- refusal: a value that a parameter does not take
+        raise exception 'The parameter install is "%". It takes yes or no.', current_setting('migace.install');
+    end if;
+    if coalesce(current_setting('migace.replace_objects', true), '') not in ('', 'all') then
+        -- refusal: a value that a parameter does not take
+        raise exception 'The parameter replace_objects is "%". It takes all.', current_setting('migace.replace_objects');
+    end if;
+    if coalesce(current_setting('migace.lock_attempts', true), '') !~ '^[0-9]*$' then
+        -- refusal: a value that a parameter does not take
+        raise exception 'The parameter lock_attempts is "%". It takes a whole number; 0 means that the tries have no limit.', current_setting('migace.lock_attempts');
+    end if;
     perform set_config('migace.again', case when v_again = 'yes' then 'yes' else '' end, false);
     perform set_config('migace.dry', case when v_given = 'yes' then 'yes' else '' end, false);
     if v_given <> 'yes' then

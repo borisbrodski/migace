@@ -1,0 +1,35 @@
+{
+    "command": "cd migql && npx vitest run test/script/behaviour.test.ts",
+    "breaks": [
+        {
+            "name": "parameters: install takes any value",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if coalesce(current_setting('migace.install', true), '') not in ('', 'yes', 'no') then",
+            "replacement": "    if false then"
+        },
+        {
+            "name": "parameters: replace_objects takes any value",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if coalesce(current_setting('migace.replace_objects', true), '') not in ('', 'all') then",
+            "replacement": "    if false then"
+        },
+        {
+            "name": "parameters: lock_attempts takes a number with a sign",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if coalesce(current_setting('migace.lock_attempts', true), '') !~ '^[0-9]*$' then",
+            "replacement": "    if coalesce(current_setting('migace.lock_attempts', true), '') !~ '^-?[0-9]*$' then"
+        },
+        {
+            "name": "parameters: lock_attempts takes any value",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if coalesce(current_setting('migace.lock_attempts', true), '') !~ '^[0-9]*$' then",
+            "replacement": "    if false then"
+        },
+        {
+            "name": "parameters: install takes yes alone",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if coalesce(current_setting('migace.install', true), '') not in ('', 'yes', 'no') then",
+            "replacement": "    if coalesce(current_setting('migace.install', true), '') not in ('', 'yes') then"
+        }
+    ]
+}

@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:47208290b289a2cead040cc7fb332bde49b953ae9e2aba051393276a5771d2ee
+-- @migace fingerprint s1:d9a37c90ee800141bc0be8219996d02e083dc0b83a1383b41709cfe0ef5d8388
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -94,6 +94,18 @@ begin
     if v_again not in ('', 'yes', 'no') then
         -- refusal: a value that a parameter does not take
         raise exception 'The parameter decide_again is "%". It takes yes or no.', v_again;
+    end if;
+    if coalesce(current_setting('migace.install', true), '') not in ('', 'yes', 'no') then
+        -- refusal: a value that a parameter does not take
+        raise exception 'The parameter install is "%". It takes yes or no.', current_setting('migace.install');
+    end if;
+    if coalesce(current_setting('migace.replace_objects', true), '') not in ('', 'all') then
+        -- refusal: a value that a parameter does not take
+        raise exception 'The parameter replace_objects is "%". It takes all.', current_setting('migace.replace_objects');
+    end if;
+    if coalesce(current_setting('migace.lock_attempts', true), '') !~ '^[0-9]*$' then
+        -- refusal: a value that a parameter does not take
+        raise exception 'The parameter lock_attempts is "%". It takes a whole number; 0 means that the tries have no limit.', current_setting('migace.lock_attempts');
     end if;
     perform set_config('migace.again', case when v_again = 'yes' then 'yes' else '' end, false);
     perform set_config('migace.dry', case when v_given = 'yes' then 'yes' else '' end, false);
