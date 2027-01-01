@@ -49,3 +49,5 @@ Every time. The same holds for two fields of one type that change their names wi
 `WAY=plain node tests/field/first-hour/year.mjs pair-renamed-and-name-used-again`; by hand `node tests/field/stories/old-name-again.mjs`
 
 **Read again on ca5d9bf, 2027-01-01:** right. *Generated snippets* says it, with both ways. The rename by hand is proven and right with the application stopped; I have not played the two releases.
+
+**In two releases, on ac82f09, 2027-01-01** (`tests/field/stories/old-name-later.mjs`, `old-name-way-out.mjs`): 1.1.0 renames `note`, and 1.2.0, or 1.3.0 with a release between, has a new column `note`. With the application stopped right in one jump and one by one. In a project with rolling upgrades `mig test` is red for the jump over both, in its walk from 1.0.0, which is right, because the old column is still there until `finish`. No value came under the wrong field. With `mig ha-baseline 1.1.0` it is proven, one by one is right, and `start` of 1.2.0 on a database at 1.0.0 is refused, with the message of [[2026-12-31-next-release-before-finish-is-refused-with-a-wrong-cause]].
