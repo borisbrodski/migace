@@ -1,6 +1,5 @@
-import * as fs from 'node:fs';
 import type { PlanTestRow, SchemaModel } from '@openbrod/migace-core';
-import { compileProject, loadSnippetTexts, PlanError } from '@openbrod/migace-migql';
+import { compileProject, loadSnippetTexts, PlanError, readText } from '@openbrod/migace-migql';
 import { RowRefused, type RowRequest, type RowWriter } from '@openbrod/migace-postgresql';
 import { NoValueForCheck, passing } from './make/passing-rows.js';
 
@@ -23,7 +22,7 @@ const BEFORE = ['migration: 20000101-0000-rows-of-a-baseline', 'uid: 01BASE00000
  * row is its line in the file.
  */
 export async function rowsOfFile(file: string, shown: string): Promise<PlanTestRow[]> {
-    const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+    const text = readText(file, shown).replace(/\r\n/g, '\n');
     const project = await loadSnippetTexts([`${BEFORE.join('\n')}\n${text}`]);
     const inFile = (line: number) => Math.max(line - BEFORE.length, 1);
     try {

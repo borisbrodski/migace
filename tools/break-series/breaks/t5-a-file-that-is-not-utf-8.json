@@ -1,0 +1,53 @@
+{
+    "command": "cd migql && npx vitest run test/text-file.test.ts && cd ../cli && npx vitest run test/compile.test.ts",
+    "breaks": [
+        {
+            "name": "utf-8: a byte that is no part of a letter is read all the same",
+            "file": "migql/src/text-file.ts",
+            "text": "    if (wrong !== undefined) {",
+            "replacement": "    if (wrong !== undefined && false) {"
+        },
+        {
+            "name": "utf-8: a letter that is cut off at the end of a file is taken",
+            "file": "migql/src/text-file.ts",
+            "text": "if (byte === undefined || byte < from || byte > to) {",
+            "replacement": "if (byte !== undefined && (byte < from || byte > to)) {"
+        },
+        {
+            "name": "utf-8: two bytes for a letter that needs one are taken",
+            "file": "migql/src/text-file.ts",
+            "text": ": first >= 0xc2 && first <= 0xdf ? [1, 0x80, 0xbf]",
+            "replacement": ": first >= 0xc0 && first <= 0xdf ? [1, 0x80, 0xbf]"
+        },
+        {
+            "name": "utf-8: a half of a pair is taken",
+            "file": "migql/src/text-file.ts",
+            "text": "first === 0xed ? [2, 0x80, 0x9f] : ",
+            "replacement": ""
+        },
+        {
+            "name": "utf-8: the line is counted from the end of the file",
+            "file": "migql/src/text-file.ts",
+            "text": "const line = 1 + bytes.subarray(0, wrong).reduce(",
+            "replacement": "const line = 1 + bytes.reduce("
+        },
+        {
+            "name": "utf-8: a file of schema/ is read as before",
+            "file": "migql/generators/postgresql/schema-folder.ts",
+            "text": "readSchemaText(result, file, readText(path.join(folder, file), `${path.basename(folder)}/${file}`));",
+            "replacement": "readSchemaText(result, file, fs.readFileSync(path.join(folder, file), 'utf8'));"
+        },
+        {
+            "name": "utf-8: a snippet is read as before",
+            "file": "migql/src/project.ts",
+            "text": "?? readText(file, path.relative(path.dirname(root), file).split(path.sep).join('/'));",
+            "replacement": "?? fs.readFileSync(file, 'utf8');"
+        },
+        {
+            "name": "utf-8: the command calls it an error of MIG-Ace itself",
+            "file": "cli/src/runner.ts",
+            "text": "    if (error instanceof UsageError || (error instanceof Error && error.name === 'NotUtf8')) {",
+            "replacement": "    if (error instanceof UsageError) {"
+        }
+    ]
+}

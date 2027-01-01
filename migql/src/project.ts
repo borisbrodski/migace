@@ -1,3 +1,4 @@
+import { readText } from './text-file.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { GrammarUtils, type LangiumDocument, URI } from 'langium';
@@ -77,7 +78,7 @@ class FilesWithTexts extends NodeFileSystemProvider {
 export async function loadProject(folder: string, options: { releases?: string, archive?: string, texts?: (file: string) => string | undefined } = {}): Promise<Project> {
     // The text of a file: what the caller gives for it, such as what an author has typed in an editor, or else the file.
     const root = path.resolve(folder);
-    const textOf = (file: string) => options.texts?.(asTheFolderIsWritten(root, file)) ?? fs.readFileSync(file, 'utf8');
+    const textOf = (file: string) => options.texts?.(asTheFolderIsWritten(root, file)) ?? readText(file, path.relative(path.dirname(root), file).split(path.sep).join('/'));
     const { shared, migql } = createMigqlServices({ fileSystemProvider: () => new FilesWithTexts(textOf) });
     const documents = shared.workspace.LangiumDocuments;
     const builder = shared.workspace.DocumentBuilder;

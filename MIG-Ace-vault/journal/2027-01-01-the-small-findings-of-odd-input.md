@@ -72,3 +72,15 @@ Breaks: `tools/break-series/breaks/t13-a-zone-and-a-quick-fix.json`, three, all 
 [Finding](../test-findings/2027-01-01-start-behind-the-rows-stops-at-a-key-of-zero.md), about the part of M7.39-AC-15 that was built the same day. `setval` refuses a value below the first number of the sequence, so a table whose only row is the one for "unknown", with the key 0 or -1, stopped the upgrade, and the proof did not see it, because its rows have large keys. The part is the statement that the tester proposes: `select setval('<sequence>', max(<key>)::bigint) from <table> having max(<key>) >= <start of the sequence>`. A highest key below the start leaves the sequence as it is, which is right: its first number is free. The cast takes a key of the type `numeric`, which `setval` refused. And a table whose key is a text or a uuid is no longer taken for the table of a sequence with its name; such a sequence gets the `todo`.
 
 Two other findings of the evening are question 189.
+
+# A file that is not UTF-8, on 2 January
+
+[Finding](../test-findings/2027-01-01-file-that-is-not-utf-8-writes-wrong-letters.md): a schema file or a snippet in Latin-1 was read with the sign for "not readable" in place of every letter that is no UTF-8, and that sign went into the script and into the rows of a customer, "M�ller" for "Müller", with every command saying that all is well. The proof could not see it: both sides read the file in the same wrong way.
+
+The files that carry what reaches a database are read strictly now (`readText` and `textOf` in `migql/src/text-file.ts`): the files of `schema/`, the snippets, the release files, the baselines and the file of rows of `mig baseline --rows`. A byte that is no part of a letter of UTF-8 ends the command with the code 2 and one line: the file, the line, the number of the byte and its value, why MIG-Ace stops, and "Save the file as UTF-8." The sign U+FFFD itself, written in valid UTF-8, is taken. A short form of a letter and a half of a pair are refused, as the standard says.
+
+A byte order mark at the start of a file is left out by the same reader; a schema file that began with one was a syntax error at a word that looked right ([finding](../test-findings/2027-01-01-small-things-of-the-states-of-a-project.md)).
+
+**Not read so:** what an editor has typed (the language server gets a text, not bytes), the settings files, and the files that the language server reads for its names.
+
+Breaks: `tools/break-series/breaks/t5-a-file-that-is-not-utf-8.json`, eight, all noticed. The other findings of the night are question 193.

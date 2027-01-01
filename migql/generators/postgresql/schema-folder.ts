@@ -1,3 +1,4 @@
+import { readText } from '../../src/text-file.js';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -57,7 +58,7 @@ export function readSchemaFolder(folder: string): SchemaFolder {
     const result: SchemaFolder = { install: [], objects: [], extensions: [], problems: [] };
     const files = fs.readdirSync(folder).filter(file => file.endsWith('.sql')).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     for (const file of files) {
-        readSchemaText(result, file, fs.readFileSync(path.join(folder, file), 'utf8'));
+        readSchemaText(result, file, readText(path.join(folder, file), `${path.basename(folder)}/${file}`));
     }
     return result;
 }

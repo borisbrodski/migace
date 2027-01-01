@@ -201,6 +201,23 @@ describe('mig compile', () => {
         expect((await mig(['compile'], { cwd: project(files) })).stderr).toBe('');
     });
 
+    // Found by the tester on 1 January 2027: the letter went into the script as the sign for "not readable", and on into the rows of a customer.
+    test.each([
+        ['a file of schema/', 'schema/10-tables.sql', "-- The orders of M\xfcller\n"],
+        ['a snippet', 'migrations/20260303-0900-b.migql.yaml', "migration: 20260303-0900-b\nuid: 01JG0000000000000000000002\nparts:\n  - p:\n      do: update orders set note = 'K\xf6ln'\n"],
+    ])('stops at %s that is not UTF-8, names the file and its line, and writes nothing', async (_, file, latin) => {
+        const folder = project();
+        fs.appendFileSync(path.join(folder, file), Buffer.from(latin, 'latin1'));
+        const line = fs.readFileSync(path.join(folder, file), 'latin1').split('\n').findIndex(each => /\xfc|\xf6/.test(each)) + 1;
+
+        const { code, stderr } = await mig(['compile'], { cwd: folder });
+
+        expect(stderr).toMatch(new RegExp(`^mig compile: ${file.replace(/\./g, '\\.')}:${line}: the file is not UTF-8: its byte \\d+ \\((fc|f6)\\) is no part of a letter\\. `));
+        expect(stderr).toContain('Save the file as UTF-8.');
+        expect(code).toBe(2);
+        expect(fs.existsSync(path.join(folder, 'build'))).toBe(false);
+    });
+
     // M7.39-AC-06
     test('the script sets the time zone of a run: UTC, or the zone that the project names in postgresql.time-zone', async () => {
         const zoneOf = async (yaml: string) => {

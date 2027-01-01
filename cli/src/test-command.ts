@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { compare, type Database, type DatabaseProvider, differencesText, type Plan, type SchemaModel } from '@openbrod/migace-core';
-import { statementsOf } from '@openbrod/migace-migql';
+import { readText, statementsOf } from '@openbrod/migace-migql';
 import { applied, copyLine, dryRunBefore, type DryRunBefore, type WrittenRow, hasLedger, loadStatements, mergeNotCompared, psqlCommand, readModel, readNotCompared, runOn, runWithTestData, secondRun, StatementFailed, withoutRestrict, writeScript, type NotCompared, type RunResult } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
 import { testRowsBehind } from './test-rows-behind.js';
@@ -397,8 +397,8 @@ export class Proof {
         const folder = `${slashes(path.relative(this.project.settings.folder, path.dirname(baseline.files[0])))}/`;
         const report = (text: string, passed: boolean, details: string[] = []) => (passed && label !== undefined) || this.line(label ?? baseline.name, text, passed, details);
         for (const file of baseline.files) {
-            const text = withoutRestrict(fs.readFileSync(file, 'utf8'));
             const shown = slashes(path.relative(this.project.settings.folder, file));
+            const text = withoutRestrict(readText(file, shown));
             const copy = copyLine(text);
             if (copy !== undefined) {
                 return report(`loaded from ${folder}`, false, [`${shown}:${copy}: COPY … FROM stdin cannot be loaded. ${DUMP_HINT}`]);

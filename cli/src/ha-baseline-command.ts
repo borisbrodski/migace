@@ -1,7 +1,6 @@
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { DatabaseProvider } from '@openbrod/migace-core';
-import { haRange, RELEASE_ENDING, type ReleaseFile, statementsOf } from '@openbrod/migace-migql';
+import { haRange, readText, RELEASE_ENDING, type ReleaseFile, statementsOf } from '@openbrod/migace-migql';
 import { releasesOf } from './released.js';
 import { loadStatements, withoutRestrict } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
@@ -106,7 +105,7 @@ async function ranBy(project: Project, databases: DatabaseProvider, baseline: Ba
     const database = await databases.create();
     try {
         for (const file of baseline.files) {
-            await loadStatements(database, statementsOf(withoutRestrict(fs.readFileSync(file, 'utf8'))).map(statement => ({ ...statement, file })));
+            await loadStatements(database, statementsOf(withoutRestrict(readText(file))).map(statement => ({ ...statement, file })));
         }
         return await ledgerSnippets(database, project.settings.get('postgresql.schema'), project.settings.get('ledger.prefix'));
     } catch (error) {

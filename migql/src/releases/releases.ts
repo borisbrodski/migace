@@ -1,3 +1,4 @@
+import { readText } from '../text-file.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { checksumsOfText } from '../checksum/of-text.js';
@@ -32,7 +33,7 @@ export function readReleases(folder: string): Releases {
     const problems: ReleaseProblem[] = [];
     const files: Releases['files'] = [];
     for (const name of names) {
-        const read = readReleaseFile(fs.readFileSync(path.join(folder, name), 'utf8'));
+        const read = readReleaseFile(readText(path.join(folder, name), `${path.basename(folder)}/${name}`));
         problems.push(...read.problems.map(problem => ({ file: name, ...problem })));
         if (!read.file || !read.places) {
             continue;

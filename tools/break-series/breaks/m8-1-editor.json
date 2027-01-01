@@ -256,8 +256,8 @@
     {
       "name": "project: the typed text is not read",
       "file": "migql/src/project.ts",
-      "text": "    const textOf = (file: string) => options.texts?.(asTheFolderIsWritten(root, file)) ?? fs.readFileSync(file, 'utf8');",
-      "replacement": "    const textOf = (file: string) => fs.readFileSync(file, 'utf8');",
+      "text": "    const textOf = (file: string) => options.texts?.(asTheFolderIsWritten(root, file)) ?? readText(file, path.relative(path.dirname(root), file).split(path.sep).join('/'));",
+      "replacement": "    const textOf = (file: string) => readText(file, path.relative(path.dirname(root), file).split(path.sep).join('/'));",
       "command": "cd migql && npx vitest run test/project/project.test.ts"
     },
     {

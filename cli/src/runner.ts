@@ -42,7 +42,9 @@ export async function run(argv: string[], environment: Environment, commands: Co
 }
 
 function failed(command: Command, error: unknown, environment: Environment): number {
-    if (error instanceof UsageError) {
+    // A file that is not UTF-8 is a matter of the project, as a wrong setting is: the message says which file and what to do.
+    // By its name: the start of a command loads nothing that it does not need, and this error is of the reader of files.
+    if (error instanceof UsageError || (error instanceof Error && error.name === 'NotUtf8')) {
         environment.stderr.write(`mig ${command.name}: ${error.message}\n`);
         return EXIT.usage;
     }
