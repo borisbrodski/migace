@@ -6,8 +6,10 @@ Can a Hibernate team use this? **With the application stopped: yes, if it reads 
 
 | | right | right by hand | by the change itself | finding | no way | not judged | open |
 |---|---|---|---|---|---|---|---|
-| Application stopped | 110 | 40 | 15 | 11 | 1 | 7 | 0 |
-| Rolling upgrade | 51 | 8 | 23 | 37 | 59 | 6 | 0 |
+| Application stopped | 121 | 33 | 15 | 7 | 1 | 7 | 0 |
+| Rolling upgrade | 51 | 8 | 23 | 34 | 62 | 6 | 0 |
+
+**In the afternoon of 1 January** 61 lines that had needed a hand or had a finding were played again with the application stopped, with 788737a (M7.40-AC-01 to AC-07). Eleven became right by nothing but the answers to the `todo`s, among them the two naming lines that lost every row in the morning. None became worse. The count above is made by `tests/field/first-hour/count-year.py`.
 
 The table is kept current: on 1 January at one o'clock six plays went from *finding* to *right* with the product as of 5031f46, those of an audited entity, of an embedded value with other names, and of an order column. The thirteen rolling lines that need "a trigger by hand" have [[2027-01-01-trigger-for-a-moved-column-starts-after-the-copy|no safe form within one release]].
 
@@ -19,9 +21,9 @@ The table is kept current: on 1 January at one o'clock six plays went from *find
 
 ## What the owner should know
 
-1. **Rows are lost without a word when a name and something else change together.** A naming strategy, which is one line in the settings, drops each table with two words in its name and creates it anew, empty. No `todo`, and "Proven". The same for a renamed field that also gets longer. This is the worst of T10: [[2027-01-01-rename-with-one-more-change-is-a-drop-without-a-todo]]. A `@ManyToOne` that becomes a `@ManyToMany` loses its links in the same way: [[2027-01-01-links-are-lost-when-a-reference-becomes-many]].
+1. **Repaired with the application stopped, M7.40; a rolling upgrade still cannot rename a table. What it was:** **rows are lost without a word when a name and something else change together.** A naming strategy, which is one line in the settings, drops each table with two words in its name and creates it anew, empty. No `todo`, and "Proven". The same for a renamed field that also gets longer. This is the worst of T10: [[2027-01-01-rename-with-one-more-change-is-a-drop-without-a-todo]]. A `@ManyToOne` that becomes a `@ManyToMany` loses its links in the same way: [[2027-01-01-links-are-lost-when-a-reference-becomes-many]].
 2. **Each new sequence starts at 1**, beside rows that are there already: with another name, one for each entity, from an identity, from a table of numbers. The application then fails at its first saves. All are right with one line more, and it is the same line each time: [[2026-12-31-new-sequence-starts-at-one-for-old-rows]], which has the form for rolling upgrades now.
-3. **No type can change in a rolling upgrade**, 51 of the 59 in the column *no way*, not even `varchar(50)` to `varchar(100)`. That is known and planned (M7.36). Until then it is the first thing that a team with rolling upgrades runs into: 51 of the 184 changes are changes of a type.
+3. **No type can change in a rolling upgrade**, 51 of the 62 in the column *no way*, not even `varchar(50)` to `varchar(100)`. That is known and planned (M7.36). Until then it is the first thing that a team with rolling upgrades runs into: 51 of the 184 changes are changes of a type.
 4. **A table cannot get another name in a rolling upgrade**, and the view that would bridge it is refused: [[2027-01-01-rename-that-leaves-a-view-is-refused]]. No page says it.
 5. **A new table or a removed one stops deletes of the other version** between the phases, as long as its foreign key has no `on delete`: [[2026-12-31-new-table-stops-the-deletes-of-the-old-version]], [[2027-01-01-removed-table-stops-the-deletes-of-the-new-version]]. Few rows, but an error that a user sees.
 6. **From Hibernate 6 to 7** nothing is in the way. **From 5 to 7** named sequences are fine, identities need the line of point 2, and with enums the proof stops at a row that MIG-Ace made up itself: [[2027-01-01-new-enum-check-fails-at-a-made-up-row-of-the-baseline]].
@@ -113,7 +115,7 @@ What the developer wrote is in `tests/field/first-hour/year/<name>/change.json`,
 | A timestamp with six digits behind the second gets three<br>`type-timestamp-precision` | 1 part, 1 `todo` | by the change itself: PostgreSQL rounds to the new precision | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | A field becomes unique<br>`type-unique-added` | 1 part | right, 2,583 values | right, 8,043 values |
 | A field is no longer unique<br>`type-unique-removed` | 1 part | right, 2,583 values | right, 7,737 values |
-| java.util.Date becomes Instant<br>`type-utildate-to-instant` | 1 part, 1 `todo` | finding: [[2026-12-31-converted-times-depend-on-who-runs-the-script]]; the hour that October has twice moves by one | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
+| java.util.Date becomes Instant<br>`type-utildate-to-instant` | 1 part, 1 `todo` | right by hand, in the zone that the answer names; the hour that October has twice cannot be told apart | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | java.util.Date becomes LocalDateTime<br>`type-utildate-to-localdatetime` | 0 parts | by the change itself: no change of the schema; the same moment, read in the zone of the application | by the change itself: as with the application stopped |
 | UUID becomes a String<br>`type-uuid-to-string` | 1 part, 1 `todo` | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | Integer becomes int, so it may not be empty<br>`type-wrapper-to-primitive` | 2 parts, 1 `todo` | right, 2,583 values | by the change itself: the new version cannot load the empty values that the old one still writes |
@@ -147,8 +149,8 @@ What the developer wrote is in `tests/field/first-hour/year/<name>/change.json`,
 | The key becomes a UUID<br>`key-long-to-uuid` | 2 parts, 1 `todo` | not judged: proven and the application works; the rows have new keys, so the comparison cannot pair them | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | A natural key becomes a surrogate<br>`key-natural-to-surrogate` | 7 parts, 1 `todo` | not judged: proven and the application works; the rows have new keys, so the comparison cannot pair them | no way: the key itself changes; no order of the parts that I found is proven |
 | Each entity gets a sequence of its own<br>`key-sequence-own` | 3 parts | right by hand, 3,444 values | right by hand, 9,836 values |
-| Another name of the sequence<br>`key-sequence-renamed` | 2 parts | right by hand, 1,722 values | right by hand, 5,166 values |
-| Two entities share a sequence from now on<br>`key-sequence-shared` | 3 parts | right by hand, 3,444 values | right by hand, 9,768 values |
+| Another name of the sequence<br>`key-sequence-renamed` | 1 part, 1 `todo` | right, 1,722 values | right by hand, 5,166 values |
+| Two entities share a sequence from now on<br>`key-sequence-shared` | 2 parts, 1 `todo` | right, 3,444 values | right by hand, 9,768 values |
 | From a sequence to an identity<br>`key-sequence-to-identity` | 2 parts | right by hand, 1,722 values | right by hand, 5,130 values |
 | From a sequence to a table of numbers<br>`key-sequence-to-table` | 2 parts | right by hand, 1,722 values | right by hand, 5,124 values |
 | From a table of numbers to a sequence<br>`key-table-to-sequence` | 2 parts | right by hand, 1,722 values | right by hand, 5,126 values |
@@ -162,7 +164,7 @@ What the developer wrote is in `tests/field/first-hour/year/<name>/change.json`,
 | An embeddable in a collection gets a field<br>`ref-elements-embeddable-field-added` | 3 parts | right, 4,305 values | right, 11,185 values |
 | @OrderColumn comes<br>`ref-elements-order-column-added` | 5 parts, 1 `todo` | right by hand, 4,305 values | not judged: the play gave the new column a default from another table, which PostgreSQL does not take |
 | A collection of basics goes<br>`ref-elements-removed` | 1 part | right, 3,444 values | finding: [[2027-01-01-removed-table-stops-the-deletes-of-the-new-version]] |
-| A collection of basics gets another name<br>`ref-elements-renamed` | 3 parts, 1 `todo` | right by hand, 4,305 values | finding: needs a trigger by hand, as the `todo` says; the play copied twice, [[2026-12-31-split-in-one-rolling-upgrade-loses-values]] |
+| A collection of basics gets another name<br>`ref-elements-renamed` | 3 parts, 2 `todo` | right, 4,305 values | finding: needs a trigger by hand, as the `todo` says; the play copied twice, [[2026-12-31-split-in-one-rolling-upgrade-loses-values]] |
 | The field of a reference gets another name, and its column with it<br>`ref-field-renamed` | 2 parts, 1 `todo` | right, 5,147 values | finding: [[2026-12-31-renamed-reference-stops-at-the-name-of-its-key]] |
 | Another @JoinColumn<br>`ref-join-column-renamed` | 2 parts, 1 `todo` | right, 5,143 values | finding: [[2026-12-31-renamed-reference-stops-at-the-name-of-its-key]] |
 | A @ManyToMany comes<br>`ref-many-to-many-added` | 3 parts | right, 3,542 values | finding: [[2026-12-31-new-table-stops-the-deletes-of-the-old-version]] |
@@ -175,7 +177,7 @@ What the developer wrote is in `tests/field/first-hour/year/<name>/change.json`,
 | A mandatory @ManyToOne becomes optional<br>`ref-many-to-one-optional` | 1 part | right, 5,147 values | right, 14,333 values |
 | A @ManyToOne goes<br>`ref-many-to-one-removed` | 2 parts | right, 4,264 values | right, 11,983 values |
 | A mandatory @ManyToOne goes<br>`ref-many-to-one-removed-mandatory` | 2 parts | right, 4,268 values | right, 12,584 values |
-| A @ManyToOne becomes a @ManyToMany<br>`ref-many-to-one-to-many` | 5 parts | finding: [[2027-01-01-links-are-lost-when-a-reference-becomes-many]] | finding: needs a trigger by hand, as the `todo` says; the play copied twice, [[2026-12-31-split-in-one-rolling-upgrade-loses-values]] |
+| A @ManyToOne becomes a @ManyToMany<br>`ref-many-to-one-to-many` | 5 parts, 1 `todo` | right, 5,143 values | finding: needs a trigger by hand, as the `todo` says; the play copied twice, [[2026-12-31-split-in-one-rolling-upgrade-loses-values]] |
 | A @ManyToOne becomes a @OneToOne<br>`ref-many-to-one-to-one-to-one` | 1 part | by the change itself: one of two books that had the same author loses it: the answer of the play | finding: [[2026-12-31-finish-stops-at-a-check-that-old-rows-break]], the old version writes a second book for one author |
 | A new entity with @MapsId<br>`ref-maps-id-added` | 2 parts | right, 1,836 values | by the change itself: only the new version has the entity; but [[2026-12-31-new-table-stops-the-deletes-of-the-old-version]] |
 | @OnDelete comes<br>`ref-on-delete-added` | 2 parts | right, 5,143 values | right, 13,844 values |
@@ -210,8 +212,8 @@ What the developer wrote is in `tests/field/first-hour/year/<name>/change.json`,
 | A @MappedSuperclass gets a mandatory field<br>`entity-mapped-superclass-field` | 6 parts, 2 `todo` | right, 3,604 values | right, 11,333 values |
 | An entity goes to another schema<br>`entity-moved-schema` | 1 part | finding: [[2027-01-01-table-in-another-schema-is-dropped-and-proven]] | finding: [[2027-01-01-table-in-another-schema-is-dropped-and-proven]] |
 | An entity goes<br>`entity-removed` | 2 parts | by the change itself: the entity is gone, and its rows with it | by the change itself: the entity is gone, and its rows with it |
-| A class gets another name, and its table too<br>`entity-renamed` | 4 parts, 1 `todo` | right by hand, 1,722 values | no way: [[2027-01-01-rename-that-leaves-a-view-is-refused]], no way for a renamed table |
-| An entity that others refer to gets another name<br>`entity-renamed-referred` | 5 parts, 1 `todo` | right by hand, 5,143 values | no way: [[2027-01-01-rename-that-leaves-a-view-is-refused]], no way for a renamed table |
+| A class gets another name, and its table too<br>`entity-renamed` | 3 parts, 2 `todo` | right, 1,722 values | no way: [[2027-01-01-rename-that-leaves-a-view-is-refused]], no way for a renamed table |
+| An entity that others refer to gets another name<br>`entity-renamed-referred` | 4 parts, 2 `todo` | right, 5,143 values | no way: [[2027-01-01-rename-that-leaves-a-view-is-refused]], no way for a renamed table |
 | A class gets another name, the table keeps its own<br>`entity-renamed-table-kept` | 0 parts | right, 1,722 values | right, 5,190 values |
 | @SQLRestriction with a field<br>`entity-restriction` | 1 part | right, 1,802 values | right, 6,248 values |
 | Fields go to a @SecondaryTable<br>`entity-secondary-table-added` | 3 parts, 1 `todo` | right, 2,583 values | finding: needs a trigger by hand, as the `todo` says; the play copied twice, [[2026-12-31-split-in-one-rolling-upgrade-loses-values]] |
@@ -243,8 +245,8 @@ What the developer wrote is in `tests/field/first-hour/year/<name>/change.json`,
 | @Index at the table<br>`project-index-added` | 2 parts | right, 2,583 values | right, 7,683 values |
 | An @Index gets another name<br>`project-index-renamed` | 1 part | right, 2,583 values | right, 7,761 values |
 | Names of 63 letters<br>`project-names-63` | 2 parts | by the change itself: PostgreSQL cuts the name, and Hibernate does not find the column | by the change itself: PostgreSQL cuts the name, and Hibernate does not find the column |
-| Names with underscores<br>`project-naming-strategy` | 5 parts | finding: [[2027-01-01-rename-with-one-more-change-is-a-drop-without-a-todo]], **all rows of the table are lost** | finding: [[2027-01-01-rename-with-one-more-change-is-a-drop-without-a-todo]] |
-| globally_quoted_identifiers comes<br>`project-quoted-identifiers` | 4 parts | finding: [[2027-01-01-rename-with-one-more-change-is-a-drop-without-a-todo]], **all rows of the table are lost** | finding: [[2027-01-01-rename-with-one-more-change-is-a-drop-without-a-todo]] |
+| Names with underscores<br>`project-naming-strategy` | 7 parts, 5 `todo` | right, 5,120 values | no way: [[2027-01-01-rename-that-leaves-a-view-is-refused]], no way for a renamed table |
+| globally_quoted_identifiers comes<br>`project-quoted-identifiers` | 4 parts, 3 `todo` | right, 1,722 values | no way: [[2027-01-01-rename-that-leaves-a-view-is-refused]], no way for a renamed table |
 | @UniqueConstraint of two columns<br>`project-unique-constraint` | 1 part | right, 2,583 values | right, 7,725 values |
 | A view as an entity<br>`project-view-as-entity` | 0 parts | right, 1,722 values | right, 5,178 values |
 
@@ -252,9 +254,9 @@ What the developer wrote is in `tests/field/first-hour/year/<name>/change.json`,
 
 | The change | `mig make` | Application stopped | Rolling upgrade |
 |---|---|---|---|
-| An entity and one of its fields get other names<br>`pair-entity-and-field-renamed` | 4 parts, 1 `todo` | right by hand, 2,583 values | finding: needs a trigger by hand, as the `todo` says; the play copied twice, [[2026-12-31-split-in-one-rolling-upgrade-loses-values]] |
+| An entity and one of its fields get other names<br>`pair-entity-and-field-renamed` | 4 parts, 3 `todo` | right, 2,583 values | no way: [[2027-01-01-rename-that-leaves-a-view-is-refused]], no way for a renamed table |
 | A field goes, and another one of the same type comes that is no rename<br>`pair-field-removed-and-added` | 1 part, 1 `todo` | right by hand, 1,802 values | right by hand, 6,782 values |
-| A field gets another name and a longer type<br>`pair-renamed-and-longer` | 2 parts | right by hand, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
-| A field gets another name and becomes mandatory<br>`pair-renamed-and-mandatory` | 4 parts, 1 `todo` | right by hand, 2,583 values | finding: [[2026-12-31-new-version-reads-empty-values-between-the-phases]] |
+| A field gets another name and a longer type<br>`pair-renamed-and-longer` | 2 parts, 1 `todo` | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
+| A field gets another name and becomes mandatory<br>`pair-renamed-and-mandatory` | 3 parts, 2 `todo` | right, 2,583 values | finding: [[2026-12-31-new-version-reads-empty-values-between-the-phases]] |
 | A field gets another name and becomes unique<br>`pair-renamed-and-unique` | 2 parts, 1 `todo` | right, 2,583 values | right, 7,824 values |
 | Fields go to a new entity and become mandatory there<br>`pair-split-and-mandatory` | 4 parts, 1 `todo` | finding: [[2026-12-31-proposed-copy-leaves-out-the-key-of-the-new-table]] | finding: [[2026-12-31-proposed-copy-leaves-out-the-key-of-the-new-table]] |

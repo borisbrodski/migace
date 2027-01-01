@@ -1,3 +1,9 @@
 {
-  "doc": "java.util.Date becomes Instant."
+  "doc": "java.util.Date becomes Instant.",
+  "edits": [
+    [
+      "at time zone '\\?'",
+      "at time zone 'Europe/Berlin'"
+    ]
+  ]
 }

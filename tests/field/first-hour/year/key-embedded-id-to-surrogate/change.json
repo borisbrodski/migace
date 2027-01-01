@@ -4,7 +4,7 @@
   "edits": [
     [
       "      do: update order_line set id = \\? where id is null",
-      "      native:\n        postgresql: update order_line set id = nextval('order_line_seq') where id is null"
+      "      native:\n        postgresql: update order_line set id = o.n from (select ctid as at, row_number() over () as n from order_line) o where o.at = order_line.ctid"
     ]
   ]
 }
