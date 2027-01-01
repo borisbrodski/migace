@@ -2,12 +2,8 @@
   "doc": "Each entity gets a sequence of its own.",
   "editsPlain": [
     [
-      "(postgresql: create sequence author_seq .*)$",
-      "$1\n\n  - author-numbers-go-on:\n      doc: The numbers go on.\n      native:\n        postgresql: select setval('author_seq', (select last_value from shop_seq))"
-    ],
-    [
-      "(postgresql: create sequence book_seq .*)$",
-      "$1\n\n  - book-numbers-go-on:\n      doc: The numbers go on.\n      native:\n        postgresql: select setval('book_seq', (select last_value from shop_seq))"
+      "(postgresql: alter sequence shop_seq rename to author_seq)$",
+      "$1\n\n  - author-seq-start-behind-the-rows:\n      doc: Sets the sequence behind the rows, as the proof asks for it.\n      native:\n        postgresql: select setval('author_seq', greatest(max(id), (select last_value from author_seq))) from author having max(id) >= 1"
     ]
   ],
   "editsRolling": [
