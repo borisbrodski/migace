@@ -52,3 +52,13 @@ The forms in the description, which has one entry for each expression until then
 ## Tests
 
 `core/test/description.test.ts`: eight tests, with the bookshop of the tests of `core/` and the odd types. `databases/postgresql/test/proof.test.ts`, "The model of a schema has an expression in the form in which its text stays": five tests. The breaks are in `tools/break-series/breaks/m7-34-the-first-baseline.json`, beside those of the rewriting that they replace.
+
+## The query of a view in the form in which its text stays
+
+Found by the tester on 1 January ([finding](../test-findings/2027-01-01-view-with-a-list-of-values-is-never-proven.md), question 183 (a)): a view with `status in ('OPEN', 'PAID')` on a `varchar` column read differently in `schema/` and in a baseline, so the first baseline of such a project could never be proven, and `mig make` said that nothing was to generate. It is the defect of AC-19 one object further.
+
+`withStayingExpressions` sends the query of every view and every materialized view through a view of the session until its text comes back unchanged, as it does for the expressions of a table. The forms are kept by the text of the query and the columns of all tables, because what a query becomes depends on the types that it reads. A query that cannot be read alone there, such as one that names a table outside the search path, keeps its text.
+
+Not covered yet: a computed column, the expressions of an index that is built on one, and a trigger with a condition, which the finding also names.
+
+Tests: three in `databases/postgresql/test/proof.test.ts`. Breaks: `tools/break-series/breaks/m7-29-the-query-of-a-view.json`, three, all noticed; a fourth, that a query is read back once only, was taken out: no case is known in which the second reading gives another text, and the loop of four is a safeguard.

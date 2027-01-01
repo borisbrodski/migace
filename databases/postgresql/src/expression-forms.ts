@@ -49,8 +49,8 @@ async function readBack(database: Database, kind: ExpressionKind, text: string, 
 }
 
 /**
- * The model with every check, every condition of an index and every default of its tables in the form in which the
- * text stays. Every form on the way is kept, for the description of a schema.
+ * The model with every check, every condition of an index and every default of its tables, and the query of every
+ * view and materialized view, in the form in which the text stays. Every form on the way is kept, for the description of a schema.
  */
 export async function withStayingExpressions(database: Database, schema: string, model: SchemaModel): Promise<SchemaModel> {
     const tables: Table[] = [];
@@ -92,5 +92,38 @@ export async function withStayingExpressions(database: Database, schema: string,
             indexes: table.indexes.map(index => (index.condition === undefined ? index : { ...index, condition: staying('condition', index.condition) })),
         });
     }
-    return { ...model, tables };
+    // The query of a view and of a materialized view has such expressions too. It is sent through a view of the session.
+    const columns = JSON.stringify(model.tables.map(table => [table.name, table.columns.map(each => [each.name, each.type, each.typeDetails ?? ''])]));
+    const stayingQuery = async (definition: string): Promise<string> => {
+        const key = JSON.stringify(['view', columns, definition]);
+        if (!KNOWN.has(key)) {
+            const forms = [definition];
+            try {
+                for (let trip = 1; trip <= ROUNDS; trip++) {
+                    await database.send(`create or replace temp view ${SCRATCH}_view as ${forms.at(-1)!.replace(/;\s*$/, '')}`);
+                    const [row] = await database.query(`select pg_get_viewdef('pg_temp.${SCRATCH}_view'::regclass, true) as text`);
+                    // A view cannot be replaced by one with other columns: it goes before the next form is tried.
+                    await database.send(`drop view pg_temp.${SCRATCH}_view`);
+                    if (forms.includes(String(row.text))) {
+                        break;
+                    }
+                    forms.push(String(row.text));
+                }
+            } catch {
+                // A query that cannot be read alone here, such as one that names a table outside the search path: its text is all that is known.
+                await database.send(`drop view if exists pg_temp.${SCRATCH}_view`).catch(() => undefined);
+            }
+            KNOWN.set(key, forms);
+        }
+        return KNOWN.get(key)!.at(-1)!;
+    };
+    const views = [];
+    for (const view of model.views) {
+        views.push({ ...view, definition: await stayingQuery(view.definition) });
+    }
+    const materializedViews = [];
+    for (const view of model.materializedViews) {
+        materializedViews.push({ ...view, definition: await stayingQuery(view.definition) });
+    }
+    return { ...model, tables, views, materializedViews };
 }

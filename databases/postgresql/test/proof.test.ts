@@ -356,6 +356,45 @@ describe('The model of a schema has an expression in the form in which its text 
         expect(installed.columns.find(column => column.name === 'stars')!.default).toBe('(1 + 1)');
     });
 
+    // Found by the tester on 1 January 2027: the first baseline of a project with such a view could never be proven.
+    describe('a view with a list of values', () => {
+        const SHELF = 'create table shelf (id bigint primary key, place varchar(10) not null)';
+        const installed = (kind: string) => [SHELF, `create ${kind} v as select id from shelf where place in ('HALL', 'CELLAR')`];
+        /** As a database has it that was loaded from a dump. */
+        const loaded = (kind: string) => [SHELF,
+            `create ${kind} v as select id from shelf where ((place)::text = ANY ((ARRAY['HALL'::character varying, 'CELLAR'::character varying])::text[]))`];
+        const modelOf = async (statements: string[]) => {
+            const target = await database();
+            await target.send(statements.join(';\n'));
+            return readModel(target, 'public', 'mig_');
+        };
+
+        test('reads the same after an install and after a load, in the form of the load', async () => {
+            const [a, b] = [await modelOf(installed('view')), await modelOf(loaded('view'))];
+
+            expect(a.views[0].definition).toContain("ANY (ARRAY['HALL'::character varying::text, 'CELLAR'::character varying::text])");
+            expect(b.views).toEqual(a.views);
+        });
+
+        test('a materialized view reads the same too', async () => {
+            const [a, b] = [await modelOf(installed('materialized view')), await modelOf(loaded('materialized view'))];
+
+            expect(a.materializedViews[0].definition).toContain("ANY (ARRAY['HALL'::character varying::text, 'CELLAR'::character varying::text])");
+            expect(b.materializedViews.map(each => each.definition)).toEqual(a.materializedViews.map(each => each.definition));
+        });
+
+        test('reading leaves no view behind, and a view that PostgreSQL does not change keeps its text', async () => {
+            const target = await database();
+            await target.send([...installed('view'), 'create view plain as select id, place from shelf where id > 0'].join(';\n'));
+            const before = (await target.query("select pg_get_viewdef('plain'::regclass, true) as text"))[0].text;
+
+            const model = await readModel(target, 'public', 'mig_');
+
+            expect(model.views.find(view => view.name === 'plain')!.definition).toBe(before);
+            expect(await target.query("select c.relname from pg_class c where c.relname like 'migace%'")).toEqual([]);
+        });
+    });
+
     test('the check of a domain, which has no table to be tried on, is read in the form of a load by its text', async () => {
         const domainOf = async (check: string) => {
             const target = await database();

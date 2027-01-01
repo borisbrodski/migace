@@ -1,0 +1,23 @@
+{
+    "command": "cd databases/postgresql && npx vitest run test/proof.test.ts",
+    "breaks": [
+        {
+            "name": "views: the query of a view keeps the form of its first reading",
+            "file": "databases/postgresql/src/expression-forms.ts",
+            "text": "        views.push({ ...view, definition: await stayingQuery(view.definition) });",
+            "replacement": "        views.push({ ...view });"
+        },
+        {
+            "name": "views: the query of a materialized view keeps the form of its first reading",
+            "file": "databases/postgresql/src/expression-forms.ts",
+            "text": "        materializedViews.push({ ...view, definition: await stayingQuery(view.definition) });",
+            "replacement": "        materializedViews.push({ ...view });"
+        },
+        {
+            "name": "views: the view of the session is left behind",
+            "file": "databases/postgresql/src/expression-forms.ts",
+            "text": "                    await database.send(`drop view pg_temp.${SCRATCH}_view`);\n",
+            "replacement": ""
+        }
+    ]
+}
