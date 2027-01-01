@@ -369,6 +369,30 @@ describe('The snippets of mig make for columns that move', () => {
         expect(trip.failure).toContain(`such as "${proposal}". Then take this todo away`);
     });
 
+    // M7.40-AC-05: found by the tester on 1 January 2027. A book had one author and has several now; no book had an author after the upgrade, and nothing said so.
+    const ONE_AUTHOR = 'create table author (id bigint primary key, name varchar(50) not null);\ncreate table book (id bigint primary key, title varchar(50) not null, author_id bigint references author);\n';
+    const MANY_AUTHORS = 'create table author (id bigint primary key, name varchar(50) not null);\ncreate table book (id bigint primary key, title varchar(50) not null);\n'
+        + 'create table book_author (book_id bigint not null references book, authors_id bigint not null references author, primary key (book_id, authors_id));\n';
+
+    test('a reference that becomes a table of links, with the names of Hibernate: one snippet, and the removal is a todo with the copy of the links', async () => {
+        const trip = await trips.run(ONE_AUTHOR, MANY_AUTHORS, { testData: false });
+
+        expect(trip.snippets).toHaveLength(1);
+        expect(trip.parts.filter(part => part.endsWith('(todo)'))).toEqual(['- book-drop-column-author-id (todo)']);
+        expect(trip.parts.at(-1)).toBe('- book-drop-column-author-id (todo)');
+        expect(trip.failure).toContain('a todo is left: Copy the links first if they stay. book loses author_id, a reference, and the new table book_author refers to both tables. '
+            + 'A part before this one can copy them, such as "insert into book_author (book_id, authors_id) select id, author_id from book where author_id is not null".');
+    });
+
+    test('a table of links that becomes a reference: the removal of the table is a todo that says that a copy has to choose', async () => {
+        const trip = await trips.run(MANY_AUTHORS, ONE_AUTHOR, { testData: false });
+
+        expect(trip.snippets).toHaveLength(1);
+        expect(trip.parts.filter(part => part.endsWith('(todo)'))).toEqual(['- book-author-drop-table (todo)']);
+        expect(trip.failure).toContain('a todo is left: Choose which link stays if the links move. book_author goes, and book gets the reference author_id. '
+            + 'A row of book can have several links there and keeps one, so a copy has to choose, such as "update book set author_id = (select min(o.authors_id) from book_author o where o.book_id = book.id)", which takes the smallest.');
+    });
+
     // M7.40-AC-06: found by the tester on 1 January 2027. The proposed copies made every payment a card and cash, and the column that says the kind went before them.
     test('a hierarchy that goes from one table to joined ones: the column that says the kind goes behind both copies, and each todo names it', async () => {
         const before = "create table payment (id bigint primary key, dtype varchar(31) not null, cents bigint, digits varchar(4), till varchar(50));\n";

@@ -1,0 +1,77 @@
+{
+    "command": "cd cli && npx vitest run test/make/moves.test.ts test/make/todos.test.ts && npx vitest run --config vitest.slow.config.ts test/make/round-trip.slow.test.ts -t \"columns that move\"",
+    "breaks": [
+        {
+            "name": "link: a reference that goes is never a move of links",
+            "file": "cli/src/make/moves.ts",
+            "text": "const links = change.kind === 'drop-column' ? linksOf(change.table, change.column) : choicesOf(change.table);",
+            "replacement": "const links = change.kind === 'drop-column' ? [] : choicesOf(change.table);"
+        },
+        {
+            "name": "link: a table of links that goes is never a choice",
+            "file": "cli/src/make/moves.ts",
+            "text": "const links = change.kind === 'drop-column' ? linksOf(change.table, change.column) : choicesOf(change.table);",
+            "replacement": "const links = change.kind === 'drop-column' ? linksOf(change.table, change.column) : [];"
+        },
+        {
+            "name": "link: the move by the links wins over the move by the name",
+            "file": "cli/src/make/moves.ts",
+            "text": "        if (movesOf(change.table).every(move => change.kind === 'drop-column' && !move.columns.includes(change.column))) {",
+            "replacement": "        if (true) {"
+        },
+        {
+            "name": "link: a table that refers to one of the two tables twice counts",
+            "file": "cli/src/make/moves.ts",
+            "text": "const only = <T>(list: T[]) => (list.length === 1 ? list[0] : undefined);\n    /** The columns of a table of links",
+            "replacement": "const only = <T>(list: T[]) => list[0];\n    /** The columns of a table of links"
+        },
+        {
+            "name": "link: any column that goes counts as a reference",
+            "file": "cli/src/make/moves.ts",
+            "text": ".filter(key => key.columns.length === 1 && key.columns[0] === column));",
+            "replacement": ".filter(key => key.columns.length === 1));"
+        },
+        {
+            "name": "link: the copy inserts a row for a book without an author too",
+            "file": "cli/src/make/moves.ts",
+            "text": " from ${name(from)} where ${name(move.columns[0])} is not null`;",
+            "replacement": " from ${name(from)}`;"
+        },
+        {
+            "name": "link: the two columns of the new table are written the other way round",
+            "file": "cli/src/make/moves.ts",
+            "text": "(${names([move.link.own, move.link.other])}) select",
+            "replacement": "(${names([move.link.other, move.link.own])}) select"
+        },
+        {
+            "name": "link: the copy that chooses joins by the other column",
+            "file": "cli/src/make/moves.ts",
+            "text": "from ${name(from)} o where o.${name(move.choice.own)} = ",
+            "replacement": "from ${name(from)} o where o.${name(move.choice.other)} = "
+        },
+        {
+            "name": "link: the copy of the links reads nothing",
+            "file": "cli/src/make/moves.ts",
+            "text": "        return move.link ? of(from, [move.link.key]) : of(move.to, [move.choice!.key]);",
+            "replacement": "        return [];"
+        },
+        {
+            "name": "link: the removal has the todo of columns that move",
+            "file": "cli/src/make/parts.ts",
+            "text": "    if (ofALink !== undefined) {",
+            "replacement": "    if (false) {"
+        },
+        {
+            "name": "link: the choice is written with the words of the copy",
+            "file": "cli/src/make/parts.ts",
+            "text": "        : first.choice ? TODO.chooseLink.text(change.table, first.to, first.columns[0], proposals[0]) : undefined;",
+            "replacement": "        : first.choice ? TODO.copyLinks.text(change.table, first.columns[0], first.to, proposals[0]) : undefined;"
+        },
+        {
+            "name": "link: the table of the links is a snippet of its own",
+            "file": "cli/src/make/parts.ts",
+            "text": "        return { ...draft, todo: ofALink, copiesTo: [first.to], copyReads:",
+            "replacement": "        return { ...draft, todo: ofALink, copyReads:"
+        }
+    ]
+}

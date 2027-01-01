@@ -22,6 +22,16 @@ describe('The todo of a copy for a table that loses columns to several tables', 
     });
 });
 
+// M7.40-AC-05
+describe('The todos of a link that moves', () => {
+    test('say what goes and what comes, propose the statement, and say that many links cannot all become one', () => {
+        expect(TODO.copyLinks.text('book', 'author_id', 'book_author', 'insert into book_author …')).toBe('Copy the links first if they stay. book loses author_id, a reference, and the new table book_author refers to both tables. '
+            + 'A part before this one can copy them, such as "insert into book_author …". Then take this todo away; take it away too if nothing is to copy');
+        expect(TODO.chooseLink.text('book_author', 'book', 'author_id', 'update book …')).toBe('Choose which link stays if the links move. book_author goes, and book gets the reference author_id. '
+            + 'A row of book can have several links there and keeps one, so a copy has to choose, such as "update book …", which takes the smallest. Then take this todo away; take it away too if nothing is to copy');
+    });
+});
+
 // M7.25-AC-06
 describe('The texts of the todos that mig make writes', () => {
     test('every todo that mig make writes starts with the words of its kind, and of no kind with longer words', () => {
@@ -38,6 +48,8 @@ describe('The texts of the todos that mig make writes', () => {
             domain: TODO.domain.text('money', 'integer', 'bigint'),
             labels: TODO.labels.text('order_state', ['open', 'paid'], ['open', 'shipped']),
             copyFirst: TODO.copyFirst.text('customer', false, ['street', 'city'], ['address'], ['insert into address (street, city) select street, city from customer']),
+            copyLinks: TODO.copyLinks.text('book', 'author_id', 'book_author', 'insert into book_author (book_id, authors_id) select id, author_id from book where author_id is not null'),
+            chooseLink: TODO.chooseLink.text('book_author', 'book', 'author_id', 'update book set author_id = (select min(o.authors_id) from book_author o where o.book_id = book.id)'),
             noParts: TODO.noParts.text(),
         };
         const kindOf = (text: string) => (Object.keys(TODO) as Array<keyof typeof TODO>).filter(kind => text.startsWith(TODO[kind].starts))

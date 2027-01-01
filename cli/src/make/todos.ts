@@ -50,6 +50,18 @@ export const TODO = {
         starts: 'Change the labels of',
         text: (owner: string, from: string[], to: string[]) => `Change the labels of ${owner} from ${from.join(', ')} to ${to.join(', ')}; PostgreSQL can only add labels, so the values need a conversion`,
     },
+    copyLinks: {
+        starts: 'Copy the links first if they stay',
+        /** A reference goes while a new table refers to both tables. The text has no colon with a space behind it. */
+        text: (from: string, column: string, to: string, proposal: string) => `Copy the links first if they stay. ${from} loses ${column}, a reference, and the new table ${to} refers to both tables. `
+            + `A part before this one can copy them, such as "${proposal}". Then take this todo away; take it away too if nothing is to copy`,
+    },
+    chooseLink: {
+        starts: 'Choose which link stays if the links move',
+        /** A table of links goes while one of its tables gets a reference to the other. */
+        text: (from: string, to: string, column: string, proposal: string) => `Choose which link stays if the links move. ${from} goes, and ${to} gets the reference ${column}. `
+            + `A row of ${to} can have several links there and keeps one, so a copy has to choose, such as "${proposal}", which takes the smallest. Then take this todo away; take it away too if nothing is to copy`,
+    },
     copyFirst: {
         starts: 'Copy the rows first if their values move',
         /**

@@ -72,3 +72,18 @@ The tester's schema is a test of the round trip, and the page *Moving columns* s
 - For a table that goes as a whole, its other columns go with it in the part of the copy itself and are not named.
 
 The tester's schema is a test of the round trip, without its check of the kinds, which the generated row of the trip does not pass. Page: *Moving columns*. Breaks: `tools/break-series/breaks/m7-40-one-table-two-targets.json`, nine, all noticed; three older entries were written again.
+
+## Part three: a link that moves (AC-05)
+
+[Finding](../test-findings/2027-01-01-links-are-lost-when-a-reference-becomes-many.md): a book had one author and has several from the next release on. Hibernate names the column of the new table after the field, `authors_id`, so no name said that the links move: `book.author_id` was dropped without a `todo`, and no book had an author afterwards.
+
+- **Found by the two keys.** A column that goes and is a reference, while a table comes that refers to the table of that column and to the table that it pointed to, each by one key of one column, is a move of links (`linksOf` in `withMoves`, `cli/src/make/moves.ts`; `Move.link`). The removal is a `todo` of its own kind, "Copy the links first if they stay", with the statement written from the two keys: `insert into book_author (book_id, authors_id) select id, author_id from book where author_id is not null`. The condition is the tester's: without it the copy stops at the first book without an author.
+- **The other direction.** A table that refers to two tables goes while one of the two gets a column that refers to the other (`choicesOf`, `Move.choice`). The `todo`, "Choose which link stays if the links move", says that a row keeps one of its links and that a copy has to choose, and proposes the statement that takes the smallest.
+- **One snippet.** The part names the other table in `copiesTo`, as every move does, so both tables are one snippet and the test rows of the new table come after the copy. That was the second half of the finding: in two snippets the generated row of `book_author` stood in the way of the right copy.
+- A move by an equal name stays what it was and wins; two new tables that would both fit leave the removal as it was.
+
+**Not built, and not in the criterion:** a one-to-one reference that is turned round, `book.author_id` to `author.book_id`, the third case of the finding.
+
+**Not played:** `mig test` with the proposed copy in its place, on a project. The round trip holds the parts, the one snippet and the text of each `todo` for both directions.
+
+Page: *Generated snippets* has a row for each of the two kinds. Breaks: `tools/break-series/breaks/m7-40-a-link-that-moves.json`, twelve, all noticed.

@@ -164,7 +164,15 @@ function copiedFirst(change: Change, changes: Change[], draft: Draft, schema: Sc
     }
     const columns = [...new Set(change.moved.flatMap(move => move.columns))];
     const more = { among: change.moved.find(move => move.among)?.among, alsoLost: change.moved.find(move => move.alsoLost)?.alsoLost };
-    return { ...draft, provides: [...draft.provides ?? [], KEY.copied(change.table)], copiesTo: change.moved.map(move => move.to), copyReads: [...new Set(change.moved.flatMap(move => readByCopy(change.table, move, schema, reached)))], todo: TODO.copyFirst.text(change.table, change.kind === 'drop-table', columns, change.moved.map(move => move.to), change.moved.map(move => copyProposal(change.table, move, schema, reached)), change.moved.some(move => move.betweenThePhases), more) };
+    const [first] = change.moved;
+    const proposals = change.moved.map(move => copyProposal(change.table, move, schema, reached));
+    // M7.40-AC-05: a reference that becomes a table of links, or the other way round, which no name shows.
+    const ofALink = first.link ? TODO.copyLinks.text(change.table, first.columns[0], first.to, proposals[0])
+        : first.choice ? TODO.chooseLink.text(change.table, first.to, first.columns[0], proposals[0]) : undefined;
+    if (ofALink !== undefined) {
+        return { ...draft, todo: ofALink, copiesTo: [first.to], copyReads: readByCopy(change.table, first, schema, reached), provides: [...draft.provides ?? [], KEY.copied(change.table)] };
+    }
+    return { ...draft, provides: [...draft.provides ?? [], KEY.copied(change.table)], copiesTo: change.moved.map(move => move.to), copyReads: [...new Set(change.moved.flatMap(move => readByCopy(change.table, move, schema, reached)))], todo: TODO.copyFirst.text(change.table, change.kind === 'drop-table', columns, change.moved.map(move => move.to), proposals, change.moved.some(move => move.betweenThePhases), more) };
 }
 
 /**

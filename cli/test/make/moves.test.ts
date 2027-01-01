@@ -14,6 +14,55 @@ const ADDRESS = keyed('address', [column('customer_id', 'bigint', undefined, { n
 const dropColumn = (tableName: string, name: string): Change => ({ kind: 'drop-column', table: tableName, column: name });
 const movesOf = (changes: Change[], reached: SchemaModel) => withMoves(changes, reached).map(change => ('moved' in change ? change.moved : undefined));
 
+// M7.40-AC-05: found by the tester on 1 January 2027. A book had one author and has several from the next release on;
+// Hibernate names the column of the new table after the field, so no name says that the links move, and every link was lost.
+describe('A reference that goes while a table comes that refers to both tables', () => {
+    const AUTHOR = keyed('author', [column('name', 'character varying', '50')]);
+    const BOOK = keyed('book', [column('title', 'character varying', '50'), column('author_id', 'bigint')], { foreignKeys: [key(['author_id'], 'author')] });
+    const BOOK_ALONE = keyed('book', [column('title', 'character varying', '50')]);
+    const LINK = table('book_author', [column('book_id', 'bigint', undefined, { nullable: false }), column('authors_id', 'bigint', undefined, { nullable: false })],
+        { primaryKey: { name: 'book_author_pkey', columns: ['book_id', 'authors_id'] }, foreignKeys: [key(['book_id'], 'book'), key(['authors_id'], 'author')] });
+    const toMany = { to: 'book_author', columns: ['author_id'], created: true, link: { own: 'book_id', other: 'authors_id', key: 'id' } };
+    const toOne = { to: 'book', columns: ['author_id'], created: false, choice: { own: 'book_id', other: 'authors_id', key: 'id' } };
+    const after = model([AUTHOR, BOOK_ALONE, LINK]);
+    const before = model([AUTHOR, BOOK]);
+
+    test('is a move of the links, found by the two foreign keys and not by a name', () => {
+        expect(movesOf([{ kind: 'create-table', table: LINK }, dropColumn('book', 'author_id')], before)).toEqual([undefined, [toMany]]);
+    });
+
+    test('is none when the new table refers to one of the two tables only, or twice to one of them, or when the column refers to nothing', () => {
+        const oneKey = { ...LINK, foreignKeys: [key(['book_id'], 'book')] };
+        const twice = { ...LINK, foreignKeys: [key(['book_id'], 'book'), key(['authors_id'], 'author'), key(['book_id'], 'author')] };
+
+        expect(movesOf([{ kind: 'create-table', table: oneKey }, dropColumn('book', 'author_id')], before)).toEqual([undefined, undefined]);
+        expect(movesOf([{ kind: 'create-table', table: twice }, dropColumn('book', 'author_id')], before)).toEqual([undefined, undefined]);
+        expect(movesOf([{ kind: 'create-table', table: LINK }, dropColumn('book', 'title')], before)).toEqual([undefined, undefined]);
+    });
+
+    test('stays the move by the name where the new table has a column of the same name and type', () => {
+        const named = { ...LINK, columns: [LINK.columns[0], column('author_id', 'bigint')], foreignKeys: [key(['book_id'], 'book'), key(['author_id'], 'author')] };
+
+        expect(movesOf([{ kind: 'create-table', table: named }, dropColumn('book', 'author_id')], before)).toEqual([undefined, [{ to: 'book_author', columns: ['author_id'], created: true }]]);
+    });
+
+    test('the other direction: the table of the links goes while a column comes that refers to the other table, and a copy has to choose', () => {
+        const changes: Change[] = [
+            { kind: 'add-column', table: 'book', column: BOOK.columns[2] }, { kind: 'add-foreign-key', table: 'book', foreignKey: BOOK.foreignKeys[0] },
+            { kind: 'drop-table', table: 'book_author', references: ['book', 'author'], frees: [] },
+        ];
+
+        expect(movesOf(changes, after)).toEqual([undefined, undefined, [toOne]]);
+    });
+
+    test('the copy of the links inserts a row for every reference that is there, and the copy that chooses takes one of the links', () => {
+        expect(copyProposal('book', toMany, after, before)).toBe('insert into book_author (book_id, authors_id) select id, author_id from book where author_id is not null');
+        expect(copyProposal('book_author', toOne, before, after)).toBe('update book set author_id = (select min(o.authors_id) from book_author o where o.book_id = book.id)');
+        expect(readByCopy('book', toMany, after, before)).toEqual(['book.id']);
+        expect(readByCopy('book_author', toOne, before, after)).toEqual(['book.id']);
+    });
+});
+
 // M7.28-AC-06
 describe('Columns that leave a table while another table gets columns of the same names and types', () => {
     test('a split: each column that goes names the new table, with all the columns that go there', () => {
