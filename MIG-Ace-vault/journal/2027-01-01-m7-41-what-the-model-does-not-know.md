@@ -104,3 +104,7 @@ Breaks: `tools/break-series/breaks/m7-41-the-checksum-of-an-object.json`, two, b
 ## A note on the workflow: macOS
 
 From the afternoon on, most runs ended red with macOS jobs that were cancelled exactly fifteen minutes after they were made, with no runner and no step; no test failed in them. Each run asks for four macOS jobs, and the coder pushed every quarter of an hour to half an hour, so several runs waited at once. One run became green when its cancelled job was started again in a quiet moment. From here on the steps are committed one by one and pushed in groups.
+
+## AC-10 is a question
+
+The check that a snippet uses no view of `schema/` is an error of the build, made from the texts of the project. AC-10 wants it to ask the state that the snippets reach, and `mig compile` has none. What `mig compile` says then is question 198, with three ways; AC-11 is built meanwhile.
