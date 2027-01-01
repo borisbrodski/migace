@@ -170,6 +170,7 @@ const CASES: Record<string, Case> = {
     },
     'a new enum for a new table and for an array column': { after: shop(['create table customer', "create type shelf_kind as enum ('floor', 'wall');\ncreate table customer"],
         ['', 'create table shelf (id bigint not null, kind shelf_kind not null, kinds shelf_kind[], primary key (id));']) },
+    'a materialized view: new, with a comment on it and on a column': { after: shop(['', "create materialized view mv_titles as select id, title from book;\ncomment on materialized view mv_titles is 'The titles';\ncomment on column mv_titles.title is 'As printed';"]) },
     'a materialized view: new, with an index': { after: shop(['', 'create materialized view mv_stock as select author, sum(stock) as copies from book group by author;\ncreate unique index ix_mv_stock on mv_stock (author);']) },
     'a materialized view: changed and removed': {
         before: shop(['', 'create materialized view mv_stock as select author, sum(stock) as copies from book group by author;\ncreate materialized view mv_old as select count(*) as books from book;']),

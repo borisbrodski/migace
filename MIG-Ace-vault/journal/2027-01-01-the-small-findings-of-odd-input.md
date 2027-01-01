@@ -38,3 +38,7 @@ The full runs of `0892d39` to `1be5f25` were red on Windows alone, for three rea
 - **`gives-way-on-server.test.ts`:** a second and a half was too short once for the second try of a portion. The test gives three seconds.
 
 The six findings that the tester pushed later that day are question 183.
+
+# One more of T5: the comment on a new materialized view
+
+[Finding](../test-findings/2027-01-01-comment-on-a-new-materialized-view-is-not-written.md), found by the tester while it retried the repairs above. `mig make` wrote the view and its indexes and not its comment, and its own check then called the difference a defect of MIG-Ace. A materialized view is made by a snippet, so the comment is written by a part behind it (`materializedView` in `cli/src/make/parts.ts`); a case of the round-trip test holds a comment on the view and on one of its columns.

@@ -468,6 +468,13 @@ describe('The parts of sequences, enums, domains and materialized views', () => 
                 ['mv-sales-add-ix-mv', { native: 'create unique index ix_mv on mv_sales using btree (one)' }]]);
     });
 
+    // Found by the tester on 1 January 2027: the comment was not written, and the check of mig make called the difference its own defect.
+    test('a new materialized view with a comment gets the comment in the same part, behind the view', async () => {
+        expect(await body({ kind: 'create-materialized-view', view: { name: 'mv_sales', columns: [], definition: ' SELECT 1 AS one;', indexes: [], comment: "The day's sales" } }))
+            .toEqual([['mv-sales-create-materialized-view', { native: 'create materialized view mv_sales as\n SELECT 1 AS one' }],
+                ['mv-sales-comment', { native: "comment on materialized view mv_sales is 'The day''s sales'" }]]);
+    });
+
     test('a new label at the end of an enum is added; any other change is a todo', async () => {
         const from = { name: 'order_state', labels: ['new', 'paid'] };
 

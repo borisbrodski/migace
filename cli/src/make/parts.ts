@@ -631,5 +631,8 @@ async function materializedView(view: MaterializedView): Promise<Draft[]> {
         native(view.name, 'create-materialized-view', '+', `Creates the materialized view ${view.name} and fills it.`,
             `create materialized view ${name(view.name)} as\n${view.definition.replace(/;\s*$/, '')}`),
         ...await Promise.all(view.indexes.map(index => addIndex(view.name, index, { concurrently: false, onWhat: `the materialized view ${view.name}`, native: true }))),
+        // A materialized view is made by a snippet, so its comment is too: nothing brings it from schema/ after the snippets.
+        ...(view.comment === undefined ? [] : [native(view.name, 'comment', '~', `Sets the comment on the materialized view ${view.name}.`,
+            `comment on materialized view ${name(view.name)} is ${literal(view.comment)}`)]),
     ];
 }

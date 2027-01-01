@@ -50,6 +50,12 @@
             "text": "        case 'char': return typed(String.fromCharCode(97 + (unique ? count % 26 : 0)));\n",
             "replacement": "",
             "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/make/round-trip.slow.test.ts -t 'which is another type than char'"
+        },
+        {
+            "name": "materialized view: its comment is not written",
+            "file": "cli/src/make/parts.ts",
+            "text": "        ...(view.comment === undefined ? [] : [native(view.name, 'comment', '~',",
+            "replacement": "        ...(true ? [] : [native(view.name, 'comment', '~',"
         }
     ]
 }
