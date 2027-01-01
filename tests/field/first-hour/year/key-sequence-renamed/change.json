@@ -1,9 +1,15 @@
 {
   "doc": "Another name of the sequence.",
-  "edits": [
+  "editsPlain": [
     [
       "(postgresql: create sequence client_numbers .*)$",
       "$1\n\n  - client-numbers-starts-behind-the-rows:\n      doc: The numbers go on where they were.\n      native:\n        postgresql: select setval('client_numbers', (select last_value from customer_seq))"
+    ]
+  ],
+  "editsRolling": [
+    [
+      "(postgresql: create sequence client_numbers .*)$",
+      "$1\n\n  - client-numbers-starts-behind-the-rows:\n      doc: The numbers go on where they were.\n      native:\n        postgresql: select setval('client_numbers', (select last_value + 1000000 from customer_seq))"
     ]
   ]
 }

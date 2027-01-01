@@ -1,6 +1,6 @@
 {
   "doc": "Each entity gets a sequence of its own.",
-  "edits": [
+  "editsPlain": [
     [
       "(postgresql: create sequence author_seq .*)$",
       "$1\n\n  - author-numbers-go-on:\n      doc: The numbers go on.\n      native:\n        postgresql: select setval('author_seq', (select last_value from shop_seq))"
@@ -8,6 +8,16 @@
     [
       "(postgresql: create sequence book_seq .*)$",
       "$1\n\n  - book-numbers-go-on:\n      doc: The numbers go on.\n      native:\n        postgresql: select setval('book_seq', (select last_value from shop_seq))"
+    ]
+  ],
+  "editsRolling": [
+    [
+      "(postgresql: create sequence author_seq .*)$",
+      "$1\n\n  - author-numbers-go-on:\n      doc: The numbers go on.\n      native:\n        postgresql: select setval('author_seq', (select last_value + 1000000 from shop_seq))"
+    ],
+    [
+      "(postgresql: create sequence book_seq .*)$",
+      "$1\n\n  - book-numbers-go-on:\n      doc: The numbers go on.\n      native:\n        postgresql: select setval('book_seq', (select last_value + 1000000 from shop_seq))"
     ]
   ]
 }
