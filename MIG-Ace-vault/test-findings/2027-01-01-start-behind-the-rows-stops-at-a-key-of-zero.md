@@ -61,3 +61,5 @@ Without a row in the result the sequence stays as it is. I tried the statement b
 ## The scenario as data
 
 `MIG=… RUNNER=… PGPORT=… CONTAINER=… node tests/field/make/behind-the-rows.mjs [part of a name]`
+
+**Tried again on b268470 (37bca5b), 2027-01-01:** right. A highest key of 0 or -1 goes through and the next number is 1; `numeric(19,0)` is set behind its rows; `start 1000` gives 1000 above rows with small keys; a key of text or uuid, or of two columns, gets the question of the `todo` in place of a statement that cannot work. Left are two rare ones, both red in `mig test` and not at a host: a sequence that goes down (`increment -1`), and one with a `maxvalue`, where the largest bigint of the row of the baseline is out of bounds.
