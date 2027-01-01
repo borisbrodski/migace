@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: c956427
 spec: T10
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # A `@ManyToOne` becomes a `@ManyToMany`: every link is lost, without a `todo`

@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 1be5f25
 spec: T12
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # The manual promises an index for a new `@ManyToOne`, and there is none

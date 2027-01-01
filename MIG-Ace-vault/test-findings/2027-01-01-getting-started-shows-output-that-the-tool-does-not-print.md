@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 1be5f25
 spec: T12
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # *Getting started* and *Generated snippets*: the output blocks are not what the tool prints, and a promised message does not exist

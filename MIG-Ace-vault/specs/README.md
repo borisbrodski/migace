@@ -11,15 +11,16 @@ A spec contains: goal, non-goals, the notes it builds on, numbered acceptance cr
 
 ## The order for the next session
 
-**The order from the morning of 1 January 2027,** after the [review and the fifth batch](../journal/2027-01-01-review-of-the-coder-and-the-fifth-batch.md). No question waits for the owner: 172 to 180 are answered. What loses a value or breaks an upgrade comes before the editors.
+**The order from midday of 1 January 2027,** after the [sixth batch](../journal/2027-01-01-the-sixth-batch-sorted.md). The questions 181 to 189 are answered there. Three wait for the owner: 190 (where `mig compile` gets the description from), 191 (the coverage rule) and 192 (a made-up row of a baseline); each criterion that waits says so. When you repair a finding of the tester at once, set its `status:` line to `corrected` in the same commit.
 
-1. **The workflow is red:** [M7.39](m7-39-the-fifth-batch-what-two-versions-write.md)-AC-18, before anything else.
-2. M7.39, part one and AC-19 with [M7.38](m7-38-the-history-of-a-build.md)-AC-06: the rename in two phases (two renames in one upgrade, a value that is equal and not the same, a partitioned table), and an older build on a database of a release.
-3. M7.39, parts two to four: the time zone of a run, `batch` by a UUID, what the proof does not ask, `using`, and a new sequence for old rows.
-4. [M7.29](m7-29-the-schema-a-database-should-have.md): the rest, with AC-18 to AC-24.
-5. What is left of [M7.32](m7-32-the-third-test-round-what-breaks-and-what-disturbs.md), [M7.35](m7-35-two-versions-of-a-hibernate-application.md), parts three to six, [M7.33](m7-33-what-a-run-says.md) and [M7.34](m7-34-mig-make-and-the-first-baseline.md).
-6. [M7.36](m7-36-a-rename-that-changes-the-type.md), [M7.37](m7-37-a-change-that-lets-a-database-hold-more.md) and the rest of M7.38: the three decisions of the night of 31 December.
-7. The editors: [M8.7](m8-7-branches-and-several-projects.md), which is begun, [M8.3](m8-3-intellij-idea.md), [M8.4](m8-4-eclipse.md), [M8.6](m8-6-neovim.md); then what is open of before.
+1. [M7.40](m7-40-the-sixth-batch-values-that-go-without-a-word.md): values that go without a word. In its order: a file that is not UTF-8; two things that are one; values that move; a script that is sent twice; two histories (with [M7.38](m7-38-the-history-of-a-build.md)-AC-07); `using` in a rolling upgrade; the sequence and the rows of the proof.
+2. [M8.8](m8-8-the-editor-after-its-first-day.md)-AC-01: the names behind a rename in a project with rolling upgrades. Small, and it switches the names off for a whole project.
+3. [M7.41](m7-41-what-the-model-does-not-know.md): the options of a constraint and of an index, the identity, casts, comments, a view and a table of one name, partitions said aloud.
+4. [M7.29](m7-29-the-schema-a-database-should-have.md): the procedure (AC-05) and what does not wait for question 190.
+5. What is left of [M7.39](m7-39-the-fifth-batch-what-two-versions-write.md), [M7.35](m7-35-two-versions-of-a-hibernate-application.md), [M7.33](m7-33-what-a-run-says.md), [M7.34](m7-34-mig-make-and-the-first-baseline.md) and [M7.32](m7-32-the-third-test-round-what-breaks-and-what-disturbs.md).
+6. [M7.36](m7-36-a-rename-that-changes-the-type.md) and [M7.37](m7-37-a-change-that-lets-a-database-hold-more.md): 51 of the 59 changes that have no way in a rolling upgrade today are changes of a type.
+7. [M7.42](m7-42-what-the-pages-promise.md): what the pages promise.
+8. The editors: the rest of M8.8 and of [M8.7](m8-7-branches-and-several-projects.md), then [M8.3](m8-3-intellij-idea.md), [M8.4](m8-4-eclipse.md), [M8.6](m8-6-neovim.md).
 
 **The order of the morning of 31 December, for a long session while the tester works beside you on another computer.** The review is not there in between, so nothing here waits for an answer but the one point that says so.
 

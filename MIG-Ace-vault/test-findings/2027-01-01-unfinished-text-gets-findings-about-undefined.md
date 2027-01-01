@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 39281aa (product as of c956427)
 spec: T13
 severity: rough
-status: new
+status: in a spec
 ---
 
 # While somebody types, findings speak of "undefined" or show an exception of the program

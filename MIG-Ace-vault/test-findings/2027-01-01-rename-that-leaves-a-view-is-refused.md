@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: a3dfa99
 spec: T10
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A table that gets a new name and leaves a view under the old one is refused, in the snippet that `mig make` wrote

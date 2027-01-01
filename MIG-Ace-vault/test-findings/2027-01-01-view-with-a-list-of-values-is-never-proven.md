@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 1be5f25
 spec: T11
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A view with `status in ('OPEN', 'PAID')` on a `varchar` column: the first baseline of the project cannot be proven, and nothing helps

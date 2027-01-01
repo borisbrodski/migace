@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: a3dfa99
 spec: T13
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # A `do` block whose loop meets no row is proven, also with a column that does not exist

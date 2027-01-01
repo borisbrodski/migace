@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 1be5f25
 spec: T10
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # From one table to joined tables: the copy that `mig make` proposes makes every payment a card and cash, and the kind is dropped before

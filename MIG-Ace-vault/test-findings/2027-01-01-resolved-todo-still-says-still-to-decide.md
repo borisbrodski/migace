@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: a455563 (product as of a455563)
 spec: T5
 severity: misleads
-status: new
+status: corrected
 ---
 
 # A resolved `todo` leaves "Still to decide" in the script that the customer reads

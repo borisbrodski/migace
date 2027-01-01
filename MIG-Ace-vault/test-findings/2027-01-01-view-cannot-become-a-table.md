@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: a3dfa99
 spec: T10
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A view cannot become a table of the same name, not in one release and not in two

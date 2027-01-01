@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 65f7e88 (product as of c956427)
 spec: T13
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # After a checkout that the editor does not report, old findings stay, also when the snippet is saved or opened again

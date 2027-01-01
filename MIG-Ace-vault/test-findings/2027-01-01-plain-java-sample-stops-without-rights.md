@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 23414e6
 spec: T12
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # The sample in plain Java, by its README, ends with a stack trace: nothing says that the application's user needs rights

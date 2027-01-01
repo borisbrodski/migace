@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 1be5f25
 spec: T10, T12
 severity: disturbs a running application
-status: new
+status: in a spec
 ---
 
 # A table that goes stops the deletes of the new version until `finish`

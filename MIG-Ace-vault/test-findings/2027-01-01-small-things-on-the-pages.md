@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 23414e6
 spec: T12
 severity: rough
-status: new
+status: in a spec
 ---
 
 # Small things on the pages that are not so today

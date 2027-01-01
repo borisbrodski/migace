@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 1be5f25
 spec: T10
 severity: stops a developer
-status: new
+status: corrected
 ---
 
 # A computed column loses the parentheses around its expression: `generated always as upper(name) stored`

@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 6687ce2 (product as of c956427)
 spec: T10
 severity: breaks an upgrade
-status: new
+status: in a spec
 ---
 
 # The copy of a moved column stops `start` when the running version deletes a row meanwhile

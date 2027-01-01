@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 6687ce2 (product as of c956427)
 spec: T12
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # Five pages promise checks that do not exist, and show output that no command prints

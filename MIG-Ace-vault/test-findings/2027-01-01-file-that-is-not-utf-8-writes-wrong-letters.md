@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 7595528 (product as of b268470)
 spec: T5
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # A file that is not UTF-8 is read all the same: "Müller" becomes "M�ller" in the database of the customer, and all is proven

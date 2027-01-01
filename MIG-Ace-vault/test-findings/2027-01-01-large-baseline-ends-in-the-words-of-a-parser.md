@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 031ded4 (product as of b268470)
 spec: T5
 severity: rough
-status: new
+status: in a spec
 ---
 
 # A baseline of 500 MB ends in the words of a parser, which do not say what to do

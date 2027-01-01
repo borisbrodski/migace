@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 24df3e3 (product as of 204df6e)
 spec: T11
 severity: disturbs a running application
-status: new
+status: in a spec
 ---
 
 # The script of another product says "Nothing to do" in a database that is not its own, and the owner does not start any more

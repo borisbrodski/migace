@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: a455563 (product as of a455563)
 spec: T5
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A comment on a view that is there already has no way into a release

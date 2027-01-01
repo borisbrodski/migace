@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: a3dfa99
 spec: T12
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # Thirteen kinds of comment reach a fresh install and no upgrade, and the proof does not say so

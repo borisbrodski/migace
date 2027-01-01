@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 6687ce2 (product as of c956427)
 spec: T12
 severity: misleads
-status: new
+status: corrected
 ---
 
 # On a database at the first release, `check` does not say that the application is newer

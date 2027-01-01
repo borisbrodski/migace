@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 1be5f25
 spec: T10
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # An entity moves to another schema: `mig make` drops the table with its rows, writes nothing for the new one, and all is proven

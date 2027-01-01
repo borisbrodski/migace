@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: a455563 (product as of a455563)
 spec: T5
 severity: rough
-status: new
+status: corrected
 ---
 
 # A column of the type `"char"` becomes `character(1)`

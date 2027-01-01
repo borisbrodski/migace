@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 4cb41ac (product as of d26ea15)
 spec: T11
 severity: breaks an upgrade
-status: new
+status: corrected
 ---
 
 # `postgresql.time-zone: US/Eastern` is proven, and no official image of PostgreSQL knows it

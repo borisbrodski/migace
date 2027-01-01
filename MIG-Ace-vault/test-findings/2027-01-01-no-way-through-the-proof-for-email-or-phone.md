@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: ba7c559 (product as of f840ad9)
 spec: T5
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A table with a check such as "email or phone" cannot be changed any more: no test row satisfies the coverage rule

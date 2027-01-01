@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 46cdf25
 spec: T9
 severity: breaks an upgrade
-status: new
+status: corrected
 ---
 
 # The part that sets a new sequence behind the rows stops the upgrade where the highest key is 0 or below

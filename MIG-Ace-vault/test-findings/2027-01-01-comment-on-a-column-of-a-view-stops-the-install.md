@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: a455563 (product as of a455563)
 spec: T5
 severity: stops a developer
-status: new
+status: corrected
 ---
 
 # A comment on a column of a view stops the install

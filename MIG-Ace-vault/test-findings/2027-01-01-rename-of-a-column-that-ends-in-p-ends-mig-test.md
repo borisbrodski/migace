@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 1be5f25
 spec: T10
 severity: stops a developer
-status: new
+status: corrected
 ---
 
 # `mig test` ends with an error of MIG-Ace itself when a renamed column ends in `p`: zip, shop, step

@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 23414e6
 spec: T12, T8
 severity: breaks an upgrade
-status: new
+status: in a spec
 ---
 
 # A script that is sent a second time takes back that a snippet is complete; after the next `mig archive` the database is "too old", and the way out that the message names leads nowhere

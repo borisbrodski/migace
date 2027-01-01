@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 9ad59eb
 spec: T12, M7.39
 severity: disturbs a running application
-status: new
+status: in a spec
 ---
 
 # No build warns of a statement that blocks a table, and `using` is a way past the refusal of a type change in a rolling upgrade

@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 4714beb (product as of c956427)
 spec: T13
 severity: stops a developer
-status: new
+status: corrected
 ---
 
 # The language server ends at `migration:` without a name, which is how every snippet begins

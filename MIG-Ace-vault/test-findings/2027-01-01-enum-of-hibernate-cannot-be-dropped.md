@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 1be5f25
 spec: T10
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # An enum of the database that Hibernate made cannot be dropped: its two casts hold it

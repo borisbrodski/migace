@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 4cb41ac (product as of d26ea15)
 spec: T13
 severity: misleads
-status: new
+status: corrected
 ---
 
 # The quick fix for a foreign key drops `on delete cascade`, and the warning calls it "the same result"

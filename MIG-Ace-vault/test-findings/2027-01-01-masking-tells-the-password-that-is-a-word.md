@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 23414e6
 spec: T12
 severity: rough
-status: new
+status: in a spec
 ---
 
 # A password that is a word of the message is replaced in the message, which hides the name of the database and tells the password

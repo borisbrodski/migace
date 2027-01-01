@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 7595528 (product as of b268470)
 spec: T5
 severity: rough
-status: new
+status: in a spec
 ---
 
 # States of a project: small things

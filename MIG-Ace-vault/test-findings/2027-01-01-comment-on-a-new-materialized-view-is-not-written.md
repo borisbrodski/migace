@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: c956427
 spec: T5
 severity: stops a developer
-status: new
+status: corrected
 ---
 
 # The comment on a new materialized view is not written, and `mig make` calls it its own defect

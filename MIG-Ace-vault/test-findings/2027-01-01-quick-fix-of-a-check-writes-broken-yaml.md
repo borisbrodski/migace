@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 4cb41ac (product as of d26ea15)
 spec: T13
 severity: rough
-status: new
+status: in a spec
 ---
 
 # The quick fix for a check writes YAML that cannot be read, when the condition has a colon, a `#` or begins with a quote

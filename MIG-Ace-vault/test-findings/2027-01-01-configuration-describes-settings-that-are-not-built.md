@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 4cb41ac (product as of d26ea15)
 spec: T12
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # *Configuration* describes six settings that are not built, and its example of `migace.yaml` stops every command

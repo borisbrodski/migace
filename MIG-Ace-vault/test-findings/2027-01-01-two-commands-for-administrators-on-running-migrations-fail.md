@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 23414e6
 spec: T12
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # *Running migrations*: the check of the digest says that an untouched script was changed, and the query on the ledger fails

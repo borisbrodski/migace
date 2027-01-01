@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 1be5f25
 spec: T10
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # The copy that a `todo` proposes reads a column that an earlier part has dropped

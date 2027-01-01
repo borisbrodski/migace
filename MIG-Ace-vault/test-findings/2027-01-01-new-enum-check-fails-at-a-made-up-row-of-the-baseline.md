@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 6687ce2 (product as of c956427)
 spec: T10
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # From Hibernate 5 to 7, every enum stops `mig test` at a row that MIG-Ace made up itself

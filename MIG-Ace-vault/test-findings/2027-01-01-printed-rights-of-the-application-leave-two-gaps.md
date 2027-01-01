@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 6687ce2 (product as of c956427)
 spec: T12
 severity: rough
-status: new
+status: in a spec
 ---
 
 # The rights for a second user: the printed statements miss the tables that are there, and give too much on the ledger

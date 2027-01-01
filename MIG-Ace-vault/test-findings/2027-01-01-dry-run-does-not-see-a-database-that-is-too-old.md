@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 23414e6
 spec: T12, T8
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # `status` and a dry run say "1 part would run" on a database that the run refuses as too old

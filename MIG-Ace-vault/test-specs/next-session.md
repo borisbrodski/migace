@@ -57,10 +57,26 @@ T7 in the cluster with the mock application of each release, and the loop of T9,
 - Between builds that are no releases, the history of git decides (172).
 - The proof does not look for a copy that loses values where no column goes; that question comes back after the prototype (180). So such a loss is still a finding when you meet one, and it goes to that list.
 
+## After midday of 1 January 2027
+
+Your fifty-nine findings of the morning are sorted; the [journal](../journal/2027-01-01-the-sixth-batch-sorted.md) says where each went. The table of T10 is the answer that the owner asked for, and the review quotes it as it stands.
+
+**What to play next, in this order:**
+
+1. **The fifteen that the coder repaired at once** (status `corrected`), each from its scenario.
+2. **T10, the lines with a finding:** 14 with the application stopped and 40 in a rolling upgrade. When the status of a finding changes, play every line that named it, and keep the table current: the table at the end of each day is what the owner reads.
+3. **T10, what is not in it yet:** the pairs of changes that a developer makes together, and two changes of one column in two releases that a customer takes in one upgrade. Your two renames came from there.
+4. **T7 in the cluster** with the mock application of each release, which is still open, and **T11** as the coder builds M7.29, M7.36, M7.37 and M7.38.
+5. **T12 and T13 again** when M7.42 and M8.8 are built.
+6. **The loop of T9.**
+
+**Two kinds of finding are worth the most, and both came from you:** a value that is gone or wrong with "Proven" (a naming strategy, a link that moves, a large object, a file in another encoding), and a change that an ordinary team makes and that has no way at all. For the second kind, say in the finding how many lines of the table of T10 it closes.
+
 ## What is with the coder, and what is corrected
 
-- **Corrected, try again once from the scenario of the finding, and play around it as T11 says:** the refusal "too old"; the release with a `changed` line; the new reference column; the deadlocks; `status` through a pooler; the rights on a renamed column; `start` behind a report; the dry run after an archive; the runner after a failed run with phases, and the old script without phases; the split that loses values, and the condition on a dropped column; the first baseline at an enum and at a lob; the check that a dump rewrites. You have tried M7.32 up to AC-17 already.
-- **With the coder, do not test again until the status says `corrected`:** every finding with the status `in a spec`: your ten of the evening (M7.39), and what is left of M7.33, M7.34 and M7.35.
+- **Corrected, try again once from the scenario of the finding:** every finding with `status: corrected` that has no line "Tried again" for the commit of its repair.
+- **With the coder, do not test again until the status says `corrected`:** every finding with the status `in a spec`: the specs M7.40, M7.41, M7.42 and M8.8 for this morning's, M7.39 for those of the evening before, and what is left of M7.33, M7.34 and M7.35.
+- **With the owner:** where `mig compile` gets the description of the schema from (190), the coverage rule and a check over two columns (191), and a made-up row of a baseline that a new check refuses (192).
 
 ## Three things about findings
 
