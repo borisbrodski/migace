@@ -68,3 +68,4 @@ Do not group findings. Do not leave one out because another one is worse.
 | [T11 What is new, to break when it is built](t11-what-is-new.md) | The check of the schema, the rename with a conversion, the guards of a wider rule, the history of a build, and the corrections of the last days. |
 | [T12 The manual, followed to the letter](t12-the-manual-to-the-letter.md) | Both paths of the website, every block typed, on a computer that has nothing. |
 | [T13 The editors](t13-the-editors.md) | A day of work in VS Code, branches and several projects, and each other editor when it is built. |
+| [T14 Other people's projects](t14-other-people-s-projects.md) | Open source projects from small to large, filled through their own API and ported to MIG-Ace: what goes wrong, which tools are missing, and one of them for the showcase of the website. Asked for by the owner on 1 January 2027; after everything else. |
