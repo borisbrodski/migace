@@ -4,7 +4,7 @@
   "edits": [
     [
       "      do: alter table customer alter column amount type .*$",
-      "      native:\n        postgresql: alter table customer alter column amount type integer using (case when amount ~ '^[0-9]{1,9}$' then amount::int end)"
+      "      native:\n        postgresql: alter table customer alter column amount type integer using (case when amount ~ '^[0-9]{1,9}$$' then amount::int end)"
     ]
   ],
   "values": {

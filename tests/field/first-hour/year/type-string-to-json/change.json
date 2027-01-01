@@ -3,7 +3,7 @@
   "edits": [
     [
       "      do: alter table customer alter column amount type .*$",
-      "      native:\n        postgresql: alter table customer alter column amount type jsonb using jsonb_build_array(amount)"
+      "      native:\n        postgresql: alter table customer alter column amount type jsonb using case when amount is not null then jsonb_build_array(amount) end"
     ]
   ],
   "expect": {

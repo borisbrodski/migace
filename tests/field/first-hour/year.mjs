@@ -110,7 +110,7 @@ const finishAt = (files, part) => {
 function expected(log, change, reader) {
     const rows = new Map(), same = change.same ?? {}, other = Object.fromEntries(Object.entries(same).map(([from, to]) => [to, from]));
     const names = (who, entity, field) => { if (who === reader) { return [entity, field]; } const map = reader === 'new' ? same : other, to = map[`${entity}.${field}`]; if (to !== undefined) { return to.split(/\.(.*)/s); } return [map[entity] ?? entity, field]; };
-    const turn = (who, entity, field, value) => { const code = who === reader || value === null ? undefined : (reader === 'new' ? change.expect : change.back)?.[`${entity}.${field}`]; return code === undefined ? value : new Function('v', `return ${code}`)(value); };
+    const turn = (who, entity, field, value) => { const code = who === reader ? undefined : (reader === 'new' ? change.expect : change.back)?.[`${entity}.${field}`]; return code === undefined || value === null && !code.includes('??') ? value : new Function('v', `return ${code}`)(value); };
     for (const each of [...log].sort((a, b) => a.t - b.t)) {
         const key = `${names(each.who, each.e, '')[0]}#${each.id}`;
         if (each.op === 'delete') { rows.set(key, 'deleted'); continue; }
@@ -121,7 +121,8 @@ function expected(log, change, reader) {
     return rows;
 }
 const number = text => text !== null && /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : undefined;
-const alike = (a, b) => a === b || number(a ?? null) !== undefined && number(a) === number(b ?? null);
+/** A collection without elements is saved as nothing and read as an empty one. */
+const alike = (a, b) => a === b || (a ?? '[]') === '[]' && (b ?? '[]') === '[]' || number(a ?? null) !== undefined && number(a) === number(b ?? null);
 /** The values that are not where the reader looks, one line for each field with the first example. */
 function compare(log, change, reader, read) {
     const rows = expected(log, change, reader), seen = new Map(read.map(each => [`${each.e}#${each.id}`, each.v])), wrong = new Map(); let values = 0;

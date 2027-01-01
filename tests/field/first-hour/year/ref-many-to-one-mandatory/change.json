@@ -4,6 +4,6 @@
     "book.author_id": "(select min(id) from author)"
   },
   "expect": {
-    "Book.author": "v ?? undefined"
+    "Book.author": "v ?? '#1'"
   }
 }

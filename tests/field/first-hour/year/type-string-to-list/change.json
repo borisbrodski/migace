@@ -2,8 +2,8 @@
   "doc": "A String becomes an array of them.",
   "edits": [
     [
-      "      do: alter table customer alter column amount type .*$",
-      "      native:\n        postgresql: alter table customer alter column amount type varchar(255)[] using array[amount]"
+      "        postgresql: alter table customer alter column amount type .*$",
+      "        postgresql: alter table customer alter column amount type varchar(255)[] using case when amount is not null then array[amount] end"
     ]
   ],
   "expect": {

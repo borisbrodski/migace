@@ -5,8 +5,7 @@
   },
   "copies": {
     "book-tags-drop-table": [
-      "insert into book_labels (book_id, labels) select book_id, tags from book_tags"
+      "insert into book_labels (book_id, labels) select book_id, tags from book_tags on conflict do nothing"
     ]
-  },
-  "onceOnly": true
+  }
 }

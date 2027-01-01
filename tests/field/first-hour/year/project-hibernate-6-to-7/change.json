@@ -1,7 +1,4 @@
 {
   "doc": "From Hibernate 6.6 to 7, the classes stay.",
-  "hibernateBefore": "CP6",
-  "expect": {
-    "Book.tags": "v ?? []"
-  }
+  "hibernateBefore": "CP6"
 }
