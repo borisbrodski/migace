@@ -7,7 +7,7 @@ severity: misleads
 status: new
 ---
 
-# Twelve kinds of comment reach a fresh install and no upgrade, and the proof does not say so
+# Thirteen kinds of comment reach a fresh install and no upgrade, and the proof does not say so
 
 ## What I did
 
@@ -32,7 +32,7 @@ The fresh install has all 21. The upgraded database has three: the table, the co
 | an index, a check, a unique constraint, a foreign key, a primary key | missing | nothing |
 | a sequence, an enum, a domain, extended statistics | missing | nothing |
 
-With only comments of the last four rows, the proof is green and the two databases differ.
+A release with only the thirteen comments of the last five rows was played too. `mig make`: "Nothing to generate: the snippets reach schema/." `mig test`: "compared: A = B", "Proven with 1 baseline."
 
 ## How often
 
