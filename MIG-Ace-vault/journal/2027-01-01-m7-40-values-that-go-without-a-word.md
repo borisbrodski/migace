@@ -100,3 +100,15 @@ Page: *Generated snippets* has a row for each of the two kinds. Breaks: `tools/b
 **Not done:** MigQL did not get the clause. It is PostgreSQL's alone, and whether the language takes it is a matter of its own; the native part is what the finding proposes. The wait of a delete behind a long copy is not measured.
 
 Breaks: `tools/break-series/breaks/m7-40-a-copy-while-the-application-deletes.json`, six, all noticed.
+
+## Part three: a large object is not its number (AC-09)
+
+[Finding](../test-findings/2027-01-01-lob-to-text-keeps-the-number-and-is-proven.md): `@Lob String` became a text. PostgreSQL casts an `oid` as a number, so each text was replaced by the number of its large object, and that was proven; the conversion that reads the content failed in the proof, because the generated row had the number 1, which names no object.
+
+- **The generated row.** A generated value of a column of the type `oid` is a real large object whose content is the name of the column, `lo_from_bytea(0, convert_to('<column>', 'UTF8'))`, one of its own for each row and column (`plainValue` in `databases/postgresql/src/test-rows.ts`). It stays through the dump and the load of a baseline, which a test holds with the database in memory.
+- **`mig make`.** For a change of the type from or to `oid` the part is native SQL with the conversion (`largeObjectConversion` in `cli/src/make/parts.ts`): `convert_from(lo_get(c), 'UTF8')` into a text, `lo_get(c)` into bytes, `lo_from_bytea(0, …)` the other way. It always has the `todo` "Say whether … holds large objects", which says what stands in such a column and what the cast would do; the question for a conversion is not asked. A column that holds plain numbers gets its `using` taken away by the person.
+- **Another type than a text or bytes,** such as `bigint`, keeps the question of every change of a type: there the number is what is meant.
+
+**A baseline that exists** has the number 1 in its `oid` columns, as `mig baseline` wrote it before. The conversion stops there with "large object 1 does not exist", which the `todo` names; such a baseline is made again or gets a row of its own.
+
+Page: *Generated snippets* has the row of the `todo`. Breaks: `tools/break-series/breaks/m7-40-a-large-object.json`, eight, all noticed.

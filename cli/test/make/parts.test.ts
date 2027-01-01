@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest';
 import type { Change } from '../../src/make/changes.js';
 import { ADMINISTRATOR_TEXTS } from '@openbrod/migace-migql';
 import { type GeneratedPart, partsOf, type Questions } from '../../src/make/parts.js';
+import { postgresqlType } from '../../src/make/sql.js';
+import { TODO } from '../../src/make/todos.js';
 import { column, CUSTOMER, ID, model, table } from './models.js';
 
 /** Questions that the test answers; a question without an answer gets none, as without a terminal. */
@@ -34,6 +36,47 @@ const REVIEW = table('review', [ID, column('book_id', 'bigint', undefined, { nul
     checks: [{ name: 'review_stars_check', expression: '((stars >= 1) AND (stars <= 5))' }],
     foreignKeys: [{ name: 'fk_review_book', columns: ['book_id'], target: 'book', targetColumns: ['id'], onUpdate: 'no action', onDelete: 'cascade' }],
     indexes: [{ name: 'ix_review_book', unique: false, method: 'btree', columns: ['book_id'] }],
+});
+
+// M7.40-AC-09
+describe('A column of the type oid whose type changes', () => {
+    const lob = (to: ReturnType<typeof column>, from = column('notes', 'oid')): Change => ({ kind: 'change-type', table: 'customer', column: 'notes', from, to, wider: false });
+    const partOf = async (change: Change, questions = answers()) => (await partsFor([change], questions))[0];
+
+    test.each([
+        ['a text', column('notes', 'character varying', '4000'), "alter table customer alter column notes type character varying(4000) using convert_from(lo_get(notes), 'UTF8')"],
+        ['a text without a length', column('notes', 'text'), "alter table customer alter column notes type text using convert_from(lo_get(notes), 'UTF8')"],
+        ['bytes', column('notes', 'bytea'), 'alter table customer alter column notes type bytea using lo_get(notes)'],
+    ])('to %s reads the content of the large object, in a native part with a todo, and is never the plain cast', async (_, to, statement) => {
+        const part = await partOf(lob(to));
+
+        expect(part.body).toEqual({ native: statement });
+        expect(part.todo).toBe(TODO.largeObject.text('customer', 'notes', 'oid', postgresqlType(to)));
+    });
+
+    test.each([
+        ['a text', column('notes', 'text'), "alter table customer alter column notes type oid using lo_from_bytea(0, convert_to(notes, 'UTF8'))"],
+        ['bytes', column('notes', 'bytea'), 'alter table customer alter column notes type oid using lo_from_bytea(0, notes)'],
+    ])('from %s writes a large object for each value', async (_, from, statement) => {
+        const part = await partOf(lob(column('notes', 'oid'), from));
+
+        expect(part.body).toEqual({ native: statement });
+        expect(part.todo).toBe(TODO.largeObject.text('customer', 'notes', postgresqlType(from), 'oid'));
+    });
+
+    test('is a todo for a person also where somebody answers the question for a conversion, which is not asked', async () => {
+        let asked = 0;
+        const part = await partOf(lob(column('notes', 'text')), { ...answers(), conversion: async () => { asked++; return ''; } });
+
+        expect(asked).toBe(0);
+        expect(part.todo).toContain('Say whether customer.notes holds large objects.');
+    });
+
+    test('to a type that is neither a text nor bytes keeps the question of every change of a type: a number stays a number', async () => {
+        const part = await partOf(lob(column('notes', 'bigint')));
+
+        expect(part.todo).toBe(TODO.type.text('customer', 'notes', 'oid', 'bigint'));
+    });
 });
 
 // M6.1-AC-05

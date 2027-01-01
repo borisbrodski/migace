@@ -398,8 +398,9 @@ function plainValue(column: ColumnFacts, table: string, fill: 'all' | 'required'
         case 'bytea': return typed('\\x00');
         // The type of one byte of PostgreSQL's catalogs, which is written "char": a letter.
         case 'char': return typed(String.fromCharCode(97 + (unique ? count % 26 : 0)));
-        // A large object, as Hibernate maps a @Lob: the column holds its number, and nothing checks that the object exists.
-        case 'oid': return typed(String(unique ? 4_000_000_000 - count : 1));
+        // A real large object, as Hibernate writes one for a @Lob: a number that names none is proven by a cast that keeps the
+        // number and loses the content, and stops the conversion that reads it. Each call makes an object of its own.
+        case 'oid': return `lo_from_bytea(0, convert_to(${literal(column.name)}, 'UTF8'))`;
         default:
             throw new RowRefused(`The column ${column.name} of ${table} has the type ${column.type}, for which no value is generated. Give a value in the entry.`);
     }

@@ -1,0 +1,53 @@
+{
+    "command": "cd cli && npx vitest run test/make/parts.test.ts test/make/todos.test.ts && cd ../databases/postgresql && npx vitest run test/test-rows.test.ts",
+    "breaks": [
+        {
+            "name": "lob: the generated value of an oid column is a number that names no large object",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "case 'oid': return `lo_from_bytea(0, convert_to(${literal(column.name)}, 'UTF8'))`;",
+            "replacement": "case 'oid': return typed('1');"
+        },
+        {
+            "name": "lob: the large object of a generated row is empty",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "case 'oid': return `lo_from_bytea(0, convert_to(${literal(column.name)}, 'UTF8'))`;",
+            "replacement": "case 'oid': return `lo_from_bytea(0, ''::bytea)`;"
+        },
+        {
+            "name": "lob: a change of the type of an oid column is the plain cast",
+            "file": "cli/src/make/parts.ts",
+            "text": "    if (content !== undefined) {",
+            "replacement": "    if (false) {"
+        },
+        {
+            "name": "lob: the conversion of a large object has no todo",
+            "file": "cli/src/make/parts.ts",
+            "text": "return [{ ...part, ...needs, todo: TODO.largeObject.text(owner, column, postgresqlType(from), postgresqlType(to)) }];",
+            "replacement": "return [{ ...part, ...needs }];"
+        },
+        {
+            "name": "lob: bytes are read as a text",
+            "file": "cli/src/make/parts.ts",
+            "text": " : to === 'bytea' ? `lo_get(${column})` : undefined;",
+            "replacement": " : to === 'bytea' ? `convert_from(lo_get(${column}), 'UTF8')` : undefined;"
+        },
+        {
+            "name": "lob: a number is read as the content of a large object",
+            "file": "cli/src/make/parts.ts",
+            "text": " : to === 'bytea' ? `lo_get(${column})` : undefined;",
+            "replacement": " : `lo_get(${column})`;"
+        },
+        {
+            "name": "lob: a text that becomes an oid is not written as a large object",
+            "file": "cli/src/make/parts.ts",
+            "text": "    if (to === 'oid') {",
+            "replacement": "    if (false) {"
+        },
+        {
+            "name": "lob: bytes that become an oid are written as a text",
+            "file": "cli/src/make/parts.ts",
+            "text": " : from === 'bytea' ? `lo_from_bytea(0, ${column})` : undefined;",
+            "replacement": " : from === 'bytea' ? `lo_from_bytea(0, convert_to(${column}, 'UTF8'))` : undefined;"
+        }
+    ]
+}

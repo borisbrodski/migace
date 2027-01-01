@@ -112,7 +112,7 @@
         {
             "name": "generator: a large object has no value",
             "file": "databases/postgresql/src/test-rows.ts",
-            "text": "        case 'oid': return typed(String(unique ? 4_000_000_000 - count : 1));\n",
+            "text": "        case 'oid': return `lo_from_bytea(0, convert_to(${literal(column.name)}, 'UTF8'))`;\n",
             "replacement": ""
         },
         {

@@ -40,6 +40,13 @@ export const TODO = {
         starts: 'Confirm the new type of',
         text: (owner: string, column: string, from: string, to: string) => `Confirm the new type of ${owner}.${column}, ${from} to ${to}, or give the conversion behind the type, as "using <expression>"`,
     },
+    largeObject: {
+        starts: 'Say whether',
+        /** The text has no colon with a space behind it, so that it stands on one line of YAML. */
+        text: (owner: string, column: string, from: string, to: string) => `Say whether ${owner}.${column} holds large objects. A column of the type oid holds the number of a large object where Hibernate wrote a field with Lob, `
+            + `and a cast from ${from} to ${to} would keep the number and lose the content. The statement ${from === 'oid' ? 'reads the content with lo_get' : 'writes a large object for each value with lo_from_bytea'}, `
+            + `as UTF-8 for a text${from === 'oid' ? '; a number that names no large object stops it' : ''}. Take this todo away if that is right. If the column holds plain numbers, take the using away`,
+    },
     computed: {
         starts: 'PostgreSQL cannot change in place how',
         text: (table: string, column: string, generated: string | undefined) =>

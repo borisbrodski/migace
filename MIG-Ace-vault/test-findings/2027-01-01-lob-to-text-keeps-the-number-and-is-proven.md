@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 1be5f25
 spec: T10
 severity: loses or damages data
-status: in a spec
+status: corrected
 ---
 
 # `@Lob String` becomes an ordinary text: each text is replaced by a number, and that is proven, while the right conversion is not

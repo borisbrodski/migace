@@ -572,12 +572,31 @@ async function alterColumn(owner: string, column: string, what: string, change: 
 
 /** The two types of a moment: one that is written without a zone, and one that is a moment everywhere. */
 const ZONED = ['timestamp without time zone', 'timestamp with time zone'];
+const TEXTS = ['character varying', 'character', 'text'];
+
+/** The expression that reads the content of a large object into a text or bytes, or writes one from them; nothing for other types. */
+function largeObjectConversion(column: string, from: string, to: string): string | undefined {
+    if (from === 'oid') {
+        return TEXTS.includes(to) ? `convert_from(lo_get(${column}), 'UTF8')` : to === 'bytea' ? `lo_get(${column})` : undefined;
+    }
+    if (to === 'oid') {
+        return TEXTS.includes(from) ? `lo_from_bytea(0, convert_to(${column}, 'UTF8'))` : from === 'bytea' ? `lo_from_bytea(0, ${column})` : undefined;
+    }
+    return undefined;
+}
 
 async function changeType(change: Extract<Change, { kind: 'change-type' }>, questions: Questions): Promise<Draft[]> {
     const { table: owner, column, from, to } = change;
     const [migql, sql] = [`type ${migqlType(to) ?? postgresqlType(to)}`, `type ${postgresqlType(to)}`];
     const sentence = `Changes the type of the column ${owner}.${column} from ${postgresqlType(from)} to ${postgresqlType(to)}.`;
     const needs = { testTable: owner, requires: [KEY.column(owner, column), ...columnNeeds(to)] };
+    // A column of the type oid holds the numbers of large objects where Hibernate wrote a @Lob: the cast keeps the number
+    // and loses the content, and that is proven. The statement reads or writes the content, and a person confirms it.
+    const content = largeObjectConversion(name(column), from.type, to.type);
+    if (content !== undefined) {
+        const part = await alterColumn(owner, column, 'change-type', undefined, sentence, `${sql} using ${content}`);
+        return [{ ...part, ...needs, todo: TODO.largeObject.text(owner, column, postgresqlType(from), postgresqlType(to)) }];
+    }
     // Between a time without a zone and a time with one, PostgreSQL converts with the zone of the session, which is that
     // of whoever runs the script where nothing else is said. The statement names the zone in which the times were written.
     if (new Set([from.type, to.type]).size === 2 && [from.type, to.type].every(type => ZONED.includes(type))) {

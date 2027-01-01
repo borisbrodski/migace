@@ -38,6 +38,46 @@ describe('A row with fill: all', () => {
     });
 });
 
+// M7.40-AC-09: found by the tester on 1 January 2027. The generated number named no large object, so the conversion that reads
+// the content failed in the proof, and the cast that keeps the number and loses the text was proven.
+describe('A column of the type oid', () => {
+    const CONTENT = "select convert_from(lo_get(notes), 'UTF8') as notes, convert_from(lo_get(portrait), 'UTF8') as portrait from shop.customer order by id desc";
+
+    test('holds a real large object in a generated row, one of its own for each row and each column, whose content is the name of the column', async () => {
+        const target = await database('create table customer (id bigint primary key, notes oid, portrait oid not null)');
+        const writer = rowWriter(target, 'shop');
+
+        const first = await writer.insert(row('customer', 'all'));
+        const second = await writer.insert(row('customer', 'required'));
+
+        expect(await target.query(CONTENT)).toEqual([{ notes: 'notes', portrait: 'portrait' }, { notes: null, portrait: 'portrait' }]);
+        expect(new Set([first.notes, first.portrait, second.portrait]).size).toBe(3);
+    });
+
+    test('lets the conversion that mig make writes for such a column be proven: the text of the large object arrives, and the cast would leave a number', async () => {
+        const target = await database('create table customer (id bigint primary key, notes oid, portrait oid not null)');
+        await rowWriter(target, 'shop').insert(row('customer', 'all'));
+
+        await target.send("alter table shop.customer alter column notes type character varying(4000) using convert_from(lo_get(notes), 'UTF8')");
+        await target.send('alter table shop.customer alter column portrait type text');
+
+        const [converted] = await target.query('select notes, portrait from shop.customer');
+        expect(converted.notes).toBe('notes');
+        expect(converted.portrait).toMatch(/^\d+$/);
+    });
+
+    test('keeps its large objects when the database is dumped and loaded again, as a baseline is', async () => {
+        const target = await database('create table customer (id bigint primary key, notes oid, portrait oid not null)');
+        await rowWriter(target, 'shop').insert(row('customer', 'all'));
+
+        const again = await PGLITE.create();
+        opened.push(again);
+        await again.load(await target.dump());
+
+        expect(await again.query(CONTENT)).toEqual([{ notes: 'notes', portrait: 'portrait' }]);
+    });
+});
+
 describe('A column of a domain', () => {
     test('that does not allow empty values is mandatory: with fill: required it has a value too', async () => {
         const target = await database('create domain points as integer not null', 'create domain note as varchar(5)', 'create table customer (id bigint primary key, score points, remark note)');
