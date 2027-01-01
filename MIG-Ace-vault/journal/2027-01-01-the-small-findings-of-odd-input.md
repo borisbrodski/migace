@@ -28,3 +28,13 @@ The tester pushed the first findings of T10 in `84b9589` and `b88903e`. Four are
 - **A key of two columns that begins with a foreign key got two equal test rows** ([finding](../test-findings/2027-01-01-key-that-begins-with-a-foreign-key-gets-two-equal-test-rows.md)): the lines of an order, the history tables of Hibernate Envers. The generator made a key another one in each row by its first column, and a column of a foreign key takes the row that is there. It takes the first column of the key that refers to nothing now (`keyColumns` in `databases/postgresql/src/test-rows.ts`). A key of foreign keys alone is what `mig make` writes named rows for, since M7.28-AC-05, and is as before.
 
 Breaks: `tools/break-series/breaks/t5-the-small-findings-of-odd-input.json` and `t10-the-small-findings.json`, all noticed; one break of the second file showed a branch that nothing reached, which was taken out.
+
+# The Windows job of the workflow, the same day
+
+The full runs of `0892d39` to `1be5f25` were red on Windows alone, for three reasons, none of them a defect of the product:
+
+- **The coverage limit.** 99 % of the statements is the limit, Linux stands at 99.03 %, and Windows runs four statements fewer, so each new statement that no test runs shows there first. A local run of the coverage named the statements; tests were added for a project without a release in `mig compile`, for an upgrade that leaves no table to the search of the probe values, and for a block of code whose delimiter the code contains. The test for a computer without git, added before, covered nothing new on Windows.
+- **The folder of a temporary server** stayed in use when the watchdog removed it, and the watchdog ended with `EBUSY`. It tries for ten seconds on Windows now and names a folder that stays (`databases/postgresql/watchdog/server-watchdog.mjs`).
+- **`gives-way-on-server.test.ts`:** a second and a half was too short once for the second try of a portion. The test gives three seconds.
+
+The six findings that the tester pushed later that day are question 183.

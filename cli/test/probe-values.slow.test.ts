@@ -128,6 +128,16 @@ describe('The values that a proof writes into a column that goes', () => {
         expect(await probes.lost()).toEqual([]);
     });
 
+    test('an upgrade that leaves no table of its own is searched too: nothing arrived anywhere, and nothing is reported, because no value of before did', async () => {
+        const database = await databaseWith(ORDERS, 'create table mig_log (id bigint primary key, message text)');
+        const probes = await probeValues(database, 'public', 'mig_', SHIP_BY, all);
+        await probes.writeBetween();
+        await database.send('drop table orders');
+        await probes.afterPart('20270111-0900-orders, part drop');
+
+        expect(await probes.lost()).toEqual([]);
+    });
+
     test('the tables of the ledger are not searched, and a column whose row cannot be changed after the phase start is no finding', async () => {
         const database = await databaseWith(ORDERS, 'create table mig_log (id bigint primary key, message text)');
         const probes = await probeValues(database, 'public', 'mig_', SHIP_BY, all);

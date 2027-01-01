@@ -18,9 +18,16 @@ const [pgCtl, dataFolder, port] = process.argv.slice(2);
 const logFile = `${dataFolder}.log`;
 const options = `-p ${port} -c listen_addresses=127.0.0.1 -c unix_socket_directories= -c fsync=off`;
 
+// On Windows the folder of a server stays in use for a moment after the server has ended: the removal is tried again for
+// ten seconds there. A folder that stays is named and fails nothing; the watchdog has done its work when the server is stopped.
+const tries = { maxRetries: process.platform === 'win32' ? 50 : 10, retryDelay: 200 };
 const remove = () => {
-    fs.rmSync(dataFolder, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-    fs.rmSync(logFile, { force: true, maxRetries: 10, retryDelay: 200 });
+    try {
+        fs.rmSync(dataFolder, { recursive: true, force: true, ...tries });
+        fs.rmSync(logFile, { force: true, ...tries });
+    } catch (error) {
+        process.stderr.write(`The folder of the temporary server ${dataFolder} could not be removed: ${error.message}\n`);
+    }
 };
 const serverLog = () => fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '';
 

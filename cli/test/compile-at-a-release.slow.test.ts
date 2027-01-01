@@ -130,6 +130,16 @@ describe('mig compile at a release whose script it does not write', () => {
         expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
     });
 
+    test('says nothing in a project that has no release yet', async () => {
+        const git = new TestRepository();
+        git.write(inFolder('shop', FILES)).commit('A project');
+
+        const { code, stdout, stderr } = await mig(['compile'], { cwd: path.join(git.folder, 'shop'), env: git.env });
+
+        expect(stdout).toContain('  fingerprint s1:');
+        expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
+    });
+
     test('names the newest release: the one that no other release builds on', async () => {
         const { git, shop, compile } = await releasedProject();
         expect(await mig(['release', '1.0.1'], { cwd: shop, env: git.env })).toMatchObject({ code: 0 });

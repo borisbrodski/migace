@@ -531,6 +531,17 @@ describe('The name that an index or a constraint of a renamed column has between
     });
 });
 
+describe('A block of code that a rename sends as one statement', () => {
+    test('has a delimiter that its code does not contain: a column whose name holds the usual one gets the next', async () => {
+        const part = await partOf(['column-rename: { table: customer, from: "a$migace$b", to: email }'], { ha: true }) as { steps: Array<{ sql: string }> };
+
+        const first = part.steps[0].sql;
+        expect(first.startsWith('do $migace1$\n')).toBe(true);
+        expect(first.endsWith('\n$migace1$')).toBe(true);
+        expect(first).toContain('a$migace$b');
+    });
+});
+
 // M7.39-AC-01: each rename keeps its two columns the same with a trigger of its own. PostgreSQL fires the triggers of a
 // table in the order of their names, each once, and for a chain no order is right in both directions.
 describe('Two renames of one column that one rolling upgrade takes', () => {
