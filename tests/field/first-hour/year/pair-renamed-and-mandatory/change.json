@@ -25,8 +25,8 @@
       "  - customer-fill-email:\n      phase: finish\n      doc: $1"
     ],
     [
-      "^  - customer-set-not-null-email:\\n      doc: (.*)$",
-      "  - customer-set-not-null-email:\n      phase: finish\n      doc: $1"
+      "^  - customer-set-not-null-email:\\n      doc: (.*)\\n      column-set-not-null: .*$",
+      "  - customer-set-not-null-email:\n      phase: finish\n      doc: $1\n      column-set-not-null: { column: email, table: customer }"
     ],
     [
       "\\n  - customer-drop-column-mail:\\n(?:.*\\n)*?(?=\\n|testdata)",

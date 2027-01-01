@@ -1,0 +1,319 @@
+{
+ "kinds": {
+  "right": "right",
+  "nature": "by the change itself",
+  "finding": "finding",
+  "refused": "no way",
+  "unjudged": "not judged",
+  "open": "open"
+ },
+ "plain": [
+  [
+   "entity-audited(-field-added)?",
+   "finding",
+   "[[2027-01-01-key-that-begins-with-a-foreign-key-gets-two-equal-test-rows]]"
+  ],
+  [
+   "ref-elements-order-column-added",
+   "finding",
+   "[[2027-01-01-key-that-begins-with-a-foreign-key-gets-two-equal-test-rows]]"
+  ],
+  [
+   "entity-entity-to-embeddable",
+   "unjudged",
+   "the addresses have no key any more, so the comparison cannot pair them"
+  ],
+  [
+   "key-(embedded-id|embedded-id-to-surrogate|natural-to-surrogate|long-to-uuid)",
+   "unjudged",
+   "proven and the application works; the rows have new keys, so the comparison cannot pair them"
+  ],
+  [
+   "entity-(removed|table-per-class-subclass-removed|joined-up)",
+   "nature",
+   "the entity is gone, and its rows with it"
+  ],
+  [
+   "entity-joined-subclass-removed",
+   "nature",
+   "rows of the removed subclass stay in the parent table, and Hibernate cannot load them"
+  ],
+  [
+   "entity-single-table-subclass-removed",
+   "nature",
+   "stops at the new check while there are rows of the removed subclass; nothing is lost"
+  ],
+  [
+   "entity-moved-schema",
+   "finding",
+   "[[2027-01-01-table-in-another-schema-is-dropped-and-proven]]"
+  ],
+  [
+   "enum-(named-constant-added|named-constant-removed|string-to-named)",
+   "finding",
+   "[[2026-12-31-proof-is-silent-about-objects-it-does-not-compare]], the casts that Hibernate creates"
+  ],
+  [
+   "enum-ordinal-reordered",
+   "nature",
+   "the numbers mean something else; the schema does not show it"
+  ],
+  [
+   "field-generated-added|project-function-and-trigger",
+   "unjudged",
+   "the database computes the value, and the comparison takes what the entity held in memory"
+  ],
+  [
+   "field-json-added",
+   "unjudged",
+   "no JSON library on the class path of the play"
+  ],
+  [
+   "pair-split-and-mandatory",
+   "finding",
+   "[[2026-12-31-proposed-copy-leaves-out-the-key-of-the-new-table]]"
+  ],
+  [
+   "project-default-schema",
+   "refused",
+   "the schema does not exist, and Hibernate does not create it; the message names it"
+  ],
+  [
+   "project-hibernate-5-to-7",
+   "finding",
+   "[[2027-01-01-new-enum-check-fails-at-a-made-up-row-of-the-baseline]], at the checks of the enums"
+  ],
+  [
+   "project-names-63",
+   "nature",
+   "PostgreSQL cuts the name, and Hibernate does not find the column"
+  ],
+  [
+   "project-(naming-strategy|quoted-identifiers)",
+   "finding",
+   "[[2027-01-01-rename-with-one-more-change-is-a-drop-without-a-todo]], **all rows of the table are lost**"
+  ],
+  [
+   "ref-many-to-one-to-many",
+   "finding",
+   "[[2027-01-01-links-are-lost-when-a-reference-becomes-many]]"
+  ],
+  [
+   "ref-many-to-one-to-one-to-one",
+   "nature",
+   "one of two books that had the same author loses it: the answer of the play"
+  ],
+  [
+   "type-boolean-to-int",
+   "nature",
+   "`true` is read as 1, which is right"
+  ],
+  [
+   "type-(instant-to-localdatetime|localdatetime-to-instant|utildate-to-instant|utildate-to-localdatetime|offsettime-to-localtime)",
+   "finding",
+   "[[2026-12-31-converted-times-depend-on-who-runs-the-script]], the day or the hour moves"
+  ],
+  [
+   "type-temporal-date-to-timestamp",
+   "nature",
+   "the time of day was never stored"
+  ],
+  [
+   "type-timestamp-precision",
+   "nature",
+   "PostgreSQL rounds to the new precision"
+  ],
+  [
+   "type-string-to-int",
+   "nature",
+   "an empty value becomes 0: the answer of the play"
+  ],
+  [
+   "type-string-to-url",
+   "nature",
+   "no change of the schema; the old texts are no URLs"
+  ],
+  [
+   "type-string-to-uuid",
+   "finding",
+   "[[2027-01-01-new-enum-check-fails-at-a-made-up-row-of-the-baseline]], the made-up text is no uuid"
+  ]
+ ],
+ "rolling": [
+  [
+   "type-primitive-to-wrapper|field-removed-(mandatory|unique)",
+   "nature",
+   "the old version cannot load an empty value, and the new one writes them"
+  ],
+  [
+   "type-wrapper-to-primitive",
+   "nature",
+   "the new version cannot load the empty values that the old one still writes"
+  ],
+  [
+   "type-optional-to-mandatory|ref-many-to-one-mandatory|pair-renamed-and-mandatory",
+   "finding",
+   "[[2026-12-31-new-version-reads-empty-values-between-the-phases]]"
+  ],
+  [
+   "type-string-to-url|type-utildate-to-localdatetime|type-offsettime-to-localtime",
+   "nature",
+   "as with the application stopped"
+  ],
+  [
+   "type-.*|key-(identity-)?int-to-long|key-long-to-uuid|field-converter-added|field-renamed-and-retyped|pair-renamed-and-longer|project-hibernate-6-to-7",
+   "refused",
+   "a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]]"
+  ],
+  [
+   "enum-(ordinal-to-string|string-to-ordinal|named-to-string|string-to-named)",
+   "refused",
+   "a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]]"
+  ],
+  [
+   "enum-named-constant-(added|removed)",
+   "unjudged",
+   "stops at a question that the play did not answer"
+  ],
+  [
+   "enum-(string|ordinal)-constant-added",
+   "finding",
+   "[[2026-12-31-new-enum-value-stops-the-old-version]]"
+  ],
+  [
+   "enum-string-constant-(removed|renamed)|enum-ordinal-reordered|entity-discriminator-value",
+   "nature",
+   "the old version goes on writing the old value"
+  ],
+  [
+   "entity-(joined|single-table)-subclass-added",
+   "nature",
+   "the old version cannot load a row of a subclass that it does not know"
+  ],
+  [
+   "entity-(added|table-per-class-subclass-added)|ref-maps-id-added",
+   "nature",
+   "only the new version has the entity; but [[2026-12-31-new-table-stops-the-deletes-of-the-old-version]]"
+  ],
+  [
+   "entity-(removed|table-per-class-subclass-removed|joined-up)",
+   "nature",
+   "the entity is gone, and its rows with it"
+  ],
+  [
+   "entity-(joined|single-table)-subclass-removed",
+   "nature",
+   "the old version goes on writing rows of the removed subclass"
+  ],
+  [
+   "entity-soft-delete",
+   "nature",
+   "the old version does not know that a row is marked as deleted"
+  ],
+  [
+   "entity-audited(-field-added)?",
+   "finding",
+   "[[2027-01-01-key-that-begins-with-a-foreign-key-gets-two-equal-test-rows]]"
+  ],
+  [
+   "entity-embedded-prefix",
+   "finding",
+   "[[2027-01-01-rename-of-a-column-that-ends-in-p-ends-mig-test]]"
+  ],
+  [
+   "entity-renamed(-referred)?|ref-many-to-many-table-renamed",
+   "refused",
+   "[[2027-01-01-rename-that-leaves-a-view-is-refused]], no way for a renamed table"
+  ],
+  [
+   "entity-moved-schema",
+   "finding",
+   "[[2027-01-01-table-in-another-schema-is-dropped-and-proven]]"
+  ],
+  [
+   "entity-(split|embeddable-to-entity|entity-to-embeddable|joined-to-single-table|single-table-to-joined|single-table-to-table-per-class|table-per-class-to-joined|secondary-table-added|secondary-table-removed)|pair-entity-and-field-renamed|ref-elements-renamed|ref-many-to-one-to-many|ref-one-to-many-table-to-column",
+   "finding",
+   "needs a trigger by hand, as the `todo` says; the play copied twice, [[2026-12-31-split-in-one-rolling-upgrade-loses-values]]"
+  ],
+  [
+   "pair-split-and-mandatory",
+   "finding",
+   "[[2026-12-31-proposed-copy-leaves-out-the-key-of-the-new-table]]"
+  ],
+  [
+   "field-generated-added|project-function-and-trigger",
+   "unjudged",
+   "the database computes the value, and the comparison takes what the entity held in memory"
+  ],
+  [
+   "field-json-added",
+   "unjudged",
+   "no JSON library on the class path of the play"
+  ],
+  [
+   "key-allocation-size",
+   "finding",
+   "[[2026-12-31-changed-increment-of-a-sequence-is-proven]]"
+  ],
+  [
+   "key-(embedded-id|embedded-id-to-surrogate|natural-to-surrogate)",
+   "refused",
+   "the key itself changes; no order of the parts that I found is proven"
+  ],
+  [
+   "project-default-schema",
+   "refused",
+   "the schema does not exist, and Hibernate does not create it; the message names it"
+  ],
+  [
+   "project-hibernate-5-to-7",
+   "finding",
+   "[[2027-01-01-new-enum-check-fails-at-a-made-up-row-of-the-baseline]], at the checks of the enums"
+  ],
+  [
+   "project-hibernate-5-to-7-identity",
+   "finding",
+   "[[2026-12-31-new-sequence-starts-at-one-for-old-rows]]"
+  ],
+  [
+   "project-names-63",
+   "nature",
+   "PostgreSQL cuts the name, and Hibernate does not find the column"
+  ],
+  [
+   "project-(naming-strategy|quoted-identifiers)",
+   "finding",
+   "[[2027-01-01-rename-with-one-more-change-is-a-drop-without-a-todo]]"
+  ],
+  [
+   "ref-(field-renamed|join-column-renamed)",
+   "finding",
+   "[[2026-12-31-renamed-reference-stops-at-the-name-of-its-key]]"
+  ],
+  [
+   "ref-many-to-many-column-renamed",
+   "refused",
+   "a column of a key; the page says so"
+  ],
+  [
+   "ref-(elements-added|elements-embeddable-added|many-to-many-added|one-to-many-join-table-added|one-to-many-join-column-added|one-to-one-added|turned-round)",
+   "finding",
+   "[[2026-12-31-new-table-stops-the-deletes-of-the-old-version]]"
+  ],
+  [
+   "ref-(many-to-many-removed|elements-removed)",
+   "finding",
+   "[[2027-01-01-removed-table-stops-the-deletes-of-the-new-version]]"
+  ],
+  [
+   "ref-many-to-one-added-mandatory|ref-elements-order-column-added",
+   "unjudged",
+   "the play gave the new column a default from another table, which PostgreSQL does not take"
+  ],
+  [
+   "ref-many-to-one-to-one-to-one",
+   "finding",
+   "[[2026-12-31-finish-stops-at-a-check-that-old-rows-break]], the old version writes a second book for one author"
+  ]
+ ]
+}

@@ -56,3 +56,14 @@ create table book (id bigint primary key, title varchar(50) not null, author_id 
 -- next release: book without author_id, and
 create table book_author (book_id bigint not null references book, authors_id bigint not null references author, primary key (book_id, authors_id));
 ```
+
+**More to it, on a3dfa99, 2027-01-01: who notices it and writes the right copy is refused.** `mig make` writes two snippets here, one that creates `book_author` and one that takes `book.author_id` away. The copy belongs into the second one, before the drop:
+
+```yaml
+  - copy-authors:
+      do: insert into book_author (book_id, authors_id) select id, author_id from book where author_id is not null
+```
+
+`mig test` then stops: `duplicate key value violates unique constraint "book_author_pkey"`. The test rows that `mig make` wrote for the first snippet are a book with its author and a row of `book_author` for the same two, so the row is there before the copy comes. Nothing says so, and the copy is right: with `on conflict do nothing` it is proven, and all links are there after the upgrade. A subclass that gets a table of its own (`entity-table-per-class-to-joined`) fails in the same way.
+
+It is a question of the names only. With `book_author (book_id, author_id)`, a column of the same name as in `book`, `mig make` writes one snippet with a `todo` that even holds the copy, and that copy is proven as it stands. Hibernate names the column after the field, `authors_id`. So the way that is there for the equal name would be right here, too: one snippet, and the question.

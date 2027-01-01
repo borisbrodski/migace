@@ -12,7 +12,7 @@
   "editsRolling": [
     [
       "  - customer-add-column-email:\\n(?:.*\\n)*?\\n(  - customer-drop-column-mail:)\\n(?:.*\\n)*?(?=\\n?(testdata|$(?![\\s\\S])))",
-      "  - customer-rename-mail:\n      doc: The column mail becomes email.\n      column-rename: { table: customer, from: mail, to: email }\n      new-column:\n        - alter table customer add column email varchar(50)\n\n  - customer-longer-email:\n      phase: finish\n      doc: The address may be longer.\n      do: alter table customer alter column email type varchar(100)\n"
+      "  - customer-longer-mail:\n      doc: The address may be longer, under its old name too.\n      do: alter table customer alter column mail type varchar(100)\n\n  - customer-rename-mail:\n      doc: The column mail becomes email.\n      column-rename: { table: customer, from: mail, to: email }\n      new-column:\n        - alter table customer add column email varchar(100)\n"
     ]
   ]
 }
