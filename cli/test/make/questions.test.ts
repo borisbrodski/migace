@@ -94,6 +94,23 @@ describe('Questions in a terminal: conversions', () => {
     });
 });
 
+// M7.39-AC-07
+describe('Questions in a terminal: the time zone of a time', () => {
+    test('a name is the zone, without the blanks around it, and Enter leaves it open', async () => {
+        const ask = (answer: string) => terminalQuestions(terminal(answer)).timeZone!('orders', 'placed_at');
+
+        expect(await ask(' Europe/Berlin ')).toBe('Europe/Berlin');
+        expect(await ask('')).toBeUndefined();
+    });
+
+    test('says what it asks', async () => {
+        const io = terminal('UTC');
+        await terminalQuestions(io).timeZone!('orders', 'placed_at');
+
+        expect(io.shown).toEqual(['? In which time zone were the times of orders.placed_at written? A name such as Europe/Berlin or UTC (empty: decide later): ']);
+    });
+});
+
 // M6.1-AC-23
 describe('Without a terminal', () => {
     test('nothing is asked: a removal is accepted, everything else stays open', async () => {

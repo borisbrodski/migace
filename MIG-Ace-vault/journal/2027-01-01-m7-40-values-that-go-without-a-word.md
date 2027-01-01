@@ -48,3 +48,9 @@ The run of `6493816` was red on Windows alone: in `migql/test/server/phases-on-s
 **A choice to know:** two types of no family are the same type or nothing, so `json` and `jsonb`, or `uuid` and a text, are two things. And two tables of like shape, such as two lists of names, are a candidate by their columns alone; the price is one question or one `todo`.
 
 Page: *Generated snippets* says the rules (`tools/website/candidates-of-a-rename.test.ts`). Breaks: `tools/break-series/breaks/m7-40-candidates-of-a-rename.json`, eleven, all noticed after two tests were added for the two that were not.
+
+## The red run of `c568ac2` on Windows: a notice and one statement
+
+Two things, both on Windows alone. In `migql/test/server/hard-cases.test.ts` the test of the owner of a schema compared every notice of a run, and the run said once that a transaction of the server itself was open when its index was built; the filter that another group of the file has for that line since it was first seen is now at the top of the file and used there too. And the coverage of statements was 98.99 %, one statement below the limit. A run on this computer gave 99.04 %; the terminal question for the zone of a time (M7.39-AC-07) had no test and has one now, which covers two statements more. The margin on Windows stays small: about three statements.
+
+The tester's finding of the afternoon, a later unique constraint that stops at the generated rows of an earlier release, is question 194.

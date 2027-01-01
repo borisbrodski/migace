@@ -26,6 +26,13 @@ async function failure(run: Promise<unknown>): Promise<string> {
     throw new Error('The run did not fail.');
 }
 
+/**
+ * What a run said, without the line about the transactions that are open when a statement outside a transaction
+ * starts: a process of the server itself, such as one that collects statistics, can have one open at that moment.
+ * Seen on Windows.
+ */
+const said = (notices: string[]) => notices.filter(notice => !notice.includes('this statement runs outside a transaction and waits for every transaction'));
+
 // M4.2-AC-10
 describe('Two runs at the same time', () => {
     test('do not disturb each other: the second waits for the lock and finds nothing to do', async () => {
@@ -291,13 +298,6 @@ describe('A session that is used again', () => {
 
 // M4.2-AC-16, M4.2-AC-17
 describe('A statement outside a transaction on a real server', () => {
-    /**
-     * What a run said, without the line about the transactions that are open when a statement outside a transaction
-     * starts: a process of the server itself, such as one that collects statistics, can have one open at that moment.
-     * Seen on Windows.
-     */
-    const said = (notices: string[]) => notices.filter(notice => !notice.includes('this statement runs outside a transaction and waits for every transaction'));
-
     const INDEX = { '20260302-0900-a': ['parts:', '  - index:', '      do: create index concurrently ix_customer_name on customer (name)'] };
 
     // M4.4-AC-18, M7.28-AC-02: the statement waits once, with the patience of all the tries. Without a limit of tries it would wait for the writer without an end.
@@ -381,7 +381,7 @@ describe('Roles', () => {
         const notices: string[] = [];
         await runScript(script, executeOn(owner), { parameters: { schema: 'shop', install: 'yes' }, onNotice: notice => notices.push(notice) });
 
-        expect(notices).toEqual(['20260302-0900-a, part mandatory: done', '20260302-0900-a, part index: done', 'Done: 5 steps ran.']);
+        expect(said(notices)).toEqual(['20260302-0900-a, part mandatory: done', '20260302-0900-a, part index: done', 'Done: 5 steps ran.']);
         expect(await rows(database, `select rolsuper from pg_roles where rolname = 'owner_${suffix}'`)).toEqual([{ rolsuper: false }]);
         expect(await rows(database, "select tableowner from pg_tables where schemaname = 'shop' and tablename = 'mig_meta'")).toEqual([{ tableowner: `owner_${suffix}` }]);
 
