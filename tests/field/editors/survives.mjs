@@ -1,0 +1,11 @@
+// survives.mjs <project> — texts that somebody has in the editor while typing: does the language server survive each of them?
+import * as fs from 'node:fs'; import * as path from 'node:path'; import { Editor, line, wait } from './client.mjs';
+const home = process.argv[2], file = path.join(home, 'migrations/20270201-0900-typed.migql.yaml'), head = 'migration: 20270201-0900-typed\nuid: 01MB7XFQKTTZD3EZ1C9XAPVC5X\ndoc: A try\n\n';
+const texts = { empty: '', m: 'm', 'migration': 'migration', 'migration:': 'migration:', 'migration: ': 'migration: ', 'migration: 2': 'migration: 2', 'migration: "': 'migration: "', 'migration: full': 'migration: 20270201-0900-typed', 'repair:': 'repair:', 'repair: ': 'repair: ', 'uid first': 'uid: ', 'doc: ': 'doc: ', 'parts:': head + 'parts:', 'parts: -': head + 'parts:\n  - ', 'parts: - a:': head + 'parts:\n  - a:', 'parts: a: do:': head + 'parts:\n  - a:\n      do:', 'do: |': head + 'parts:\n  - a:\n      do: |', 'only a comment': '# a comment\n', 'tabs': 'migration:\t20270201-0900-typed\n\tuid: x', 'let:': head + 'let:', 'testdata: -': head + 'parts:\n  - a:\n      do: drop table book\n\ntestdata:\n  - ', 'former-names': head + 'former-names: ', 'windows lines': (head + 'parts:\n  - a:\n      do: drop table book\n').replaceAll('\n', '\r\n'), 'the byte order mark': '\uFEFF' + head, 'migration twice': 'migration: a\nmigration:' };
+for (const [name, text] of Object.entries(texts)) {
+    for (const way of ['typed', 'opened']) {
+        fs.writeFileSync(file, way === 'opened' ? text : ''); const editor = await new Editor(home).start(); editor.show(file, way === 'opened' ? text : ''); if (way === 'typed') { await wait(200); editor.change(file, text); } await wait(900);
+        const list = editor.found.get(editor.uri(file))?.list ?? []; const ended = editor.ended; if (ended) { console.log(`${name}, ${way}: THE SERVER ENDED, code ${ended.code}: ${/^\w*Error.*$/m.exec(editor.said)?.[0]}  ${(/at (\w+) \(/.exec(editor.said) ?? [])[1]}`); } else { let works; try { works = (await Promise.race([editor.complete(file), wait(5000).then(() => null)])); } catch (error) { works = error.message; } if (way === 'typed') { console.log(`${name}: alive; ${Array.isArray(works) ? `${works.length} offers` : works}; ${list.map(line).join(' | ').slice(0, 230)}`); } } await editor.stop();
+    }
+}
+fs.rmSync(file);
