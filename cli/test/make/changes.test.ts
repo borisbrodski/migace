@@ -395,3 +395,48 @@ describe('Changes that only some schemas have', () => {
         ]);
     });
 });
+
+// M7.39-AC-14: five ordinary changes of a Hibernate project made a new sequence that started at 1 for a table with rows.
+describe('A sequence that goes while one comes with the same properties', () => {
+    const SEQUENCE = { name: 'customer_seq', type: 'bigint', start: '1', increment: '1', min: '1', max: '9223372036854775807', cache: '1', cycle: false };
+    const named = (name: string, more: Partial<typeof SEQUENCE> = {}) => ({ ...SEQUENCE, name, ...more });
+
+    test('is renamed where the author says so, which keeps its position, and is a drop and a create where the author says no', async () => {
+        const [a, b] = [model([], { sequences: [named('client_seq')] }), model([], { sequences: [named('customer_seq')] })];
+
+        expect(await changes(a, b)).toEqual([{ kind: 'rename-sequence', from: 'customer_seq', to: 'client_seq', undecided: false }]);
+        expect(await changes(a, b, async () => undefined)).toEqual([{ kind: 'rename-sequence', from: 'customer_seq', to: 'client_seq', undecided: true }]);
+        expect(await changes(a, b, async () => false)).toEqual([{ kind: 'create-sequence', sequence: named('client_seq') }, { kind: 'drop-sequence', name: 'customer_seq' }]);
+    });
+
+    test('is asked about with both names, as a column is', async () => {
+        const asked: string[][] = [];
+
+        await changes(model([], { sequences: [named('client_seq')] }), model([], { sequences: [named('customer_seq')] }), async (from, to) => { asked.push([from, to]); return true; });
+
+        expect(asked).toEqual([['sequence customer_seq', 'client_seq']]);
+    });
+
+    test('is no rename where the two differ in more than the name: another increment is another sequence', async () => {
+        expect((await changes(model([], { sequences: [named('client_seq', { increment: '50' })] }), model([], { sequences: [named('customer_seq')] }))).map(change => change.kind))
+            .toEqual(['create-sequence', 'drop-sequence']);
+    });
+
+    test('follows a table that is renamed in the same run: of two sequences that go, the one with the name of the table becomes the one with its new name', async () => {
+        const client = { ...CUSTOMER, name: 'client' };
+        const a = model([client], { sequences: [named('client_seq'), named('invoice_seq')] });
+        const b = model([CUSTOMER], { sequences: [named('bill_seq'), named('customer_seq')] });
+
+        expect((await changes(a, b)).filter(change => change.kind === 'rename-sequence')).toEqual([
+            { kind: 'rename-sequence', from: 'customer_seq', to: 'client_seq', undecided: false },
+            { kind: 'rename-sequence', from: 'bill_seq', to: 'invoice_seq', undecided: false },
+        ]);
+    });
+
+    test('a default that takes its numbers from the sequence follows the new name: no second part changes the default', async () => {
+        const withDefault = (sequence: string) => table('customer', [column('id', 'bigint', undefined, { nullable: false, default: `nextval('${sequence}'::regclass)` })]);
+
+        expect(await changes(model([withDefault('client_seq')], { sequences: [named('client_seq')] }), model([withDefault('customer_seq')], { sequences: [named('customer_seq')] })))
+            .toEqual([{ kind: 'rename-sequence', from: 'customer_seq', to: 'client_seq', undecided: false }]);
+    });
+});

@@ -11,6 +11,8 @@ export type Change =
     | { kind: 'drop-table', table: string, references: string[], frees: string[], moved?: Move[] }
     /** `undecided`: nobody could say whether it is a rename. Every other change is written as if it were one. */
     | { kind: 'rename-table', from: string, to: string, undecided: boolean }
+    /** `alter sequence … rename to`, which keeps the position of the sequence: a new one would start at its first number. */
+    | { kind: 'rename-sequence', from: string, to: string, undecided: boolean }
     | { kind: 'add-column', table: string, column: Column }
     | { kind: 'drop-column', table: string, column: string, moved?: Move[] }
     /** `described`: what the column has under its new name, which the rename says in its part. */
@@ -99,6 +101,20 @@ export async function changesBetween(a: SchemaModel, b: SchemaModel, isRename: R
             renamed = withRenamedTable(renamed, pair.from.name, pair.to.name);
         }
     }
+    // A sequence that goes while one comes that is the same but for its name. Where a table was renamed and the names of
+    // two sequences follow it, as Hibernate names them, those two are tried first.
+    const tables = renames.flatMap(change => (change.kind === 'rename-table' ? [change] : []));
+    const follows = (from: Sequence, to: Sequence) => tables.some(table => from.name.includes(table.from) && to.name === from.name.replace(table.from, table.to));
+    const [gone, come] = [missing(b.sequences, a.sequences), missing(a.sequences, b.sequences)];
+    const ofATable = pairs(gone, come, (from, to) => sameSequence(from, to) && follows(from, to));
+    const others = pairs(gone.filter(each => !ofATable.some(pair => pair.from === each)), come.filter(each => !ofATable.some(pair => pair.to === each)), sameSequence);
+    for (const pair of [...ofATable, ...others]) {
+        const answer = await isRename(`sequence ${pair.from.name}`, pair.to.name);
+        if (answer !== false) {
+            renames.push({ kind: 'rename-sequence', from: pair.from.name, to: pair.to.name, undecided: answer === undefined });
+            renamed = withRenamedSequence(renamed, pair.from.name, pair.to.name);
+        }
+    }
     for (const table of a.tables) {
         const before = byName(renamed.tables, table.name);
         for (const pair of before ? pairs(missing(before.columns, table.columns), missing(table.columns, before.columns), sameKind) : []) {
@@ -176,6 +192,19 @@ function pairs<T>(gone: T[], added: T[], fit: (from: T, to: T) => boolean): Arra
         const index = free.findIndex(to => fit(from, to));
         return index < 0 ? [] : [{ from, to: free.splice(index, 1)[0] }];
     });
+}
+
+/** Two sequences that differ in nothing but their names. */
+const sameSequence = (from: Sequence, to: Sequence) => same({ ...from, name: '' }, { ...to, name: '' });
+
+/** B after `alter sequence … rename to`: the sequence has its new name, and a default that takes its numbers from it names it so. */
+function withRenamedSequence(model: SchemaModel, from: string, to: string): SchemaModel {
+    const follows = (text: string | undefined) => text?.split(`'${from}'::regclass`).join(`'${to}'::regclass`);
+    return {
+        ...model,
+        sequences: model.sequences.map(sequence => (sequence.name === from ? { ...sequence, name: to } : sequence)),
+        tables: model.tables.map(table => ({ ...table, columns: table.columns.map(column => (column.default === undefined ? column : { ...column, default: follows(column.default)! })) })),
+    };
 }
 
 const columnsOf = (table: Table) => [...table.columns].sort((x, y) => (x.name < y.name ? -1 : 1));

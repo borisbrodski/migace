@@ -6,6 +6,7 @@ describe('The texts of the todos that mig make writes', () => {
     test('every todo that mig make writes starts with the words of its kind, and of no kind with longer words', () => {
         const written: Record<keyof typeof TODO, string> = {
             tableRename: TODO.tableRename.text('orders', 'purchase'),
+            sequenceRename: TODO.sequenceRename.text('customer_seq', 'client_seq'),
             columnRename: TODO.columnRename.text('orders', 'note', 'remark'),
             removal: TODO.removal.text('column orders.note'),
             value: TODO.value.text('customer.loyalty_level'),

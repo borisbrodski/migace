@@ -299,6 +299,12 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
             ...native(change.sequence.name, 'create-sequence', '+', `Creates the sequence ${change.sequence.name}.`, sequenceSql('create', change.sequence)),
             provides: [KEY.sequence(change.sequence.name)],
         }];
+        case 'rename-sequence': return [{
+            ...native(change.to, 'rename-sequence', '~', `Renames the sequence ${change.from} to ${change.to}. It keeps the number that it has reached.`,
+                `alter sequence ${name(change.from)} rename to ${name(change.to)}`),
+            ...(change.undecided ? { todo: TODO.sequenceRename.text(change.from, change.to) } : {}),
+            provides: [KEY.sequence(change.to)],
+        }];
         case 'change-sequence': return [native(change.to.name, 'change-sequence', '~', `Changes the sequence ${change.to.name}.`, sequenceSql('alter', change.to))];
         case 'drop-sequence': return [native(change.name, 'drop-sequence', '-', `Removes the sequence ${change.name}.`, `drop sequence ${name(change.name)}`)];
         case 'create-enum': return [{

@@ -1,0 +1,47 @@
+{
+    "command": "cd cli && npx vitest run test/make/changes.test.ts test/make/parts.test.ts test/make/todos.test.ts",
+    "breaks": [
+        {
+            "name": "sequence: a sequence with another name is a new one",
+            "file": "cli/src/make/changes.ts",
+            "text": "    for (const pair of [...ofATable, ...others]) {",
+            "replacement": "    for (const pair of [] as typeof others) {"
+        },
+        {
+            "name": "sequence: two sequences with other properties are one",
+            "file": "cli/src/make/changes.ts",
+            "text": "const sameSequence = (from: Sequence, to: Sequence) => same({ ...from, name: '' }, { ...to, name: '' });",
+            "replacement": "const sameSequence = (_: Sequence, __: Sequence) => true;"
+        },
+        {
+            "name": "sequence: the names of a renamed table do not count",
+            "file": "cli/src/make/changes.ts",
+            "text": "    const ofATable = pairs(gone, come, (from, to) => sameSequence(from, to) && follows(from, to));",
+            "replacement": "    const ofATable = pairs(gone, come, () => false);"
+        },
+        {
+            "name": "sequence: the answer no is taken for yes",
+            "file": "cli/src/make/changes.ts",
+            "text": "        const answer = await isRename(`sequence ${pair.from.name}`, pair.to.name);\n        if (answer !== false) {",
+            "replacement": "        const answer = await isRename(`sequence ${pair.from.name}`, pair.to.name);\n        if (true) {"
+        },
+        {
+            "name": "sequence: a default keeps the old name",
+            "file": "cli/src/make/changes.ts",
+            "text": "const follows = (text: string | undefined) => text?.split(`'${from}'::regclass`).join(`'${to}'::regclass`);",
+            "replacement": "const follows = (text: string | undefined) => text;"
+        },
+        {
+            "name": "sequence: the part has no todo where nobody decided",
+            "file": "cli/src/make/parts.ts",
+            "text": "            ...(change.undecided ? { todo: TODO.sequenceRename.text(change.from, change.to) } : {}),\n",
+            "replacement": ""
+        },
+        {
+            "name": "sequence: the part creates the sequence again",
+            "file": "cli/src/make/parts.ts",
+            "text": "                `alter sequence ${name(change.from)} rename to ${name(change.to)}`),",
+            "replacement": "                `create sequence ${name(change.to)}`),"
+        }
+    ]
+}

@@ -127,3 +127,11 @@ Breaks: `tools/break-series/breaks/m7-39-using.json`, three, all noticed. The pa
 The first line of the table of safe changes on *Zero-downtime changes* has the condition. **Not built:** the same sentence in the `todo` of a split by `mig make`, and the mirror that the tester found later, a table that goes and stops the deletes of the new version (question 183 (d)).
 
 Breaks: `tools/break-series/breaks/m7-39-a-delete-of-the-older-version.json`, eight, all noticed after the test of a key that was there before got a key that says nothing about a delete.
+
+## Part four, AC-14: a renamed sequence is renamed
+
+Where a sequence goes and one comes that is the same but for its name, `mig make` asks whether it is the same one, as for a table and a column, and writes `alter sequence … rename to …` (`rename-sequence` in `cli/src/make/changes.ts`, its part in `parts.ts`). Without an answer the part has a `todo` that says what the other choice costs: a new sequence starts at its first number. Where a table is renamed in the same run, a pair of sequences whose names follow it is tried before any other pair, so that `customer_seq` becomes `client_seq` and not the first sequence that happens to be the same. A default that takes its numbers from the sequence follows the new name in the comparison, as it does in the database.
+
+"The same" means every property of the model: type, start, increment, bounds, cache, cycle. A sequence that also changes its increment in the same release is a drop and a create as before; that case is AC-15, with M7.35-AC-09.
+
+Breaks: `tools/break-series/breaks/m7-39-a-renamed-sequence.json`, seven, all noticed. The page *Generated snippets* has the `todo`; a case of the round-trip test renames the sequence of the shop.

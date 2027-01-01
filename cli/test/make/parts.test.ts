@@ -471,6 +471,15 @@ describe('The parts of sequences, enums, domains and materialized views', () => 
                 ['mv-sales-add-ix-mv', { native: 'create unique index ix_mv on mv_sales using btree (one)' }]]);
     });
 
+    // M7.39-AC-14
+    test('a renamed sequence is one statement that keeps its position, with a todo where nobody said that it is the same sequence', async () => {
+        expect(await body({ kind: 'rename-sequence', from: 'customer_seq', to: 'client_seq', undecided: false }))
+            .toEqual([['client-seq-rename-sequence', { native: 'alter sequence customer_seq rename to client_seq' }]]);
+        expect(await body({ kind: 'rename-sequence', from: 'customer_seq', to: 'Client Seq', undecided: true }))
+            .toEqual([['client-seq-rename-sequence', { native: 'alter sequence customer_seq rename to "Client Seq"' },
+                'Decide whether the sequence customer_seq is renamed to Client Seq, which keeps the number that it has reached; if not, create Client Seq and remove customer_seq, and Client Seq starts at its first number']]);
+    });
+
     // Found by the tester on 1 January 2027: the comment was not written, and the check of mig make called the difference its own defect.
     test('a new materialized view with a comment gets the comment in the same part, behind the view', async () => {
         expect(await body({ kind: 'create-materialized-view', view: { name: 'mv_sales', columns: [], definition: ' SELECT 1 AS one;', indexes: [], comment: "The day's sales" } }))
