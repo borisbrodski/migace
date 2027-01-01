@@ -205,3 +205,9 @@ The tester's finding of 31 December: an entity went from numbers of its own to a
 **Not done:** an identity, which waits for M7.41-AC-06; a table or a column that the same upgrade renames, whose key from before is not found under the new name; and M7.39-AC-17, the tester's five kinds as cases of the round trip, which plays `mig make` and not the proof and needs the comparison there.
 
 Test: `cli/test/sequence-behind-the-rows.slow.test.ts`, with the built command. Breaks: `tools/break-series/breaks/m7-40-a-sequence-and-the-rows.json`, four, all noticed.
+
+## The check of sequences refused three right changes
+
+[Finding](../test-findings/2027-01-01-proof-refuses-a-sequence-that-keeps-its-position.md), a few hours after the check was pushed. One sequence for two tables became one for each, `mig make` renamed the old one, and the proof took the renamed sequence for a new one: it asked which names the database had before. It asks now what the sequences are, by their number in the catalog, which a rename keeps (`BeforeTheUpgrade.sequences` in `cli/src/sequence-behind-the-rows.ts`). A test plays the rename with the built command.
+
+The two other cases, a new sequence that starts at a chosen number and a sequence named after its table that numbers another column, come from measuring with the made-up keys of a proof. They are question 197, with three ways.

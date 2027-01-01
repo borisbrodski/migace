@@ -30,6 +30,12 @@
             "file": "cli/src/ha-proof.ts",
             "text": "    const below = keysOfTheRelease ? await belowTheRows(database, schema, fed, keysOfTheRelease) : [];",
             "replacement": "    const below: string[][] = [];"
+        },
+        {
+            "name": "sequence: a sequence that the upgrade renames counts as a new one",
+            "file": "cli/src/sequence-behind-the-rows.ts",
+            "text": "        if (step > 0n && highest >= next && !before.sequences.has(String(state.id))) {",
+            "replacement": "        if (step > 0n && highest >= next) {"
         }
     ]
 }

@@ -10,8 +10,12 @@ import { keyFedBy } from './make/fed-key.js';
 
 export interface FedKey { sequence: string, table: string, column: string }
 
-/** What was there before an upgrade: the highest key of each table that a sequence of `schema/` feeds which the database did not have yet. */
-export interface BeforeTheUpgrade { highest: Map<string, bigint> }
+/**
+ * What was there before an upgrade: the highest key of each table that a sequence of `schema/` feeds which the database
+ * did not have yet, and the sequences that it had, by what they are and not by their names: a sequence that the upgrade
+ * renames is no new one, and keeps the number that it has reached.
+ */
+export interface BeforeTheUpgrade { highest: Map<string, bigint>, sequences: Set<string> }
 
 const quoted = (name: string) => `"${name.replace(/"/g, '""')}"`;
 const place = (key: FedKey) => `${key.table}.${key.column}`;
@@ -39,7 +43,8 @@ export async function beforeTheUpgrade(database: Database, schema: string, keys:
             highest.set(place(key), BigInt(found.highest));
         }
     }
-    return { highest };
+    const ids = await database.query("select c.oid::text as id from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = $1 and c.relkind = 'S'", [schema]);
+    return { highest, sequences: new Set(ids.map(row => String(row.id))) };
 }
 
 /**
@@ -49,12 +54,12 @@ export async function beforeTheUpgrade(database: Database, schema: string, keys:
 export async function belowTheRows(database: Database, schema: string, keys: FedKey[], before: BeforeTheUpgrade): Promise<string[][]> {
     const failures: string[][] = [];
     for (const key of keys.filter(each => before.highest.has(place(each)))) {
-        const [state] = await database.query(`select s.last_value::text as last, s.is_called as called, (select seqincrement::text from pg_sequence where seqrelid = to_regclass($1)) as step, `
+        const [state] = await database.query(`select to_regclass($1)::oid::text as id, s.last_value::text as last, s.is_called as called, (select seqincrement::text from pg_sequence where seqrelid = to_regclass($1)) as step, `
             + `(select seqstart::text from pg_sequence where seqrelid = to_regclass($1)) as start from ${quoted(schema)}.${quoted(key.sequence)} s`, [`${quoted(schema)}.${quoted(key.sequence)}`]);
         const [last, step] = [BigInt(String(state.last)), BigInt(String(state.step))];
         const next = state.called ? last + step : last;
         const highest = before.highest.get(place(key))!;
-        if (step > 0n && highest >= next) {
+        if (step > 0n && highest >= next && !before.sequences.has(String(state.id))) {
             failures.push([
                 `✗ the sequence ${key.sequence} would give ${next} next, and ${place(key)} has the key ${highest} from before the upgrade`,
                 '  A row that takes its number from the sequence meets a key that exists, at once or when the sequence gets there.',

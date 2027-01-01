@@ -54,6 +54,20 @@ describe('A new sequence that is to feed the key of a table with rows', () => {
         expect(await mig(['test'], { cwd: folder })).toMatchObject({ stderr: '', code: 0 });
     });
 
+    // Found by the tester on 1 January 2027: one sequence for two tables became one for each, mig make renamed the old one, and the
+    // proof took the renamed sequence for a new one, though it keeps the number that it has reached.
+    test('is not asked of a sequence that the upgrade renames: it was there before under another name, and keeps its position', async () => {
+        const shared = 'create sequence shop_seq increment by 50;\n';
+        const folder = await project(BOOK + shared, ['  - rename-sequence:', '      native:', '        postgresql: alter sequence shop_seq rename to book_seq',
+            'testdata:', '  - table: book', '    fill: all'], BOOK + SEQUENCE);
+
+        const { code, stdout, stderr } = await mig(['test'], { cwd: folder });
+
+        expect(stderr).toBe('');
+        expect(stdout).not.toContain('would give');
+        expect(code).toBe(0);
+    });
+
     test('is not asked of a sequence that feeds a table which the same upgrade creates: no row was there before', async () => {
         const shelf = 'create table shelf (id bigint primary key);\ncreate sequence shelf_seq;\n';
         const folder = await project(BOOK, ['  - create-shelf:', '      do: create table shelf (id bigint primary key)', '  - create-sequence:', '      native:', '        postgresql: create sequence shelf_seq',
