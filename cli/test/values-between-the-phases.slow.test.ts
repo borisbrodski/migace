@@ -78,6 +78,12 @@ test('with the copy once more in the phase finish, which also takes what was cha
     expect(failed(proven.stdout), proven.stdout).toEqual([]);
     expect(proven.code, proven.stderr).toBe(0);
     expect(walks(proven.stdout).filter(line => line.includes('proven from'))).toEqual(['ha 1.2.1   proven from 1.2.1: ok']);
+    // M7.39-AC-11: the new table refers to the orders, and the older version cannot delete an order that has a shipment. A note, once, at the part that made the key.
+    expect(proven.stdout.split('\n').filter(line => line.includes('cannot delete a row')).map(line => line.trim())).toEqual([
+        'note: 20270111-0900-shipment, part shipment-create: the foreign key shipment.fk_shipment_order refers to orders with "on delete no action". From this part on, an application of the release 1.2.1 '
+        + 'cannot delete a row of orders that a row of shipment refers to: it does not know shipment and cannot delete there first. "on delete cascade" or "on delete set null" lets it. '
+        + 'If the application never deletes such a row, nothing is to do.',
+    ]);
     expect(proven.stdout).not.toMatch(/between the phases/);
 }, 600_000);
 

@@ -27,4 +27,10 @@ describe('The rename in two phases, on the page of zero-downtime changes', () =>
         expect(section).toContain('**A table in partitions** is copied partition by partition, each in portions.');
         expect(source('databases/postgresql/src/script.ts')).toContain('what its steps before had made is taken away again');
     });
+
+    // M7.39-AC-11
+    test('says in its first line of safe changes when a new table is not safe: it refers to a table of the old version', () => {
+        expect(page).toContain('| Add a table | yes, unless it refers to a table of the old version: then the old version cannot delete a row that the new table refers to');
+        expect(source('cli/src/ha-proof.ts')).toContain('"on delete cascade" or "on delete set null" lets it.');
+    });
 });

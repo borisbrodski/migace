@@ -21,7 +21,7 @@ If you stop the application for every upgrade, you can skip this page. Started w
 
 | Change in the start phase | Old version keeps working? |
 |---|---|
-| Add a table | yes |
+| Add a table | yes, unless it refers to a table of the old version: then the old version cannot delete a row that the new table refers to, because it does not know the new table. A foreign key with `on delete cascade` or `on delete set null` lets it. `mig test` says so in a note |
 | Add an optional column | yes, when the old version survives a [prepared statement whose result changes](#a-prepared-statement-whose-result-changes) |
 | Add a mandatory column with a default value | yes, with the same condition |
 | Add an index that is not unique | yes |

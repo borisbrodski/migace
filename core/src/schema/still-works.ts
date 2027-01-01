@@ -245,3 +245,34 @@ function newConstraints(old: Table, now: Table): Array<[kind: string, name: stri
         ...now.indexes.filter(index => index.unique && !unique.has(key(index.columns, index.condition))).map((index): [string, string] => ['unique index', index.name]),
     ];
 }
+
+/** A foreign key that stops an older version of the application from deleting a row, in a table that the version knows. */
+export interface DeleteStopped {
+    /** The table that has the foreign key. */
+    table: string;
+    foreignKey: string;
+    /** The table of the older release whose rows can no longer be deleted while a row refers to them. */
+    target: string;
+    /** `no action` or `restrict`. */
+    onDelete: string;
+    /** The older release does not have the table of the key at all: its application cannot delete there first. */
+    newTable: boolean;
+}
+
+/**
+ * Beside inserting and updating, an older version deletes. A foreign key that the older release does not have, and
+ * that points to one of its tables without saying what a delete does, stops the delete of a row that is referred
+ * to: the older version does not know the key, and of a new table not even the table. `cascade`, `set null` and
+ * `set default` let the database take care of it. A key that is there under another name is the same key.
+ */
+export function deletesStopped(old: SchemaModel, written: SchemaModel): DeleteStopped[] {
+    const same = (a: { columns: string[], target: string, targetColumns: string[] }, b: typeof a) =>
+        a.target === b.target && a.columns.join(',') === b.columns.join(',') && a.targetColumns.join(',') === b.targetColumns.join(',');
+    return written.tables.flatMap(table => {
+        const before = old.tables.find(each => each.name === table.name);
+        return table.foreignKeys
+            .filter(key => ['no action', 'restrict'].includes(key.onDelete.toLowerCase()) && old.tables.some(each => each.name === key.target))
+            .filter(key => !before?.foreignKeys.some(each => same(each, key)))
+            .map(key => ({ table: table.name, foreignKey: key.name, target: key.target, onDelete: key.onDelete.toLowerCase(), newTable: before === undefined }));
+    });
+}

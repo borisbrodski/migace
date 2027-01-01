@@ -1,5 +1,5 @@
 import { descriptionFor, type MissingDescription } from './rename-description.js';
-import { checksToAsk, compare, type Database, type DatabaseProvider, differencesText, type Incompatibility, type Plan, type PlanPart, type PlanSnippet, type SchemaModel, stillWorks } from '@openbrod/migace-core';
+import { checksToAsk, compare, type Database, type DatabaseProvider, type DeleteStopped, deletesStopped, differencesText, type Incompatibility, type Plan, type PlanPart, type PlanSnippet, type SchemaModel, stillWorks } from '@openbrod/migace-core';
 import { definitionsOf, type ReleaseFile, type ReleaseSet, shortChecksum, snippetsUpTo } from '@openbrod/migace-migql';
 import { applied, checksThatHoldWhenEmpty, insertTestRows, probeValues, readModel, runPhase, runWithTestData, takenAway, type WrittenRow, writeScript } from '@openbrod/migace-postgresql';
 import { count } from './compile-command.js';
@@ -149,6 +149,7 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
         return passed;
     };
     const broken: Array<{ part: string, findings: Incompatibility[] }> = [];
+    const noted = new Set<string>();
     const known = new Set<string>();
     // A rename that says nothing about its new column builds the column alone. What the old column has would be lost.
     const undescribed = new Map<string, NonNullable<PlanPart['renameWithoutDescription']>>(input.plan.snippets.flatMap(snippet => snippet.parts.flatMap(part =>
@@ -174,6 +175,11 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
         findings.forEach(finding => known.add(JSON.stringify(finding)));
         if (findings.length > 0) {
             broken.push({ part, findings });
+        }
+        // A note, and no failure: many applications never delete a row that something refers to.
+        for (const stopped of deletesStopped(kept, now).filter(each => !noted.has(`${each.table}.${each.foreignKey}`))) {
+            noted.add(`${stopped.table}.${stopped.foreignKey}`);
+            proof.note(deleteStoppedText(stopped, part, name));
         }
         await probes.afterPart(part);
     });
@@ -342,4 +348,12 @@ function objectsKept(input: RollingUpgrades, release: ReleaseFile, label: string
         `  In a project with rolling upgrades an existing view or function is not changed: instances of the release ${release.release} use it while the upgrade runs.`,
         '  The change needs a new name: a new view or function next to the old one, which goes when no release uses it any more.',
     ]);
+}
+
+/** What a walk says of a foreign key that stops a delete of the older version: a note at the part that brought it. */
+export function deleteStoppedText(stopped: DeleteStopped, part: string, release: string): string {
+    const key = `the foreign key ${stopped.table}.${stopped.foreignKey}`;
+    return `note: ${part}: ${key} refers to ${stopped.target} with "on delete ${stopped.onDelete}". From this part on, an application of the release ${release} cannot delete a row of `
+        + `${stopped.target} that a row of ${stopped.table} refers to: ${stopped.newTable ? `it does not know ${stopped.table} and cannot delete there first` : 'it does not know the reference'}. `
+        + `"on delete cascade" or "on delete set null" lets it. If the application never deletes such a row, nothing is to do.`;
 }

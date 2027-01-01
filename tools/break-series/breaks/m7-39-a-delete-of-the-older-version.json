@@ -1,0 +1,55 @@
+{
+    "command": "cd core && npx vitest run test/still-works.test.ts",
+    "breaks": [
+        {
+            "name": "deletes: every rule of a delete stops it",
+            "file": "core/src/schema/still-works.ts",
+            "text": ".filter(key => ['no action', 'restrict'].includes(key.onDelete.toLowerCase()) && old.tables.some(each => each.name === key.target))",
+            "replacement": ".filter(key => old.tables.some(each => each.name === key.target))"
+        },
+        {
+            "name": "deletes: the rule is read as it is written in capitals only",
+            "file": "core/src/schema/still-works.ts",
+            "text": ".filter(key => ['no action', 'restrict'].includes(key.onDelete.toLowerCase()) &&",
+            "replacement": ".filter(key => ['no action', 'restrict'].includes(key.onDelete) &&"
+        },
+        {
+            "name": "deletes: a key to a new table counts",
+            "file": "core/src/schema/still-works.ts",
+            "text": ".includes(key.onDelete.toLowerCase()) && old.tables.some(each => each.name === key.target))",
+            "replacement": ".includes(key.onDelete.toLowerCase()))"
+        },
+        {
+            "name": "deletes: a key that was there counts",
+            "file": "core/src/schema/still-works.ts",
+            "text": "            .filter(key => !before?.foreignKeys.some(each => same(each, key)))\n",
+            "replacement": ""
+        },
+        {
+            "name": "deletes: a key is the same by its name",
+            "file": "core/src/schema/still-works.ts",
+            "text": ".filter(key => !before?.foreignKeys.some(each => same(each, key)))",
+            "replacement": ".filter(key => !before?.foreignKeys.some(each => each.name === key.name))"
+        },
+        {
+            "name": "deletes: every table counts as new",
+            "file": "core/src/schema/still-works.ts",
+            "text": "onDelete: key.onDelete.toLowerCase(), newTable: before === undefined }));",
+            "replacement": "onDelete: key.onDelete.toLowerCase(), newTable: true }));"
+        },
+        {
+            "name": "deletes: a walk says nothing",
+            "file": "cli/src/ha-proof.ts",
+            "text": "            proof.note(deleteStoppedText(stopped, part, name));\n",
+            "replacement": "",
+            "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/values-between-the-phases.slow.test.ts"
+        },
+        {
+            "name": "deletes: a walk says it at every part",
+            "file": "cli/src/ha-proof.ts",
+            "text": "            noted.add(`${stopped.table}.${stopped.foreignKey}`);\n",
+            "replacement": "",
+            "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/values-between-the-phases.slow.test.ts"
+        }
+    ]
+}

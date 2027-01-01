@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { checksToAsk, type SchemaModel, stillWorks } from '../src/index.js';
+import { checksToAsk, deletesStopped, type SchemaModel, stillWorks } from '../src/index.js';
 import { bookshop, table } from './bookshop-model.js';
 
 /** What an application of the bookshop would miss after a change of its schema: the rule and the message of every finding. */
@@ -406,3 +406,47 @@ describe('A column that is being renamed, with its old and its new name side by 
     });
 });
 
+
+// M7.39-AC-11: beside inserting and updating, an older version deletes. It does not know a table that is new, and cannot
+// delete there first.
+describe('A foreign key that stops a delete of the older version', () => {
+    const toOrders = (onDelete: string, name = 'fk_shipment_order') => ({ name, columns: ['order_id'], target: 'orders', targetColumns: ['id'], onUpdate: 'no action', onDelete });
+    const withShipment = (onDelete: string) => {
+        const changed = bookshop();
+        changed.tables.push({ ...table('shipment', [{ name: 'order_id', type: 'bigint', nullable: false }]), foreignKeys: [toOrders(onDelete)] });
+        return changed;
+    };
+
+    test.each(['no action', 'restrict', 'NO ACTION'])('is one of a new table that points to a table of the older release, with "on delete %s"', onDelete => {
+        expect(deletesStopped(bookshop(), withShipment(onDelete))).toEqual([{ table: 'shipment', foreignKey: 'fk_shipment_order', target: 'orders', onDelete: onDelete.toLowerCase(), newTable: true }]);
+    });
+
+    test.each(['cascade', 'set null', 'set default'])('is none with "on delete %s": the database takes care of the row of the new table', onDelete => {
+        expect(deletesStopped(bookshop(), withShipment(onDelete))).toEqual([]);
+    });
+
+    test('is a new foreign key of a table that the older release has too: the older version wrote no such reference, and the new one does', () => {
+        const changed = bookshop();
+        customer(changed).foreignKeys.push({ name: 'fk_customer_first_order', columns: ['id'], target: 'orders', targetColumns: ['id'], onUpdate: 'no action', onDelete: 'no action' });
+
+        expect(deletesStopped(bookshop(), changed)).toEqual([{ table: 'customer', foreignKey: 'fk_customer_first_order', target: 'orders', onDelete: 'no action', newTable: false }]);
+    });
+
+    test('is none where the key was there before, under its name or under another, and none where it points to a table that is new too', () => {
+        // A key of the older release that says nothing about a delete: the older version knows it, and deletes in the right order.
+        const known = () => {
+            const model = bookshop();
+            customer(model).foreignKeys.push({ name: 'fk_customer_first_order', columns: ['id'], target: 'orders', targetColumns: ['id'], onUpdate: 'no action', onDelete: 'no action' });
+            return model;
+        };
+        const renamed = known();
+        customer(renamed).foreignKeys.forEach(key => { key.name = `${key.name}_again`; });
+        const both = withShipment('no action');
+        both.tables.push({ ...table('parcel', [{ name: 'shipment_id', type: 'bigint', nullable: false }]),
+            foreignKeys: [{ name: 'fk_parcel_shipment', columns: ['shipment_id'], target: 'shipment', targetColumns: ['order_id'], onUpdate: 'no action', onDelete: 'no action' }] });
+
+        expect(deletesStopped(known(), known())).toEqual([]);
+        expect(deletesStopped(known(), renamed)).toEqual([]);
+        expect(deletesStopped(bookshop(), both).map(each => each.foreignKey)).toEqual(['fk_shipment_order']);
+    });
+});

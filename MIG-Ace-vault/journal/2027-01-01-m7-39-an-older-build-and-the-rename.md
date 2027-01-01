@@ -119,3 +119,11 @@ The pages *Running migrations* and *Configuration* have the zone; `tools/website
 - **Not built: `postgresql: <SQL>` inside the statement.** The criterion names it "where MigQL lacks the function". A `do` is one statement of MigQL, and the lexer has no place in it from which the rest of the line is the text of another language; the list `new-column` has such items because they are entries of YAML. Where MigQL lacks the function, the whole statement is a `native` part, as everywhere else, and the `todo`, the construct and the page say so. `at time zone`, which AC-07 needs, is such a case today.
 
 Breaks: `tools/break-series/breaks/m7-39-using.json`, three, all noticed. The pages *Statements* and *Generated snippets* show the form.
+
+## Part three, AC-11: a new foreign key that stops a delete of the older version
+
+`deletesStopped` in `core/src/schema/still-works.ts` gives the foreign keys that the older release does not have and that point to one of its tables with `no action` or `restrict`. A key that is there under another name is the same key, and a key to a table that is new too is none. A walk of `mig test` asks after every part of the phase `start` and says a note once for each key, at the part that brought it (`deleteStoppedText` in `cli/src/ha-proof.ts`): the older version cannot delete a row that the new table refers to, and `on delete cascade` or `on delete set null` lets it. It is a note, and the walk is proven.
+
+The first line of the table of safe changes on *Zero-downtime changes* has the condition. **Not built:** the same sentence in the `todo` of a split by `mig make`, and the mirror that the tester found later, a table that goes and stops the deletes of the new version (question 183 (d)).
+
+Breaks: `tools/break-series/breaks/m7-39-a-delete-of-the-older-version.json`, eight, all noticed after the test of a key that was there before got a key that says nothing about a delete.
