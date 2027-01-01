@@ -52,6 +52,12 @@ Decided by the owner before and used here: one schema (M7.35-AC-15 answers the t
 - **191, the coverage rule:** every optional column is filled in some row and empty in some row (M7.41-AC-15). "I had exactly this in mind."
 - **192, a made-up row of a baseline:** the owner moved the question. A baseline that moves makes nothing up; only the first baseline of a project that exists does, and it gets a process for its rows. `mig make` changes no baseline ([M7.43](../specs/m7-43-the-rows-of-a-first-baseline.md)). The review had asked about the repair and not about where the row comes from.
 
+- **194, a later unique constraint at the rows that MIG-Ace made** (the coder's, from a finding of the afternoon): way (a), a generated value differs from row to row. The review had proposed that `mig make` asks whether customers can have two equal rows; the owner: the snippet that makes a column unique takes care of that itself, mostly by a part before it, and the editor can advise other values in the test data (M7.41-AC-16, M8.8-AC-05).
+
+## Two more findings, the same afternoon
+
+Both lose values with "Proven", and both are about a trigger of the application beside a change in two phases: the trigger of a rename fires before a trigger of the application that writes the same column, by the order of their names (M7.40-AC-16); and the trigger that the page of moving columns advises begins after the copy when both are in one release (M7.40-AC-17). In both the proof wrote no value at the moment that matters, and both criteria give it that moment. They are first in the coder's order.
+
 ## A rule for the two agents
 
 The coder repairing small findings at once, and sorting the others with a recommendation, saved a day. Two things make it safe: a finding that the coder repairs gets `status: corrected` from the coder in the same commit, so that the tester plays it again; and whatever is no small repair still goes through a question, as it did. `CLAUDE.md` still says that the coder ignores the folder of the findings; that sentence is the owner's to change.

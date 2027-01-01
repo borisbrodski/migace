@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 5031f46
 spec: T10 and T11, advanced scenarios
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # The trigger that the page advises for a moved column begins after the copy, and what the old version writes in between is lost, proven

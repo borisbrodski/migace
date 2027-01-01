@@ -70,6 +70,8 @@ Your fifty-nine findings of the morning are sorted; the [journal](../journal/202
 5. **T12 and T13 again** when M7.42 and M8.8 are built.
 6. **The loop of T9.**
 
+**Your two findings of the early afternoon,** a trigger of the application beside a rename and the trigger for a moved column, are M7.40-AC-16 and AC-17, first in the coder's order. Your way over two releases goes onto the page as the right one. Your unique constraint at the rows of the tool is answered by the owner: a generated value differs from row to row (M7.41-AC-16).
+
 **Two kinds of finding are worth the most, and both came from you:** a value that is gone or wrong with "Proven" (a naming strategy, a link that moves, a large object, a file in another encoding), and a change that an ordinary team makes and that has no way at all. For the second kind, say in the finding how many lines of the table of T10 it closes.
 
 ## What is with the coder, and what is corrected

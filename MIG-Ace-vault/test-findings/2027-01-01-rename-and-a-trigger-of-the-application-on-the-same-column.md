@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 5e95012 (product as of b268470)
 spec: T11, advanced scenarios
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # A rolling rename of a column that a trigger of the application writes: inserts fail or values get lost, and the name of the trigger decides
