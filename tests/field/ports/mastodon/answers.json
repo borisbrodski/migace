@@ -1,6 +1,134 @@
 {
   "*": [
     [
+      "^  - table: web_settings\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: users\n    as: user_id_of_web_settings_$1\n    fill: required\n  - table: web_settings\n    fill: $1\n    row: { user_id: user_id_of_web_settings_$1.id }\n"
+    ],
+    [
+      "^  - table: tag_follows\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_tag_follows_$1\n    fill: required\n  - table: tag_follows\n    fill: $1\n    row: { account_id: account_id_of_tag_follows_$1.id }\n"
+    ],
+    [
+      "^  - table: statuses_tags\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: tags\n    as: tag_id_of_statuses_tags_$1\n    fill: required\n  - table: statuses_tags\n    fill: $1\n    row: { tag_id: tag_id_of_statuses_tags_$1.id }\n"
+    ],
+    [
+      "^  - table: status_trends\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: statuses\n    as: status_id_of_status_trends_$1\n    fill: required\n  - table: status_trends\n    fill: $1\n    row: { status_id: status_id_of_status_trends_$1.id }\n"
+    ],
+    [
+      "^  - table: status_stats\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: statuses\n    as: status_id_of_status_stats_$1\n    fill: required\n  - table: status_stats\n    fill: $1\n    row: { status_id: status_id_of_status_stats_$1.id }\n"
+    ],
+    [
+      "^  - table: status_pins\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_status_pins_$1\n    fill: required\n  - table: status_pins\n    fill: $1\n    row: { account_id: account_id_of_status_pins_$1.id }\n"
+    ],
+    [
+      "^  - table: preview_card_trends\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: preview_cards\n    as: preview_card_id_of_preview_card_trends_$1\n    fill: required\n  - table: preview_card_trends\n    fill: $1\n    row: { preview_card_id: preview_card_id_of_preview_card_trends_$1.id }\n"
+    ],
+    [
+      "^  - table: notification_requests\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_notification_requests_$1\n    fill: required\n  - table: notification_requests\n    fill: $1\n    row: { account_id: account_id_of_notification_requests_$1.id }\n"
+    ],
+    [
+      "^  - table: notification_policies\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_notification_policies_$1\n    fill: required\n  - table: notification_policies\n    fill: $1\n    row: { account_id: account_id_of_notification_policies_$1.id }\n"
+    ],
+    [
+      "^  - table: mutes\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_mutes_$1\n    fill: required\n  - table: mutes\n    fill: $1\n    row: { account_id: account_id_of_mutes_$1.id }\n"
+    ],
+    [
+      "^  - table: mentions\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_mentions_$1\n    fill: required\n  - table: mentions\n    fill: $1\n    row: { account_id: account_id_of_mentions_$1.id }\n"
+    ],
+    [
+      "^  - table: list_accounts\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_list_accounts_$1\n    fill: required\n  - table: list_accounts\n    fill: $1\n    row: { account_id: account_id_of_list_accounts_$1.id }\n"
+    ],
+    [
+      "^  - table: follows\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_follows_$1\n    fill: required\n  - table: follows\n    fill: $1\n    row: { account_id: account_id_of_follows_$1.id }\n"
+    ],
+    [
+      "^  - table: follow_requests\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_follow_requests_$1\n    fill: required\n  - table: follow_requests\n    fill: $1\n    row: { account_id: account_id_of_follow_requests_$1.id }\n"
+    ],
+    [
+      "^  - table: follow_recommendation_suppressions\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_follow_recommendation_suppressions_$1\n    fill: required\n  - table: follow_recommendation_suppressions\n    fill: $1\n    row: { account_id: account_id_of_follow_recommendation_suppressions_$1.id }\n"
+    ],
+    [
+      "^  - table: follow_recommendation_mutes\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_follow_recommendation_mutes_$1\n    fill: required\n  - table: follow_recommendation_mutes\n    fill: $1\n    row: { account_id: account_id_of_follow_recommendation_mutes_$1.id }\n"
+    ],
+    [
+      "^  - table: featured_tags\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_featured_tags_$1\n    fill: required\n  - table: featured_tags\n    fill: $1\n    row: { account_id: account_id_of_featured_tags_$1.id }\n"
+    ],
+    [
+      "^  - table: favourites\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_favourites_$1\n    fill: required\n  - table: favourites\n    fill: $1\n    row: { account_id: account_id_of_favourites_$1.id }\n"
+    ],
+    [
+      "^  - table: custom_filter_statuses\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: statuses\n    as: status_id_of_custom_filter_statuses_$1\n    fill: required\n  - table: custom_filter_statuses\n    fill: $1\n    row: { status_id: status_id_of_custom_filter_statuses_$1.id }\n"
+    ],
+    [
+      "^  - table: conversation_mutes\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_conversation_mutes_$1\n    fill: required\n  - table: conversation_mutes\n    fill: $1\n    row: { account_id: account_id_of_conversation_mutes_$1.id }\n"
+    ],
+    [
+      "^  - table: bookmarks\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_bookmarks_$1\n    fill: required\n  - table: bookmarks\n    fill: $1\n    row: { account_id: account_id_of_bookmarks_$1.id }\n"
+    ],
+    [
+      "^  - table: blocks\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_blocks_$1\n    fill: required\n  - table: blocks\n    fill: $1\n    row: { account_id: account_id_of_blocks_$1.id }\n"
+    ],
+    [
+      "^  - table: appeals\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: account_warnings\n    as: account_warning_id_of_appeals_$1\n    fill: required\n  - table: appeals\n    fill: $1\n    row: { account_warning_id: account_warning_id_of_appeals_$1.id }\n"
+    ],
+    [
+      "^  - table: announcement_mutes\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_announcement_mutes_$1\n    fill: required\n  - table: announcement_mutes\n    fill: $1\n    row: { account_id: account_id_of_announcement_mutes_$1.id }\n"
+    ],
+    [
+      "^  - table: account_stats\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_account_stats_$1\n    fill: required\n  - table: account_stats\n    fill: $1\n    row: { account_id: account_id_of_account_stats_$1.id }\n"
+    ],
+    [
+      "^  - table: account_relationship_severance_events\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_account_relationship_severance_events_$1\n    fill: required\n  - table: account_relationship_severance_events\n    fill: $1\n    row: { account_id: account_id_of_account_relationship_severance_events_$1.id }\n"
+    ],
+    [
+      "^  - table: account_pins\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_account_pins_$1\n    fill: required\n  - table: account_pins\n    fill: $1\n    row: { account_id: account_id_of_account_pins_$1.id }\n"
+    ],
+    [
+      "^  - table: account_notes\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_account_notes_$1\n    fill: required\n  - table: account_notes\n    fill: $1\n    row: { account_id: account_id_of_account_notes_$1.id }\n"
+    ],
+    [
+      "^  - table: account_reach_filters\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_account_reach_filters_$1\n    fill: required\n  - table: account_reach_filters\n    fill: $1\n    row: { account_id: account_id_of_account_reach_filters_$1.id }\n"
+    ],
+    [
+      "^  - table: relay_preferences\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_relay_preferences_$1\n    fill: required\n  - table: relay_preferences\n    fill: $1\n    row: { account_id: account_id_of_relay_preferences_$1.id }\n"
+    ],
+    [
+      "^  - table: collection_items\\n    fill: (all)\\n(?!    row)",
+      "  - table: accounts\n    as: account_id_of_collection_items_$1\n    fill: required\n  - table: collection_items\n    fill: $1\n    row: { account_id: account_id_of_collection_items_$1.id }\n"
+    ],
+    [
+      "^  - table: quotes\\n    fill: (\\w+)\\n(?!    row)",
+      "  - table: statuses\n    as: status_id_of_quotes_$1\n    fill: required\n  - table: quotes\n    fill: $1\n    row: { status_id: status_id_of_quotes_$1.id }\n"
+    ],
+    [
       "^(  - table: accounts\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
       "$1    row: { username: 'r{{n}}' }\n"
     ],
@@ -241,6 +369,14 @@
       "$1ip: '127.0.0.1', "
     ],
     [
+      "^(  - table: accounts\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { uri: 'https://r{{n}}.example.com/actor' }\n"
+    ],
+    [
+      "^(  - table: accounts\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*uri:)",
+      "$1uri: 'https://r{{n}}.example.com/actor', "
+    ],
+    [
       "^(  - table: collection_items\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
       "$1    row: { approval_uri: 'r{{n}}' }\n"
     ],
@@ -343,6 +479,150 @@
     [
       "^(  - table: users\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*reset_password_token:)",
       "$1reset_password_token: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: generated_annual_reports\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { year: {{i}} }\n"
+    ],
+    [
+      "^(  - table: generated_annual_reports\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*year:)",
+      "$1year: {{i}}, "
+    ],
+    [
+      "^(  - table: severed_relationships\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { direction: {{i}} }\n"
+    ],
+    [
+      "^(  - table: severed_relationships\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*direction:)",
+      "$1direction: {{i}}, "
+    ],
+    [
+      "^(  - table: annual_report_statuses_per_account_counts\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { year: {{i}} }\n"
+    ],
+    [
+      "^(  - table: annual_report_statuses_per_account_counts\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*year:)",
+      "$1year: {{i}}, "
+    ],
+    [
+      "^(  - table: rule_translations\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { language: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: rule_translations\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*language:)",
+      "$1language: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: tag_trends\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { language: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: tag_trends\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*language:)",
+      "$1language: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: email_subscriptions\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { email: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: email_subscriptions\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*email:)",
+      "$1email: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: fasp_capabilities\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { name: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: fasp_capabilities\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*name:)",
+      "$1name: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: moderation_subscription_advisories\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { target_key: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: moderation_subscription_advisories\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*target_key:)",
+      "$1target_key: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: account_aliases\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { uri: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: account_aliases\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*uri:)",
+      "$1uri: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: account_conversations\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { participant_account_ids: '{{{i}}}' }\n"
+    ],
+    [
+      "^(  - table: account_conversations\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*participant_account_ids:)",
+      "$1participant_account_ids: '{{{i}}}', "
+    ],
+    [
+      "^(  - table: account_domain_blocks\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { domain: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: account_domain_blocks\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*domain:)",
+      "$1domain: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: accounts_tags\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { tag_id: {{i}} }\n"
+    ],
+    [
+      "^(  - table: accounts_tags\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*tag_id:)",
+      "$1tag_id: {{i}}, "
+    ],
+    [
+      "^(  - table: announcement_reactions\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { name: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: announcement_reactions\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*name:)",
+      "$1name: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: markers\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { timeline: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: markers\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*timeline:)",
+      "$1timeline: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: tagged_objects\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { object_type: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: tagged_objects\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*object_type:)",
+      "$1object_type: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: tagged_objects\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+      "$1    row: { uri: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: tagged_objects\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*uri:)",
+      "$1uri: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: webauthn_credentials\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { external_id: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: webauthn_credentials\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*external_id:)",
+      "$1external_id: 'r{{n}}', "
+    ],
+    [
+      "^(  - table: webauthn_credentials\\n(?:    as: \\w+\\n)?    fill: \\w+\\n)(?!    row)",
+      "$1    row: { nickname: 'r{{n}}' }\n"
+    ],
+    [
+      "^(  - table: webauthn_credentials\\n(?:    as: \\w+\\n)?    fill: \\w+\\n    row: { )(?!.*nickname:)",
+      "$1nickname: 'r{{n}}', "
     ]
   ],
   "4.0.15?": [
@@ -361,6 +641,14 @@
       "  - words-of-the-filters:\n      doc: The word of a filter moves to the table of its words.\n      do: |\n        insert into custom_filter_keywords (id, custom_filter_id, keyword, whole_word, created_at, updated_at) select id, id, phrase, whole_word, created_at, updated_at from custom_filters\n\n  - number-of-the-words:\n      doc: The next word gets a number behind the copied ones.\n      native:\n        postgresql: |\n          select setval('custom_filter_keywords_id_seq', max(id)::bigint) from custom_filter_keywords having max(id) >= 1\n\n  - action-of-the-filters:\n      doc: A filter that takes posts away has the action 1.\n      do: |\n        update custom_filters set action = 1 where irreversible = true\n\n$1"
     ],
     [
+      "^(  - [\\w-]*index-featured-tags-on-account-id-and-tag-id:\\n      doc: Adds the index )",
+      "  - once-in-featured-tags:\n      doc: Of equal rows the oldest stays.\n      do: |\n        delete from featured_tags where exists (select 1 from featured_tags older where older.account_id = featured_tags.account_id and older.tag_id = featured_tags.tag_id and older.id < featured_tags.id)\n\n$1"
+    ],
+    [
+      "^(  - [\\w-]*index-ip-blocks-on-ip:\\n      doc: Adds the index )",
+      "  - once-in-ip-blocks:\n      doc: Of equal rows the oldest stays.\n      do: |\n        delete from ip_blocks where exists (select 1 from ip_blocks older where older.ip = ip_blocks.ip and older.id < ip_blocks.id)\n\n$1"
+    ],
+    [
       "^(  - table: users\\n(?:    as: \\w+\\n)?    fill: all\\n)",
       "  - table: invites\n    fill: required\n    row: { code: 'r{{n}}' }\n$1"
     ]
@@ -368,7 +656,127 @@
   "4.0.15+": [
     [
       "roles",
-      "  - everybody:\n      doc: The role of everybody.\n      do: |\n        insert into user_roles (id, permissions, created_at, updated_at) values (-99, 65536, current_timestamp, current_timestamp)\n\n  - role-moderator:\n      doc: A role that comes with the release.\n      do: |\n        insert into user_roles (name, position, highlighted, permissions, created_at, updated_at) values ('Moderator', 10, true, 1308, current_timestamp, current_timestamp)\n\n  - role-admin:\n      doc: A role that comes with the release.\n      do: |\n        insert into user_roles (name, position, highlighted, permissions, created_at, updated_at) values ('Admin', 100, true, 983036, current_timestamp, current_timestamp)\n\n  - role-owner:\n      doc: A role that comes with the release.\n      do: |\n        insert into user_roles (name, position, highlighted, permissions, created_at, updated_at) values ('Owner', 1000, true, 1, current_timestamp, current_timestamp)\n\n  - owners:\n      doc: An administrator becomes an owner.\n      do: |\n        update users set role_id = (select id from user_roles where name = 'Owner') where admin = true\n\n  - moderators:\n      doc: A moderator gets that role.\n      do: |\n        update users set role_id = (select id from user_roles where name = 'Moderator') where moderator = true\n\ntestdata:\n  - table: users\n    fill: required\n"
+      "  - everybody:\n      doc: The role of everybody.\n      do: |\n        insert into user_roles (id, permissions, created_at, updated_at) values (-99, 65536, current_timestamp, current_timestamp)\n\n  - role-moderator:\n      doc: A role that comes with the release.\n      do: |\n        insert into user_roles (name, position, highlighted, permissions, created_at, updated_at) values ('Moderator', 10, true, 1308, current_timestamp, current_timestamp)\n\n  - role-admin:\n      doc: A role that comes with the release.\n      do: |\n        insert into user_roles (name, position, highlighted, permissions, created_at, updated_at) values ('Admin', 100, true, 983036, current_timestamp, current_timestamp)\n\n  - role-owner:\n      doc: A role that comes with the release.\n      do: |\n        insert into user_roles (name, position, highlighted, permissions, created_at, updated_at) values ('Owner', 1000, true, 1, current_timestamp, current_timestamp)\n\n  - owners:\n      doc: An administrator becomes an owner.\n      do: |\n        update users set role_id = (select id from user_roles where name = 'Owner') where admin = true\n\n  - moderators:\n      doc: A moderator gets that role.\n      do: |\n        update users set role_id = (select id from user_roles where name = 'Moderator') where moderator = true\n\ntestdata:\n  - table: users\n    fill: required\n    row: { email: 'roles@example.com' }\n"
+    ]
+  ],
+  "4.3.23?": [
+    [
+      "rename of",
+      "n"
+    ],
+    [
+      "\\[[yY]/[nN]\\]",
+      "y"
+    ]
+  ],
+  "4.3.23": [
+    [
+      "^(?![\\s\\S]*\\n  - [\\w-]+:\\n[\\s\\S]*\\n  - )[\\s\\S]*\\n  - (?!encrypted-messages)[\\w-]*-id-seq-drop-sequence:[\\s\\S]*$(?![\\s\\S])",
+      ""
+    ],
+    [
+      "^(      doc: )Fills the empty rows of the column (\\w+)\\.(\\w+)\\.\\n      todo: Choose .*\\n      do: update \\w+ set \\w+ = \\? where \\w+ is null$",
+      "$1Removes the rows of $2 that have no $3.\n      do: delete from $2 where $3 is null"
+    ],
+    [
+      "^(  - account-summaries-drop-materialized-view:)$",
+      "  - recommendations-go:\n      doc: Is built on account_summaries, which changes.\n      native:\n        postgresql: |\n          drop materialized view global_follow_recommendations\n\n$1"
+    ],
+    [
+      "\\n(?=testdata:\\n)",
+      "\n  - recommendations-come-back:\n      doc: The same view as before.\n      native:\n        postgresql: |\n          create materialized view global_follow_recommendations as\n           SELECT account_id,\n              sum(rank) AS rank,\n              array_agg(reason) AS reason\n             FROM ( SELECT account_summaries.account_id,\n                      ((count(follows.id))::numeric / (1.0 + (count(follows.id))::numeric)) AS rank,\n                      'most_followed'::text AS reason\n                     FROM ((follows\n                       JOIN account_summaries ON ((account_summaries.account_id = follows.target_account_id)))\n                       JOIN users ON ((users.account_id = follows.account_id)))\n                    WHERE ((users.current_sign_in_at >= (now() - '30 days'::interval)) AND (account_summaries.sensitive = false) AND (NOT (EXISTS ( SELECT 1\n                             FROM follow_recommendation_suppressions\n                            WHERE (follow_recommendation_suppressions.account_id = follows.target_account_id)))))\n                    GROUP BY account_summaries.account_id\n                   HAVING (count(follows.id) >= 5)\n                  UNION ALL\n                   SELECT account_summaries.account_id,\n                      (sum((status_stats.reblogs_count + status_stats.favourites_count)) / (1.0 + sum((status_stats.reblogs_count + status_stats.favourites_count)))) AS rank,\n                      'most_interactions'::text AS reason\n                     FROM ((status_stats\n                       JOIN statuses ON ((statuses.id = status_stats.status_id)))\n                       JOIN account_summaries ON ((account_summaries.account_id = statuses.account_id)))\n                    WHERE ((statuses.id >= (((date_part('epoch'::text, (now() - '30 days'::interval)) * (1000)::double precision))::bigint << 16)) AND (account_summaries.sensitive = false) AND (NOT (EXISTS ( SELECT 1\n                             FROM follow_recommendation_suppressions\n                            WHERE (follow_recommendation_suppressions.account_id = statuses.account_id)))))\n                    GROUP BY account_summaries.account_id\n                   HAVING (sum((status_stats.reblogs_count + status_stats.favourites_count)) >= (5)::numeric)) t0\n            GROUP BY account_id\n            ORDER BY (sum(rank)) DESC\n\n  - recommendations-index:\n      doc: Its index.\n      native:\n        postgresql: |\n          create unique index index_global_follow_recommendations_on_account_id on global_follow_recommendations using btree (account_id)\n\n",
+      "account-summaries-create-materialized-view"
+    ],
+    [
+      "^(  - [\\w-]*index-custom-filter-statuses-on-status-id-and-custom-filter-id:\\n      doc: Adds the index )",
+      "  - once-in-custom-filter-statuses:\n      doc: Of equal rows the oldest stays.\n      do: |\n        delete from custom_filter_statuses where exists (select 1 from custom_filter_statuses older where older.status_id = custom_filter_statuses.status_id and older.custom_filter_id = custom_filter_statuses.custom_filter_id and older.id < custom_filter_statuses.id)\n\n$1"
+    ],
+    [
+      "^(  - [\\w-]*index-webauthn-credentials-on-user-id-and-nickname:\\n      doc: Adds the index )",
+      "  - once-in-webauthn-credentials:\n      doc: Of equal rows the oldest stays.\n      do: |\n        delete from webauthn_credentials where exists (select 1 from webauthn_credentials older where older.user_id = webauthn_credentials.user_id and older.nickname = webauthn_credentials.nickname and older.id < webauthn_credentials.id)\n\n$1"
+    ],
+    [
+      "^(  - [\\w-]*index-account-aliases-on-account-id-and-uri:\\n      doc: Adds the index )",
+      "  - once-in-account-aliases:\n      doc: Of equal rows the oldest stays.\n      do: |\n        delete from account_aliases where exists (select 1 from account_aliases older where older.account_id = account_aliases.account_id and older.uri = account_aliases.uri and older.id < account_aliases.id)\n\n$1"
+    ],
+    [
+      "^(  - [\\w-]*index-identities-on-uid-and-provider:\\n      doc: Adds the index )",
+      "  - once-in-identities:\n      doc: Of equal rows the oldest stays.\n      do: |\n        delete from identities where exists (select 1 from identities older where older.uid = identities.uid and older.provider = identities.provider and older.id < identities.id)\n\n$1"
+    ]
+  ],
+  "4.3.23+": [
+    [
+      "policies",
+      "  - policy-of-a-user:\n      doc: What a user wants to be told moves out of the settings.\n      native:\n        postgresql: |\n          insert into notification_policies (account_id, created_at, updated_at, for_not_following, for_not_followers, for_new_accounts, for_private_mentions, for_limited_accounts)\n          select account_id, now(), now(), case when settings::jsonb ->> 'interactions.must_be_following' = 'true' then 1 else 0 end, case when settings::jsonb ->> 'interactions.must_be_follower' = 'true' then 1 else 0 end, 0, case when settings::jsonb ->> 'interactions.must_be_following_dm' = 'true' then 1 else 0 end, 1\n          from users\n          where settings is not null and settings like '{%'\n\n  - scope-of-an-application:\n      doc: The right to read the own account has another name.\n      native:\n        postgresql: |\n          update oauth_applications set scopes = replace(scopes, 'read:me', 'profile') where scopes like '%read:me%'\n\n  - scope-of-a-token:\n      doc: The same for the keys that were given out.\n      native:\n        postgresql: |\n          update oauth_access_tokens set scopes = replace(scopes, 'read:me', 'profile') where scopes like '%read:me%'\n\n  - no-crypto-of-an-application:\n      doc: The right of the encrypted messages goes with them.\n      native:\n        postgresql: |\n          update oauth_applications set scopes = trim(replace(scopes, 'crypto', '')) where scopes like '%crypto%'\n\n  - no-crypto-of-a-token:\n      doc: The same for the keys.\n      native:\n        postgresql: |\n          update oauth_access_tokens set scopes = trim(replace(scopes, 'crypto', '')) where scopes like '%crypto%'\n\n"
+    ]
+  ],
+  "4.4.33?": [
+    [
+      "rename of",
+      "n"
+    ],
+    [
+      "\\[[yY]/[nN]\\]",
+      "y"
+    ]
+  ],
+  "4.4.33": [
+    [
+      "^(?![\\s\\S]*\\n  - [\\w-]+:\\n[\\s\\S]*\\n  - )[\\s\\S]*\\n  - (?!encrypted-messages)[\\w-]*-id-seq-drop-sequence:[\\s\\S]*$(?![\\s\\S])",
+      ""
+    ],
+    [
+      "^(      doc: )Fills the empty rows of the column (\\w+)\\.(\\w+)\\.\\n      todo: Choose .*\\n      do: update \\w+ set \\w+ = \\? where \\w+ is null$",
+      "$1Removes the rows of $2 that have no $3.\n      do: delete from $2 where $3 is null"
+    ],
+    [
+      "^(  - settings-drop-index-settings-on-thing-type-and-thing-id-and-var:)$",
+      "  - settings-of-a-user-go:\n      doc: They are in the users since 4.2.\n      do: |\n        delete from settings where thing_type is not null and thing_id is not null\n\n$1",
+      "index_settings_on_var"
+    ]
+  ],
+  "4.5.26+": [
+    [
+      "wishes-for-quotes",
+      "  - no-mail-for-a-quote:\n      doc: Who wants no mail for a boost wants none for a quote.\n      native:\n        postgresql: |\n          update users set settings = jsonb_set(settings::jsonb, '{notification_emails.quote}', 'false')::text where settings like '{%' and coalesce(settings::jsonb ->> 'notification_emails.quote', '') = '' and settings::jsonb -> 'notification_emails.reblog' = 'false' and settings::jsonb -> 'notification_emails.mention' = 'false'\n\n  - nobody-quotes-a-private-post:\n      doc: Who writes for the followers is quoted by nobody.\n      native:\n        postgresql: |\n          update users set settings = jsonb_set(settings::jsonb, '{default_quote_policy}', '\"nobody\"')::text where settings like '{%' and settings::jsonb ->> 'default_privacy' = 'private' and settings::jsonb ->> 'default_quote_policy' is distinct from 'nobody'\n\n  - followers-quote-an-unlisted-post:\n      doc: An unlisted post is quoted by followers.\n      native:\n        postgresql: |\n          update users set settings = jsonb_set(settings::jsonb, '{default_quote_policy}', '\"followers\"')::text where settings like '{%' and settings::jsonb ->> 'default_privacy' = 'unlisted' and settings::jsonb ->> 'default_quote_policy' is null\n\n  - local-live-feed-access:\n      doc: Follows the old setting of the preview.\n      native:\n        postgresql: |\n          insert into settings (var, value, created_at, updated_at) select 'local_live_feed_access', case when value like '--- true%' then '--- public' || chr(10) || '' else '--- authenticated' || chr(10) || '' end, now(), now() from settings where var = 'timeline_preview' and value <> ''\n          on conflict (var) do update set value = excluded.value\n\n  - remote-live-feed-access:\n      doc: Follows the old setting of the preview.\n      native:\n        postgresql: |\n          insert into settings (var, value, created_at, updated_at) select 'remote_live_feed_access', case when value like '--- true%' then '--- public' || chr(10) || '' else '--- authenticated' || chr(10) || '' end, now(), now() from settings where var = 'timeline_preview' and value <> ''\n          on conflict (var) do update set value = excluded.value\n\n  - local-topic-feed-access:\n      doc: Follows the old setting of the preview.\n      native:\n        postgresql: |\n          insert into settings (var, value, created_at, updated_at) select 'local_topic_feed_access', case when value like '--- true%' then '--- public' || chr(10) || '' else '--- authenticated' || chr(10) || '' end, now(), now() from settings where var = 'timeline_preview' and value <> ''\n          on conflict (var) do update set value = excluded.value\n\n  - remote-topic-feed-access:\n      doc: Follows the old setting of the preview.\n      native:\n        postgresql: |\n          insert into settings (var, value, created_at, updated_at) select 'remote_topic_feed_access', case when value like '--- true%' then '--- public' || chr(10) || '' else '--- authenticated' || chr(10) || '' end, now(), now() from settings where var = 'timeline_preview' and value <> ''\n          on conflict (var) do update set value = excluded.value\n\n  - landing-page:\n      doc: Follows the old setting of the trends.\n      native:\n        postgresql: |\n          insert into settings (var, value, created_at, updated_at) select 'landing_page', case when value like '--- true%' then '--- trends' || chr(10) || '' else '--- about' || chr(10) || '' end, now(), now() from settings where var = 'trends_as_landing_page' and value <> ''\n          on conflict (var) do update set value = excluded.value\n\n"
+    ]
+  ],
+  "4.6.16+": [
+    [
+      "themes",
+      "  - theme-of-the-server:\n      doc: Three themes are settings of the colours now.\n      native:\n        postgresql: |\n          update settings set value = '--- default' || chr(10) where var = 'theme' and trim(both E'\\n' from value) in ('--- mastodon-light', '--- contrast', '--- system')\n\n  - theme-of-a-user:\n      doc: The same for what a user chose.\n      native:\n        postgresql: |\n          update users set settings = (settings::jsonb || case settings::jsonb ->> 'theme' when 'default' then '{\"web.color_scheme\": \"dark\", \"web.contrast\": \"auto\"}'::jsonb when 'contrast' then '{\"web.color_scheme\": \"dark\", \"web.contrast\": \"high\"}' when 'mastodon-light' then '{\"web.color_scheme\": \"light\", \"web.contrast\": \"auto\"}' else '{}' end || '{\"theme\": \"default\"}')::text where settings like '{%' and settings::jsonb ->> 'theme' in ('system', 'default', 'mastodon-light', 'contrast')\n\n  - right-to-invite:\n      doc: Who may invite may also let in.\n      native:\n        postgresql: |\n          update user_roles set permissions = permissions | (1 << 21) where permissions & (1 << 16) = 1 << 16\n\n"
+    ]
+  ],
+  "4.7.10": [
+    [
+      "^  - global-follow-recommendations-drop-materialized-view:\n      doc: Removes the materialized view global_follow_recommendations.\n      native:\n        postgresql: drop materialized view global_follow_recommendations\n\n",
+      ""
+    ],
+    [
+      "^(  - account-summaries-drop-materialized-view:)$",
+      "  - global-follow-recommendations-drop-materialized-view:\n      doc: Removes the materialized view global_follow_recommendations.\n      native:\n        postgresql: drop materialized view global_follow_recommendations\n\n$1"
+    ],
+    [
+      "^(  - accounts-add-index-accounts-on-uri:)$",
+      "  - no-address-is-null:\n      doc: An account of this server has no address of its own.\n      do: |\n        update accounts set uri = null where uri = ''\n\n  - generated-annual-reports-account-of-an-account-that-goes:\n      doc: This key to the account does not cascade.\n      do: |\n        delete from generated_annual_reports where account_id in (select a.id from accounts a where (a.domain is not null and a.uri is null) or (a.uri is not null and exists (select 1 from accounts older where older.uri = a.uri and older.id < a.id)))\n\n  - fasp-follow-recommendations-requesting-of-an-account-that-goes:\n      doc: This key to the account does not cascade.\n      do: |\n        delete from fasp_follow_recommendations where requesting_account_id in (select a.id from accounts a where (a.domain is not null and a.uri is null) or (a.uri is not null and exists (select 1 from accounts older where older.uri = a.uri and older.id < a.id)))\n\n  - fasp-follow-recommendations-recommended-of-an-account-that-goes:\n      doc: This key to the account does not cascade.\n      do: |\n        delete from fasp_follow_recommendations where recommended_account_id in (select a.id from accounts a where (a.domain is not null and a.uri is null) or (a.uri is not null and exists (select 1 from accounts older where older.uri = a.uri and older.id < a.id)))\n\n  - collection-items-account-of-an-account-that-goes:\n      doc: This key to the account does not cascade.\n      do: |\n        delete from collection_items where account_id in (select a.id from accounts a where (a.domain is not null and a.uri is null) or (a.uri is not null and exists (select 1 from accounts older where older.uri = a.uri and older.id < a.id)))\n\n  - collections-account-of-an-account-that-goes:\n      doc: This key to the account does not cascade.\n      do: |\n        delete from collections where account_id in (select a.id from accounts a where (a.domain is not null and a.uri is null) or (a.uri is not null and exists (select 1 from accounts older where older.uri = a.uri and older.id < a.id)))\n\n  - account-without-an-address:\n      doc: An account of another server needs one.\n      do: |\n        delete from accounts where domain is not null and uri is null\n\n  - address-once:\n      doc: Of two accounts with one address the oldest stays.\n      do: |\n        delete from accounts where uri is not null and exists (select 1 from accounts older where older.uri = accounts.uri and older.id < accounts.id)\n\n  - deleted-by-the-user:\n      doc: Who deleted the own account is not suspended.\n      do: |\n        update accounts set requested_deletion_at = suspended_at, suspended_at = null, suspension_origin = null where domain is null and suspended_at is not null and not exists (select 1 from users u where u.account_id = accounts.id) and not exists (select 1 from canonical_email_blocks b where b.reference_account_id = accounts.id)\n\n$1"
+    ]
+  ],
+  "5.0.4": [
+    [
+      "^  - relays-fill-account-id:\\n(?:      .*\\n)+",
+      "  - relay-of-its-account:\n      doc: The account has the same inbox.\n      do: |\n        update relays set account_id = (select min(a.id) from accounts a where a.inbox_url = relays.inbox_url)\n\n  - address-of-a-relay:\n      doc: The address is the one of the account.\n      do: |\n        update relays set uri = coalesce((select a.uri from accounts a where a.id = relays.account_id), '') where account_id is not null\n\n  - relay-of-nobody:\n      doc: A relay without an account does nothing.\n      do: |\n        delete from relays where account_id is null\n"
+    ],
+    [
+      "^(  - [\\w-]*index-relays-on-uri:\\n      doc: Adds the index )",
+      "  - once-in-relays:\n      doc: Of equal rows the oldest stays.\n      do: |\n        delete from relays where exists (select 1 from relays older where older.uri = relays.uri and older.id < relays.id)\n\n$1"
+    ],
+    [
+      "^(  - fasp-providers-drop-column-capabilities:)$",
+      "  - capabilities-get-rows:\n      doc: What a provider can do moves out of the JSON.\n      native:\n        postgresql: |\n          insert into fasp_capabilities (fasp_provider_id, name, version, enabled, created_at, updated_at) select p.id, c.value ->> 'id', c.value ->> 'version', coalesce((c.value -> 'enabled')::boolean, false), p.updated_at, p.updated_at from fasp_providers p, jsonb_array_elements(p.capabilities) c\n\n$1"
+    ],
+    [
+      "^(  - accounts-drop-column-private-key:)$",
+      "  - keys-have-moved:\n      doc: The application encrypts the private keys into the keypairs, with 4.7. Nothing goes before that is done.\n      native:\n        postgresql: |\n          do $$keys$$ begin if exists (select 1 from accounts a where a.domain is null and a.private_key is not null and not exists (select 1 from keypairs k where k.account_id = a.id)) then raise exception 'Private keys are left in accounts: run the migration of the keypairs of Mastodon 4.7 first.'; end if; end $$keys$$\n\n$1"
     ]
   ]
 }

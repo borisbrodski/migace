@@ -1,0 +1,158 @@
+# The rows that mig baseline cannot make for Mastodon: a unique column with the default '' gets a value, an address of the type inet too, and the tables that refer to them follow.
+testdata:
+  - table: accounts
+    as: all_account
+    fill: all
+    row: { username: 'made_all', uri: 'https://made.example.com/actor' }
+  - table: accounts
+    as: required_account
+    fill: required
+    row: { username: 'made_required' }
+  - table: users
+    as: required_user
+    fill: required
+    row: { email: 'made_required@example.com' }
+  - table: invites
+    fill: all
+    row: { code: 'made_all' }
+  - table: invites
+    fill: required
+    row: { code: 'made_required' }
+  - table: users
+    as: all_user
+    fill: all
+    row: { email: 'made_all@example.com', sign_up_ip: '127.0.0.1' }
+  - table: custom_emojis
+    fill: all
+    row: { shortcode: 'made_all' }
+  - table: custom_emojis
+    fill: required
+    row: { shortcode: 'made_required' }
+  - table: domain_blocks
+    fill: all
+    row: { domain: 'made_all' }
+  - table: domain_blocks
+    fill: required
+    row: { domain: 'made_required' }
+  - table: domain_allows
+    fill: all
+    row: { domain: 'made_all' }
+  - table: domain_allows
+    fill: required
+    row: { domain: 'made_required' }
+  - table: email_domain_blocks
+    fill: all
+    row: { domain: 'made_all' }
+  - table: email_domain_blocks
+    fill: required
+    row: { domain: 'made_required' }
+  - table: preview_card_providers
+    fill: all
+    row: { domain: 'made_all' }
+  - table: preview_card_providers
+    fill: required
+    row: { domain: 'made_required' }
+  - table: preview_cards
+    fill: all
+    row: { url: 'made_all' }
+  - table: preview_cards
+    fill: required
+    row: { url: 'made_required' }
+  - table: site_uploads
+    fill: all
+    row: { var: 'made_all' }
+  - table: site_uploads
+    fill: required
+    row: { var: 'made_required' }
+  - table: tags
+    fill: all
+    row: { name: 'made_all' }
+  - table: tags
+    fill: required
+    row: { name: 'made_required' }
+  - table: unavailable_domains
+    fill: all
+    row: { domain: 'made_all' }
+  - table: unavailable_domains
+    fill: required
+    row: { domain: 'made_required' }
+  - table: canonical_email_blocks
+    fill: all
+    row: { canonical_email_hash: 'made_all' }
+  - table: canonical_email_blocks
+    fill: required
+    row: { canonical_email_hash: 'made_required' }
+  - table: identities
+    fill: all
+    row: { uid: 'made_all' }
+  - table: identities
+    fill: required
+    row: { uid: 'made_required' }
+  - table: login_activities
+    fill: all
+    row: { ip: '127.0.0.1' }
+  - table: oauth_applications
+    fill: all
+    row: { uid: 'made_all' }
+  - table: oauth_access_tokens
+    fill: all
+    row: { last_used_ip: '127.0.0.1' }
+  - table: session_activations
+    fill: all
+    row: { ip: '127.0.0.1', session_id: 'made_all' }
+  - table: lists
+    as: a_list
+    fill: all
+    row: { account_id: all_account.id }
+  - table: account_stats
+    fill: all
+    row: { account_id: all_account.id }
+  - table: web_settings
+    fill: all
+    row: { user_id: all_user.id }
+  - table: blocks
+    fill: all
+    row: { account_id: all_account.id, target_account_id: required_account.id }
+  - table: follow_requests
+    fill: all
+    row: { account_id: all_account.id, target_account_id: required_account.id }
+  - table: follows
+    fill: all
+    row: { account_id: all_account.id, target_account_id: required_account.id }
+  - table: mutes
+    fill: all
+    row: { account_id: all_account.id, target_account_id: required_account.id }
+  - table: account_stats
+    fill: required
+    row: { account_id: required_account.id }
+  - table: web_settings
+    fill: required
+    row: { user_id: required_user.id }
+  - table: blocks
+    fill: required
+    row: { account_id: required_account.id, target_account_id: all_account.id }
+  - table: follow_requests
+    fill: required
+    row: { account_id: required_account.id, target_account_id: all_account.id }
+  - table: follows
+    fill: required
+    row: { account_id: required_account.id, target_account_id: all_account.id }
+  - table: mutes
+    fill: required
+    row: { account_id: required_account.id, target_account_id: all_account.id }
+  - table: follows
+    as: a_follow
+    fill: required
+    row: { account_id: all_account.id, target_account_id: all_account.id }
+  - table: list_accounts
+    fill: all
+    row: { list_id: a_list.id, account_id: required_account.id, follow_id: a_follow.id }
+  - table: list_accounts
+    fill: required
+    row: { list_id: a_list.id, account_id: all_account.id }
+  - table: ip_blocks
+    fill: all
+    row: { ip: '127.0.0.1' }
+  - table: ip_blocks
+    fill: required
+    row: { ip: '127.0.0.2' }
