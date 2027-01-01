@@ -1,3 +1,9 @@
 {
-  "doc": "A @ManyToOne becomes a @OneToOne."
+  "doc": "A @ManyToOne becomes a @OneToOne.",
+  "editsPlain": [
+    [
+      "^(  - book-add-book-author-id-key:)",
+      "  - an-author-keeps-the-first-book:\n      doc: One book for each author.\n      do: update book set author_id = null where exists (select 1 from book other where other.author_id = book.author_id and other.id < book.id)\n\n$1"
+    ]
+  ]
 }

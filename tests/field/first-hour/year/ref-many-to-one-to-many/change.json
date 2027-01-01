@@ -5,5 +5,11 @@
   },
   "expect": {
     "Book.authors": "v === null ? \"[]\" : `[${v}]`"
-  }
+  },
+  "copies": {
+    "book-drop-column-author-id": [
+      "insert into book_author (book_id, authors_id) select id, author_id from book where author_id is not null"
+    ]
+  },
+  "onceOnly": true
 }
