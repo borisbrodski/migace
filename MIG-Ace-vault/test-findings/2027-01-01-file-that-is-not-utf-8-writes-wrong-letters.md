@@ -54,3 +54,5 @@ It concerns every file that is read: `schema/`, snippets, `baselines/`, files th
 ## The scenario as data
 
 `MIG=… RUNNER=… tests/field/odd/latin-1.sh`
+
+**Tried again on 788737a, 2027-01-01:** right. `tests/field/odd/encodings.mjs`: a table, a view, a snippet, the project file, a release file and the dump of a baseline, each in Latin-1, in UTF-16, and cut in the middle of a letter: every command that reads the file refuses it and names it, 18 of 18; for Latin-1 with the line, the column and the byte. With a mark of UTF-8 at the beginning everything goes, and no letter is wrong. `mig compile` and `mig release` do not read the dump of a baseline; `mig test` does and refuses it.

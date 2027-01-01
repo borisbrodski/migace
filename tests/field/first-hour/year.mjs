@@ -53,7 +53,7 @@ function copied(text, change, rolling, count) {
     const [, head, body, tail] = /^([\s\S]*?\nparts:\n)([\s\S]*?)(\ntestdata:[\s\S]*|$)/.exec(text) ?? []; if (body === undefined || change.copies === 'none') { return text; }
     const parts = []; let n = 0;
     for (const part of body.split(/\n(?=  - )/).map(one => one.trimEnd())) {
-        const todo = /^ *todo: (Copy the rows first.*)$/m.exec(part)?.[1], slug = /^  - ([\w-]+):/.exec(part)?.[1], own = change.copies?.[slug];
+        const todo = /^ *todo: (Copy the (?:rows|links) first.*)$/m.exec(part)?.[1], slug = /^  - ([\w-]+):/.exec(part)?.[1], own = change.copies?.[slug];
         if (own === undefined && (todo === undefined || change.copies !== undefined)) { parts.push(part); continue; }
         // One statement for two columns stands in two todos; the developer writes it once.
         const said = (own ?? [...todo.matchAll(/"((?:insert|update) [^"]*)"/g)].map(each => each[1])).filter(each => !parts.some(one => one.endsWith(each))), block = (name, sql, phase) => `  - ${name}:\n${phase}      doc: Copies the values before they go.\n      native:\n        postgresql: |\n          ${sql}`;
@@ -66,7 +66,7 @@ function copied(text, change, rolling, count) {
             parts.push(part.replace(/^(  - [\w-]+:)/, '$1\n      phase: finish'));
         } else { parts.push(part); }
     }
-    const last = parts.filter(one => /^      phase: finish$/m.test(one)); return `${head}${[...parts.filter(one => !last.includes(one)), ...last].join('\n\n')}\n${tail}`;
+    const late = parts.filter(one => /^      phase: finish$/m.test(one)), again = late.filter(one => /^  - copy-\d+-again:/.test(one)), last = [...again, ...late.filter(one => !again.includes(one))]; return `${head}${[...parts.filter(one => !last.includes(one)), ...last].join('\n\n')}\n${tail}`;
 }
 
 /** What the developer does with the snippets of mig make. Gives the number of places that were touched by hand. */
@@ -86,7 +86,7 @@ function answer(files, change, rolling) {
                 let parts = body.split(/\n(?=  - )/).map(one => one.trimEnd()); const late = [];
                 for (const rule of parts.filter(one => /column-set-not-null:/.test(one))) {
                     const [, table, column] = /column-set-not-null: \{ table: ("?[\w ]+"?), column: ("?[\w ]+"?) \}/.exec(rule) ?? []; if (column === undefined) { continue; }
-                    const fill = parts.find(one => one.includes(`update ${table} set ${column} = `)), added = parts.find(one => one.includes(`alter table ${table} add column ${column} `)), value = fill === undefined ? undefined : /set .*? = ([\s\S]*?) where .* is null/.exec(fill)?.[1];
+                    const fill = parts.find(one => one.includes(`update ${table} set ${column} = `)), added = parts.find(one => !/column-rename:/.test(one) && one.includes(`alter table ${table} add column ${column} `)), value = fill === undefined ? undefined : /set .*? = ([\s\S]*?) where .* is null/.exec(fill)?.[1];
                     if (value === undefined || value === '?') { continue; } touched++;
                     if (added !== undefined) { const at = parts.indexOf(added); parts[at] = `${added} default ${value} not null`; parts = parts.filter(one => one !== fill && one !== rule); late.push(`  - ${/^  - ([\w-]+)-add-column/.exec(added)?.[1] ?? 'x'}-drop-default-${column.replaceAll(/\W+/g, '-').toLowerCase().replaceAll('_', '-').replace(/^-|-$/g, '')}:\n      phase: finish\n      doc: The version before is gone, and the default with it.\n      do: alter table ${table} alter column ${column} drop default`); }
                     else { parts = parts.filter(one => one !== rule); late.push(fill.replace(/^  - ([\w-]+):/, '  - $1-again:\n      phase: finish'), rule.replace(/^(  - [\w-]+:)/, '$1\n      phase: finish')); }

@@ -1,0 +1,63 @@
+---
+type: finding
+date: 2027-01-01
+commit: 788737a
+spec: T11, M7.40-AC-02 to AC-04
+severity: misleads
+status: new
+---
+
+# Two columns go and one comes: only one of the two is asked about, and the other goes without a word
+
+## What I did
+
+`mail` becomes `email` and gets longer, and in the same commit `fax` goes:
+
+```sql
+-- 1.0.0
+create table customer (id bigint primary key, mail varchar(50), fax varchar(100));
+-- 1.1.0
+create table customer (id bigint primary key, email varchar(100));
+```
+
+## What I expected, and why
+
+*Generated snippets*: "A column that goes and a column that comes in one table are asked about when their types are of one family." Both `mail` and `fax` are texts that go, and `email` is a text that comes.
+
+## What I saw
+
+`mig make --batch` offers the wrong one, because its type is equal:
+
+```text
+    ~ customer-rename-column-fax (todo)
+    - customer-drop-column-mail
+      ! drops data
+
+Removed without confirmation: column customer.mail.
+
+  … Decide whether customer.fax is renamed to customer.email; if not, add customer.email and remove customer.fax
+```
+
+Whoever knows that `fax` is not `email` does what the `todo` says: adds `email`, removes `fax`. Then the build passes, and the addresses of all customers are gone with `customer-drop-column-mail`. The `todo` does not say that `mail` is a candidate too.
+
+In a terminal the second candidate is not asked about either:
+
+```text
+Is this a rename of column customer.fax to customer.email? [y/N] n
+Remove column customer.mail? Its data is lost. [Y/n]
+Remove column customer.fax? Its data is lost. [Y/n]
+```
+
+## How often
+
+Every time. It needs two columns that go, one that comes, and the wrong one nearer in its type. The pairing is otherwise very good: of 19 cases with up to five columns at once, such as a naming strategy, prefixes, numbers at the end, another order, and names in another language, 17 were paired as a person would, and one of the other two is a question that has to be asked.
+
+## What I think the cause is
+
+The closest fit is paired first and both columns leave the list. An equal type seems to weigh more than a name that holds the other one.
+
+Two things would help: the `todo` names every candidate ("or `customer.mail`, which goes as well"), and in a terminal a "no" leads to the next candidate before the question whether its data may go. And the drop of a column that was a candidate could be a `todo` of its own, as the page promises that such a column "is still one column".
+
+## The scenario as data
+
+`MIG=<mig.mjs> SHOW=1 node tests/field/make/pairs.mjs "new length"`; the other 18 cases are in the same file.

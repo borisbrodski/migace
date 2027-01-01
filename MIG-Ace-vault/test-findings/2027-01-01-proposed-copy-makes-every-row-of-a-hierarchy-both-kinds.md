@@ -61,3 +61,5 @@ create table payment (id bigint primary key, cents bigint);
 create table card (id bigint primary key references payment, digits varchar(4));
 create table cash (id bigint primary key references payment, till varchar(50));
 ```
+
+**Tried again on 788737a, 2027-01-01:** right. The `todo` now says that "a copy of every row into each of them is hardly meant", and that `dtype` may tell which rows belong where, and `dtype` goes behind both copies. With that condition `entity-single-table-to-joined` is right with the application stopped, 5,166 values.

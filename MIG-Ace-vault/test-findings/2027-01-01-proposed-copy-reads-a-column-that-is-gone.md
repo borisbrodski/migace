@@ -57,3 +57,5 @@ create table customer (id bigint primary key, name varchar(50), home_id bigint u
 -- next release
 create table customer (id bigint primary key, name varchar(50), street varchar(50));
 ```
+
+**Tried again on 788737a, 2027-01-01:** right. In `entity-entity-to-embeddable` the copy stands before the part that takes `home_id` away, and the proposal runs as it is written: `mig test` is green, and so are the upgrade and the start of the new version. Each address is at its own customer, checked by SQL for 200 customers, of which every third had none.

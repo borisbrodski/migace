@@ -1,8 +1,10 @@
 {
   "doc": "Another strategy of inheritance.",
   "copies": {
-    "payment-drop-column-dtype": [
-      "insert into card (id, digits) select id, digits from payment where dtype = 'Card'",
+    "payment-drop-column-digits": [
+      "insert into card (id, digits) select id, digits from payment where dtype = 'Card'"
+    ],
+    "payment-drop-column-till": [
       "insert into cash (id, till) select id, till from payment where dtype = 'Cash'"
     ]
   }

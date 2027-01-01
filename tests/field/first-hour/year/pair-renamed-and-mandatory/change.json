@@ -8,29 +8,5 @@
   },
   "expect": {
     "Customer.email": "v ?? \"-\""
-  },
-  "editsPlain": [
-    [
-      "(  - customer-fill-email:)",
-      "  - customer-copy-mail:\n      doc: Copies the address.\n      do: update customer set email = mail where mail is not null\n\n$1"
-    ]
-  ],
-  "editsRolling": [
-    [
-      "^  - customer-add-column-email:\\n(?:.*\\n)*?\\n(?=  - customer-)",
-      "  - customer-rename-mail:\n      doc: The column mail becomes email.\n      column-rename: { table: customer, from: mail, to: email }\n      new-column:\n        - alter table customer add column email varchar(255)\n\n"
-    ],
-    [
-      "^  - customer-fill-email:\\n      doc: (.*)$",
-      "  - customer-fill-email:\n      phase: finish\n      doc: $1"
-    ],
-    [
-      "^  - customer-set-not-null-email:\\n      doc: (.*)\\n      column-set-not-null: .*$",
-      "  - customer-set-not-null-email:\n      phase: finish\n      doc: $1\n      column-set-not-null: { column: email, table: customer }"
-    ],
-    [
-      "\\n  - customer-drop-column-mail:\\n(?:.*\\n)*?(?=\\n|testdata)",
-      ""
-    ]
-  ]
+  }
 }

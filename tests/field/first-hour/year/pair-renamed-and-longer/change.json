@@ -2,17 +2,5 @@
   "doc": "A field gets another name and a longer type.",
   "same": {
     "Customer.mail": "Customer.email"
-  },
-  "editsPlain": [
-    [
-      "(  - customer-drop-column-mail:)",
-      "  - customer-copy-mail:\n      doc: Copies the address.\n      do: update customer set email = mail where mail is not null\n\n$1"
-    ]
-  ],
-  "editsRolling": [
-    [
-      "  - customer-add-column-email:\\n(?:.*\\n)*?\\n(  - customer-drop-column-mail:)\\n(?:.*\\n)*?(?=\\n?(testdata|$(?![\\s\\S])))",
-      "  - customer-longer-mail:\n      doc: The address may be longer, under its old name too.\n      do: alter table customer alter column mail type varchar(100)\n\n  - customer-rename-mail:\n      doc: The column mail becomes email.\n      column-rename: { table: customer, from: mail, to: email }\n      new-column:\n        - alter table customer add column email varchar(100)\n"
-    ]
-  ]
+  }
 }

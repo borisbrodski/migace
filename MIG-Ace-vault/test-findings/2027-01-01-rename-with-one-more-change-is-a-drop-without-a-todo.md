@@ -68,3 +68,5 @@ And `mig make --batch` could say at a drop that stands beside a create in the sa
 ## The scenario as data
 
 `tests/field/first-hour/year/project-naming-strategy/`, `project-quoted-identifiers/`, `pair-renamed-and-longer/`, `pair-renamed-and-mandatory/`, `pair-entity-and-field-renamed/`.
+
+**Tried again on 788737a, 2027-01-01:** right with the application stopped, by nothing but the answers to the `todo`s: `project-naming-strategy` (5,120 values, 5 `todo`s), `project-quoted-identifiers` (1,722), `pair-renamed-and-longer`, `pair-renamed-and-mandatory` and `pair-entity-and-field-renamed` (2,583 each). In the first two every row of the table was lost this morning. In a rolling upgrade a table still cannot get another name, and the two naming lines end there.
