@@ -98,6 +98,22 @@ describe('A run that finds no ledger', () => {
 });
 
 // M4.6-AC-08
+// M7.41-AC-09: found by the tester on 1 January 2027. A comment on a view that a release has could not be shipped at all.
+describe('A comment or a grant of an object of schema/ that changes', () => {
+    const comments = () => rows("select c.relname as view, obj_description(c.oid, 'pg_class') as comment from pg_class c where c.relnamespace = current_schema()::regnamespace and c.relkind = 'v' order by 1");
+
+    test('reaches a database at the next upgrade: the object counts as changed, and the objects whose comments stayed are left alone', async () => {
+        await bare();
+        await run(await scriptWithObjects(OBJECTS));
+        expect(await comments()).toEqual([{ view: 'v_a', comment: null }, { view: 'v_b', comment: 'Built on v_a' }]);
+
+        const notices = await run(await scriptWithObjects(`${OBJECTS.replace('Built on v_a', 'The total, once more')}\ncomment on view v_a is 'The total of the orders';`));
+
+        expect(await comments()).toEqual([{ view: 'v_a', comment: 'The total of the orders' }, { view: 'v_b', comment: 'The total, once more' }]);
+        expect(objectNotices(notices).filter(notice => /^(function|procedure|trigger) /.test(notice))).toEqual([]);
+    });
+});
+
 describe('An extension that the schema needs', () => {
     test('stops a run on a database without it, before anything changes', async () => {
         await bare();

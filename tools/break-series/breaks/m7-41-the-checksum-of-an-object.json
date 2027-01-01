@@ -1,0 +1,17 @@
+{
+    "command": "cd migql && npx vitest run test/plan/schema-folder.test.ts test/script/objects.test.ts",
+    "breaks": [
+        {
+            "name": "checksum: a comment or a grant of an object is no part of its checksum",
+            "file": "migql/generators/postgresql/schema-folder.ts",
+            "text": "                owner.checksum = objectChecksum([owner.sql, ...owner.extras].join(';\\n'));\n",
+            "replacement": ""
+        },
+        {
+            "name": "checksum: only the newest comment or grant counts",
+            "file": "migql/generators/postgresql/schema-folder.ts",
+            "text": "owner.checksum = objectChecksum([owner.sql, ...owner.extras].join(';\\n'));",
+            "replacement": "owner.checksum = objectChecksum([owner.sql, statement.sql].join(';\\n'));"
+        }
+    ]
+}

@@ -81,6 +81,39 @@ describe('The files of schema/', () => {
 });
 
 // M4.6-AC-04, M4.6-AC-05
+// M7.41-AC-09: found by the tester on 1 January 2027. A comment on a view that a release has could not be shipped: it was no part
+// of the checksum that decides whether a run replaces the view.
+describe('The checksum of a view, a function, a procedure and a trigger', () => {
+    const VIEW = 'create view v_books as select 1 as n;\n';
+    const checksumOf = (text: string, name = 'v_books') => readSchemaFolder(folderWith({ '10.sql': text })).objects.find(object => object.name === name)!.checksum;
+
+    test('covers its comments and its grants: another comment, a new grant or one that goes is another checksum', () => {
+        const plain = checksumOf(VIEW);
+        const commented = checksumOf(`${VIEW}comment on view v_books is 'the books';\n`);
+
+        expect(commented).not.toBe(plain);
+        expect(checksumOf(`${VIEW}comment on view v_books is 'all books';\n`)).not.toBe(commented);
+        expect(checksumOf(`${VIEW}grant select on v_books to public;\n`)).not.toBe(plain);
+        expect(checksumOf(`${VIEW}comment on view v_books is 'the books';\ngrant select on v_books to public;\n`)).not.toBe(commented);
+        // Every comment and grant counts, not the last one alone.
+        expect(checksumOf(`${VIEW}comment on view v_books is 'all books';\ngrant select on v_books to public;\n`))
+            .not.toBe(checksumOf(`${VIEW}comment on view v_books is 'the books';\ngrant select on v_books to public;\n`));
+    });
+
+    test('is the one of the statement alone for an object without a comment and a grant, and does not change with white space or with a comment of SQL', () => {
+        expect(checksumOf(VIEW)).toBe(objectChecksum('create view v_books as select 1 as n'));
+        expect(checksumOf(`${VIEW}-- a note\ncomment   on view v_books\n  is 'the books';\n`)).toBe(checksumOf(`${VIEW}comment on view v_books is 'the books';\n`));
+    });
+
+    test('of a function and of a trigger covers theirs too, and the comment of one object does not change the checksum of another', () => {
+        const code = "create function f() returns trigger language plpgsql as 'begin return new; end';\ncreate table t (id bigint);\ncreate trigger trg before insert on t for each row execute function f();\n";
+
+        expect(checksumOf(`${code}comment on function f() is 'marks';\n`, 'f')).not.toBe(checksumOf(code, 'f'));
+        expect(checksumOf(`${code}comment on trigger trg on t is 'marks';\n`, 'trg')).not.toBe(checksumOf(code, 'trg'));
+        expect(checksumOf(`${code}comment on trigger trg on t is 'marks';\n`, 'f')).toBe(checksumOf(code, 'f'));
+    });
+});
+
 describe('Replaceable objects and install statements', () => {
     const folder = () => folderWith({
         '10.sql': [

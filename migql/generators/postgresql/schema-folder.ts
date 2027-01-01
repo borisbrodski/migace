@@ -209,6 +209,9 @@ function classify(statement: SchemaStatement, node: Node, result: SchemaFolder):
             const owner = ownerOf(type, body, result.objects);
             if (owner) {
                 owner.extras.push(statement.sql);
+                // The checksum decides whether a run replaces the object, and a run brings the comments and grants with it:
+                // another comment is another object for that decision. An object without any keeps the checksum of its statement.
+                owner.checksum = objectChecksum([owner.sql, ...owner.extras].join(';\n'));
                 return;
             }
             result.install.push(statement);

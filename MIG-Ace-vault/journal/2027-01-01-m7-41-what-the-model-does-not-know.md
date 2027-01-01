@@ -88,3 +88,19 @@ Breaks: `tools/break-series/breaks/m7-41-the-options-of-an-identity.json`, nine,
 **A rename in two phases** builds the indexes and constraints of its new column under other names and gives them their names at `finish`. Their comments are not carried over, and the proof says so now where a project has such a comment.
 
 Breaks: `tools/break-series/breaks/m7-41-comments.json`, eighteen.
+
+## AC-09: the checksum of an object covers its comments and its grants
+
+[Finding](../test-findings/2027-01-01-comment-on-an-old-view-has-no-way.md): a comment on a view that a release has could not be shipped. A run replaces a view, a function, a procedure or a trigger of `schema/` when its checksum is another one, and the checksum was that of the statement alone; a snippet that comments a view is refused, because the view belongs to `schema/`.
+
+The checksum of an object is now that of its statement with every comment and grant that `schema/` has for it, in their order (`readSchemaText` in `migql/generators/postgresql/schema-folder.ts`). An object without any keeps the checksum of its statement, so nothing changes for it. The rule is still "v1": MIG-Ace has no release, as the criterion says.
+
+A test of the script holds the whole way: a schema with another comment on a view, run on a database that has the view, brings the comment, and leaves the objects alone whose comments stayed.
+
+**The bookshop** has comments on its views, so its plan, its script, two of its release files, those of the sample and the fingerprint in `tools/fingerprint/` are written again.
+
+Breaks: `tools/break-series/breaks/m7-41-the-checksum-of-an-object.json`, two, both noticed after one more case.
+
+## A note on the workflow: macOS
+
+From the afternoon on, most runs ended red with macOS jobs that were cancelled exactly fifteen minutes after they were made, with no runner and no step; no test failed in them. Each run asks for four macOS jobs, and the coder pushed every quarter of an hour to half an hour, so several runs waited at once. One run became green when its cancelled job was started again in a quiet moment. From here on the steps are committed one by one and pushed in groups.
