@@ -469,8 +469,12 @@ describe('A part that a run left out, and whose condition has become true since'
         const scriptFile = scriptFileOf(script);
         const database = await leftOutAndNowTrue(script);
 
+        // M7.40-AC-10: psql sends a script a second time without asking, and that run took back that the snippet was complete.
+        const state = async () => (await rows(database, "select state from mig_snippet where name = '20261201-0900-nickname'"))[0].state;
+        expect(await state()).toBe('skipped');
         const dry = await run(database, script, { dry_run: 'yes' });
         const withPsql = psql(database, scriptFile);
+        expect(await state()).toBe('skipped');
         const withRunner = await run(database, script);
 
         expect(dry[1]).toMatch(DECIDED);
@@ -483,6 +487,7 @@ describe('A part that a run left out, and whose condition has become true since'
             expect(java(database, [scriptFile]).lines).toEqual(expect.arrayContaining(withPsql.notices));
         }
         expect(await names(database)).toEqual([{ renamed: 0 }]);
+        expect(await state()).toBe('skipped');
         expect((await rows(database, RUNS)).map(row => row.outcome).slice(1)).toEqual(expect.arrayContaining(['nothing to do']));
         expect(await rows(database, "select count(*)::integer as tries from mig_part_run where part = 'copy-nickname'")).toEqual([{ tries: 1 }]);
     });

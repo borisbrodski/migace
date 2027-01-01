@@ -144,3 +144,9 @@ The run of `7d2c028` ended red with nothing wrong in it: its job `samples (macos
 The text of the script changed again; the expected files and the fingerprints of the bookshop are those of this state.
 
 Breaks: `tools/break-series/breaks/m7-40-a-dry-run-says-too-old.json`.
+
+## AC-10: the run by `psql`, and the scenario as a question
+
+The second run by `psql` is held on a server: the test of `migql/test/server/psql.test.ts` that sends the script a second time by `psql`, by the runner and by the Java runner asks the state of the snippet after each, and it stays `skipped`.
+
+The story as a scenario of `tests/mistakes/` is question 195: a scenario there is a release with a part that fails, and this story has none. Until the answer the criterion is held by the tests of the script and of the server.
