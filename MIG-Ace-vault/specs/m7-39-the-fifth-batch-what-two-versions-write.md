@@ -1,6 +1,6 @@
 ---
 type: spec
-status: open
+status: in work
 ---
 
 # M7.39 The fifth batch: what two versions write, and the changes of an ordinary week

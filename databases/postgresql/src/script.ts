@@ -858,6 +858,13 @@ begin
         -- before its own is the newer of the two all the same: a release that took a change of a view back has the script
         -- that an older release had.
         v_message := v_database || v_this || '), which is older. ${NO_WAY_BACK}';
+    elsif v_at is distinct from v_script and v_release like 'after %' and (v_meta ->> 'release') not like 'after %'
+            and exists (select 1 from unnest(string_to_array(v_meta ->> 'releases', ', ')) as each where ${releaseOfEntry} = substring(v_release from 7))
+            and not exists (select 1 from unnest(string_to_array(${aboutOfRun('releases')}, ', ')) as each where ${fingerprintOfEntry} = v_at or ${releaseOfEntry} = v_meta ->> 'release') then
+        -- A build after a release, which no release file names: the database is at a release that the build does not know,
+        -- and that release names the newest release of the build among those before its own. The release files say it.
+        v_message := v_database || v_this || '), which does not know release ' || (v_meta ->> 'release') || ': the database names ' || substring(v_release from 7)
+            || ' among the releases before its own, so this build is older, or of a branch that does not have release ' || (v_meta ->> 'release') || '. ${NO_WAY_BACK}';
     else
         -- The ledger has a part done, or a snippet that came with an install, which this script never had: a script
         -- of another line ran here, or a later build of this one.

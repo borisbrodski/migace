@@ -1,6 +1,6 @@
 ---
 type: spec
-status: open
+status: in work
 ---
 
 # M7.38 The history of a build

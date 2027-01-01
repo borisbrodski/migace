@@ -84,6 +84,19 @@ const PLAYS: Array<{ name: string, scripts: () => Promise<{ older: Packed, newer
             + 'This database has run the snippet 20260303-0900-hotfix, which this script does not have. '
             + 'That happens when a later build than this one migrated the database, or when a release of another branch was installed that was not merged into this one. ',
     },
+    {
+        // M7.39-AC-19, M7.38-AC-06: the play of the review. No snippet differs, and the build is no release that the database could name.
+        name: 'a build after a release, on a database of a later release that it does not know',
+        scripts: async () => {
+            const base = await packed(FIRST, TABLES, 'create view v_top_customers as select name from customer;\n', { release: '1.4.0' });
+            const known = [{ release: '1.4.0', fingerprint: base.fingerprint }];
+            const newer = await packed(FIRST, TABLES, VIEWS_AFTER, { release: '1.5.0', releases: known });
+            const older = await packed(FIRST, TABLES, VIEWS_BEFORE, { release: 'after 1.4.0', releases: known });
+            return { older, newer };
+        },
+        says: (older, newer, day) => `This database is at release 1.5.0 (${newer.fingerprint}), migrated on ${day}. This script is a build after release 1.4.0 (${older.fingerprint}), `
+            + 'which does not know release 1.5.0: the database names 1.4.0 among the releases before its own, so this build is older, or of a branch that does not have release 1.5.0. ',
+    },
 ];
 
 const NO_WAY_BACK = 'Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.';

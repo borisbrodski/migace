@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:5637a61b54f22fae4864278486a8f2307e1138d13dc2062caee1b6d56b37b0a9
+-- @migace fingerprint s1:2936654085574d32a2bc94bfb2899c857c93a4454f05d245ae3c4ad50d537e37
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -271,6 +271,13 @@ begin
         -- before its own is the newer of the two all the same: a release that took a change of a view back has the script
         -- that an older release had.
         v_message := v_database || v_this || '), which is older. Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.';
+    elsif v_at is distinct from v_script and v_release like 'after %' and (v_meta ->> 'release') not like 'after %'
+            and exists (select 1 from unnest(string_to_array(v_meta ->> 'releases', ', ')) as each where substring(each from '^(.*) \S+$') = substring(v_release from 7))
+            and not exists (select 1 from unnest(string_to_array(nullif(substring(current_setting('migace.fingerprint') from '-- @migace releases ([^\n]*)'), ''), ', ')) as each where substring(each from ' (\S+)$') = v_at or substring(each from '^(.*) \S+$') = v_meta ->> 'release') then
+        -- A build after a release, which no release file names: the database is at a release that the build does not know,
+        -- and that release names the newest release of the build among those before its own. The release files say it.
+        v_message := v_database || v_this || '), which does not know release ' || (v_meta ->> 'release') || ': the database names ' || substring(v_release from 7)
+            || ' among the releases before its own, so this build is older, or of a branch that does not have release ' || (v_meta ->> 'release') || '. Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.';
     else
         -- The ledger has a part done, or a snippet that came with an install, which this script never had: a script
         -- of another line ran here, or a later build of this one.

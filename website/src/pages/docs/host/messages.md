@@ -181,6 +181,13 @@ The database was upgraded to a later release, and its own script knows the relea
 
 <!-- a message of MIG-Ace -->
 ```text
+This database is at … (…), migrated on …. This script is … (…), which does not know release …: the database names … among the releases before its own, so this build is older, or of a branch that does not have release …. Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.
+```
+
+The script is a build between two releases, such as `a build after release 1.2.1`, and the database is at a release that this build has never heard of, which came after the newest release that the build knows. That is a build of a developer or of a test system that met a database of a later release. Take a build that has the release of the database.
+
+<!-- a message of MIG-Ace -->
+```text
 This database is at … (…), migrated on …. This script is … (…). This database has run the snippet …, which this script does not have. That happens when a later build than this one migrated the database, or when a release of another branch was installed that was not merged into this one. Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.
 ```
 

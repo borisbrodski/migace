@@ -67,10 +67,8 @@ describe('The temporary folders of the tests', () => {
         removeFolder(folder, { remove: busy, say: text => said.push(text), platform: 'win32' });
         removeFolder(folder, { remove: busy, say: text => said.push(text), platform: 'linux' });
 
-        const seconds = (options: fs.RmOptions) => options.maxRetries! * options.retryDelay! / 1000;
-        expect(seconds(tries[0])).toBeGreaterThanOrEqual(3);
-        expect(seconds(tries[0])).toBeLessThanOrEqual(10);
-        expect(seconds(tries.at(-1)!)).toBeLessThanOrEqual(1);
+        // Each removal is tried twice, the second time with everything writable: five seconds each on Windows, half a second elsewhere.
+        expect(tries.map(options => [options.maxRetries, options.retryDelay])).toEqual([[50, 100], [50, 100], [5, 100], [5, 100]]);
         expect(said).toEqual(Array(2).fill(`The temporary folder ${folder} could not be removed: EBUSY: resource busy or locked\n`));
     });
 

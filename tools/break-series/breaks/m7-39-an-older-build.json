@@ -1,0 +1,41 @@
+{
+    "command": "cd migql && npx vitest run test/script/archive.test.ts",
+    "breaks": [
+        {
+            "name": "older build: a build that does not know the release of the database runs",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    elsif v_at is distinct from v_script and v_release like 'after %' and (v_meta ->> 'release') not like 'after %'",
+            "replacement": "    elsif false and v_at is distinct from v_script and v_release like 'after %' and (v_meta ->> 'release') not like 'after %'"
+        },
+        {
+            "name": "older build: a database of a build is refused like one of a release",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "v_release like 'after %' and (v_meta ->> 'release') not like 'after %'",
+            "replacement": "v_release like 'after %'"
+        },
+        {
+            "name": "older build: any release that the database names counts",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "as each where ${releaseOfEntry} = substring(v_release from 7))",
+            "replacement": "as each)"
+        },
+        {
+            "name": "older build: a release that the build knows by its name is not known",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "where ${fingerprintOfEntry} = v_at or ${releaseOfEntry} = v_meta ->> 'release') then",
+            "replacement": "where ${fingerprintOfEntry} = v_at) then"
+        },
+        {
+            "name": "older build: a release that the build knows by its fingerprint is not known",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "where ${fingerprintOfEntry} = v_at or ${releaseOfEntry} = v_meta ->> 'release') then",
+            "replacement": "where ${releaseOfEntry} = v_meta ->> 'release') then"
+        },
+        {
+            "name": "older build: the message names the release of the build twice",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "'), which does not know release ' || (v_meta ->> 'release') || ': the database names '",
+            "replacement": "'), which does not know release ' || substring(v_release from 7) || ': the database names '"
+        }
+    ]
+}

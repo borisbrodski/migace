@@ -250,6 +250,71 @@ describe('A script on a database that has been further than it', () => {
         expect(await rows("select value from mig_meta where key = 'release'")).toEqual([{ value: '1.6.0' }]);
     });
 
+    // M7.39-AC-19, M7.38-AC-06: found by the review with the bookshop as it is on a database of a later release.
+    describe('a build after a release, on a database of a release that it does not know', () => {
+        const OTHER = `s1:${'b'.repeat(64)}`;
+        /** The database at release 1.5.0, which names 1.4.0 before it; and a build after 1.4.0 that differs from it in a view, as a build of a developer does. */
+        async function laterRelease(): Promise<{ build: string, newer: string }> {
+            const { older, newer } = await twoReleases();
+            await bare();
+            const released = describeScript(newer, { release: '1.5.0', releases: [{ release: '1.4.0', fingerprint: OTHER }] });
+            await run(released);
+            return { build: describeScript(older, { release: 'after 1.4.0', releases: [{ release: '1.4.0', fingerprint: OTHER }] }), newer: released };
+        }
+
+        test('is refused where the database names the newest release of the build among the releases before its own: nothing changes, and both releases are named', async () => {
+            const { build, newer } = await laterRelease();
+            const before = await everything();
+            const [{ today }] = await rows("select to_char(clock_timestamp() at time zone 'UTC', 'YYYY-MM-DD') as today");
+
+            const failure = await failureOf(build);
+
+            expect(failure.message).toBe(`This database is at release 1.5.0 (${fingerprintOf(newer)}), migrated on ${today}. This script is a build after release 1.4.0 (${fingerprintOf(build)}), `
+                + 'which does not know release 1.5.0: the database names 1.4.0 among the releases before its own, so this build is older, or of a branch that does not have release 1.5.0. '
+                + 'Start the version of the application that this database is at, or a later one: MIG-Ace has no way back to an older release. This run changed nothing.');
+            expect(failure.code).toBe(FURTHER_CODE);
+            expect(await everything()).toEqual(before);
+        });
+
+        test('is refused as a dry run too', async () => {
+            const { build } = await laterRelease();
+
+            expect((await failureOf(build, { dry_run: 'yes' })).code).toBe(FURTHER_CODE);
+        });
+
+        // Release files of two lines can give a build such a list: the newest release by the order of the files is not the last one by time.
+        test.each([
+            ['by its fingerprint', (newer: string) => [{ release: '1.4.0', fingerprint: OTHER }, { release: '1.4.5', fingerprint: fingerprintOf(newer)! }]],
+            ['by its name, with the fingerprint of another build of that version', () => [{ release: '1.4.0', fingerprint: OTHER }, { release: '1.5.0', fingerprint: `s1:${'c'.repeat(64)}` }]],
+        ])('runs where it knows the release of the database %s', async (_, releases) => {
+            const { build, newer } = await laterRelease();
+            const knowing = describeScript(build, { release: 'after 1.4.0', releases: releases(newer) });
+
+            await run(knowing, { schema: schema() });
+
+            expect(await rows("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: fingerprintOf(knowing) }]);
+        });
+
+        test('runs on a database that a build left which is no release: two builds are told apart by their history, not by the release files', async () => {
+            const { older, newer } = await twoReleases();
+            await bare();
+            const releases = [{ release: '1.4.0', fingerprint: OTHER }];
+            await run(describeScript(newer, { release: 'after 1.4.0', releases }));
+
+            await run(describeScript(older, { release: 'after 1.4.0', releases }), { schema: schema() });
+
+            expect(await rows("select value from mig_meta where key = 'fingerprint'")).toEqual([{ value: fingerprintOf(older) }]);
+        });
+
+        test('runs where the database names another release than the newest of the build: nothing says which of the two is older', async () => {
+            const { build } = await laterRelease();
+
+            await run(describeScript(build, { release: 'after 1.4.1', releases: [{ release: '1.4.1', fingerprint: OTHER }] }), { schema: schema() });
+
+            expect(await rows("select value from mig_meta where key = 'release'")).toEqual([{ value: 'after 1.4.1' }]);
+        });
+    });
+
     // M7.31-AC-01
     test('carries the uid of every snippet it ever had, the archived ones too', async () => {
         const plan = await planOf(projectWith({ ...FIRST, ...SECOND }));
