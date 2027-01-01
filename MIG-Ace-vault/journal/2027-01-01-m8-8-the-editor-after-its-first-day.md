@@ -1,0 +1,24 @@
+---
+type: journal
+date: 2027-01-01
+---
+
+# M8.8: the editor after its first day
+
+Spec: [M8.8](../specs/m8-8-the-editor-after-its-first-day.md). This note grows with the criteria.
+
+## AC-01: names behind a rename in a project with rolling upgrades
+
+[Finding](../test-findings/2027-01-01-no-names-behind-a-rename-in-a-rolling-project.md): in a project with `ha.enabled` the editor said "this part fails in the database of the editor: invalid transaction termination" at a `column-rename`, and checked no name behind it, in that snippet and in every later one. The bookshop itself has such a rename, so with rolling upgrades switched on it had no names at all behind that snippet: the test reproduced it with nothing but the setting.
+
+**The cause:** the rename in two phases commits after each portion of its copy, and the editor runs the parts in one transaction that it takes back.
+
+**The repair:** for the names of an editor a rename is compiled in its plain form, the one statement that leaves the same columns (`plainRenames` of `partsOfSnippet` in `migql/generators/postgresql/plan.ts`, which `cli/src/ls-names.ts` asks for). The parts behind it then meet the column under its new name alone, as they do after the phase `finish`.
+
+**What the form in two phases says stays.** A rename that says nothing about its new column, where the column has an index or a constraint, is an error of the editor with its quick fix (M7.21). That mark comes from the form in two phases, so the part is compiled in both forms and keeps it. The first version of the repair lost that error, and no test noticed; there is one now.
+
+**A part with `batch`** was no failure before and is none now, with rolling upgrades and without; a test holds it.
+
+**Still to do of AC-01:** the test over every construct of the catalogue, with `ha.enabled` and without, that the editor never reports a failure which only its own transaction causes. It needs the step from a compiled part to what the editor runs as a function of its own, which is inline in `ls-names.ts` today.
+
+Tests: `cli/test/ls-names.slow.test.ts`, "A rename of a column in a project with rolling upgrades". Breaks: `tools/break-series/breaks/m8-8-names-behind-a-rename.json`, two, both noticed.

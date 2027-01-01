@@ -356,7 +356,7 @@ export interface SnippetPart {
  * problems of the project: a part with an error of the checks is not compiled, because what a broken text would give
  * says nothing about what the author means.
  */
-export async function partsOfSnippet(source: ProjectSnippet, problems: Problem[] = [], options: { ha?: boolean, ledgerPrefix?: string, nativeStrings?: 'on' | 'off', ranBeforeRolling?: ReadonlySet<string> } = {}):
+export async function partsOfSnippet(source: ProjectSnippet, problems: Problem[] = [], options: { ha?: boolean, ledgerPrefix?: string, nativeStrings?: 'on' | 'off', ranBeforeRolling?: ReadonlySet<string>, plainRenames?: boolean } = {}):
     Promise<{ uid: string | undefined, name: string, parts: SnippetPart[] }> {
     await loadModule();
     const phases: Phases = { ha: options.ha ?? false, prefix: options.ledgerPrefix ?? 'mig_', ranBefore: options.ranBeforeRolling, unused: [], notes: [], oldStrings: options.nativeStrings === 'off' };
@@ -371,7 +371,15 @@ export async function partsOfSnippet(source: ProjectSnippet, problems: Problem[]
                 return { ...place, problem: 'the part has an error' };
             }
             try {
-                return { ...place, compiled: inPhase(compilePart(part, source.checksums.get(part.name) ?? '', phases), part, phases.ha) };
+                // For the names of an editor a rename has its plain form, which leaves the same columns: the form in two phases
+                // commits after each portion of its copy, and an editor runs a part in a transaction that it takes back.
+                // What the form in two phases says about a rename without a description stays: the editor reports it.
+                const checksum = source.checksums.get(part.name) ?? '';
+                const inTwoPhases = compilePart(part, checksum, phases);
+                const compiled = options.plainRenames && isRename(part)
+                    ? { ...compilePart(part, checksum, { ...phases, stopped: true }), ...(inTwoPhases.renameWithoutDescription ? { renameWithoutDescription: inTwoPhases.renameWithoutDescription } : {}) }
+                    : inTwoPhases;
+                return { ...place, compiled: inPhase(compiled, part, phases.ha) };
             } catch (error) {
                 return { ...place, problem: (error as Error).message };
             }

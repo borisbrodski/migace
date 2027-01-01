@@ -1,0 +1,17 @@
+{
+    "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/ls-names.slow.test.ts -t \"project with rolling upgrades\"",
+    "breaks": [
+        {
+            "name": "names: the editor runs a rename in its form for two phases",
+            "file": "cli/src/ls-names.ts",
+            "text": "ranBeforeRolling: noRollingUpgrade, plainRenames: true });",
+            "replacement": "ranBeforeRolling: noRollingUpgrade });"
+        },
+        {
+            "name": "names: a rename without its description is no longer reported in the editor",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "...(inTwoPhases.renameWithoutDescription ? { renameWithoutDescription: inTwoPhases.renameWithoutDescription } : {}) }",
+            "replacement": "}"
+        }
+    ]
+}

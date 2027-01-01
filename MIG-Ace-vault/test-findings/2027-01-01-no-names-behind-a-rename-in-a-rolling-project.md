@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 4cb41ac (product as of d26ea15)
 spec: T13
 severity: misleads
-status: in a spec
+status: corrected
 ---
 
 # With rolling upgrades, the editor checks no name behind a `column-rename`, in that snippet and in all later ones

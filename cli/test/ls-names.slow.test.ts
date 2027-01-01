@@ -325,6 +325,46 @@ describe('A part that the database of the editor cannot run', () => {
 });
 
 // M8.2-AC-01, M8.2-AC-02
+// M8.8-AC-01: found by the tester on 1 January 2027. The rename in two phases commits after each portion of its copy, and the editor
+// runs a part in a transaction that it takes back: one rename switched the names off for the snippet and for every later one.
+describe('A rename of a column in a project with rolling upgrades', () => {
+    const rolling = () => {
+        const folder = bookshopCopy();
+        fs.appendFileSync(path.join(folder, 'migace.yaml'), '\nha:\n  enabled: true\n');
+        return folder;
+    };
+    const rename = part('rename', 'column-rename: { table: customer, from: name, to: full_name }');
+
+    test('is no failure in the database of the editor, and the parts behind it meet the column under its new name alone', async () => {
+        const found = await namesOf(rolling(), NEW, snippet(rename, part('behind', "do: update customer set full_name = 'x'")));
+
+        expect(found.unchecked).toBeUndefined();
+        expect(found.shown).toEqual([]);
+        expect(found.columns(1, 'customer')).toContain('full_name');
+        expect(found.columns(1, 'customer')).not.toContain('name');
+    });
+
+    test('the names behind it are checked: a column that is not there is an error at its name', async () => {
+        const found = await namesOf(rolling(), NEW, snippet(rename, part('behind', "do: update customer set name = 'x'")));
+
+        expect(found.shown).toHaveLength(1);
+        expect(found.shown[0]).toMatch(/^7:\d+-\d+ error: The table customer has no column name/);
+    });
+
+    test('that says nothing about its new column is still an error where the column has a constraint before the part, with the list to write', async () => {
+        const found = await namesOf(rolling(), NEW, snippet(part('rename', 'column-rename: { table: order_status, from: code, to: status_code }')));
+
+        expect(found.findings.map(each => [each.severity, each.code])).toEqual([[1, 'migql.rename-without-description']]);
+    });
+
+    test('a part with batch is no failure either, with rolling upgrades and without', async () => {
+        const batch = part('fill', "do: update customer set name = 'x'", 'batch: 100 by id');
+
+        expect((await namesOf(rolling(), NEW, snippet(batch, part('behind', 'do: alter table customer add column a integer')))).shown).toEqual([]);
+        expect((await namesOf(bookshopCopy(), NEW, snippet(batch, part('behind', 'do: alter table customer add column a integer')))).shown).toEqual([]);
+    });
+});
+
 describe('The state before a snippet', () => {
     test('is kept in a folder of the project that is not committed, and a second start of the editor does not build it again', async () => {
         const folder = bookshopCopy();

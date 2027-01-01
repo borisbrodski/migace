@@ -252,7 +252,7 @@ export class NamesOfAnEditor {
         const noRollingUpgrade = snippetsBeforeRolling(project);
         const snippets: Array<SnippetOfTimeline & { file: string }> = [];
         for (const source of loaded.snippets.filter(each => !each.archived)) {
-            const compiled = await partsOfSnippet(source, loaded.problems, { ...compileOptionsOf(project), ranBeforeRolling: noRollingUpgrade });
+            const compiled = await partsOfSnippet(source, loaded.problems, { ...compileOptionsOf(project), ranBeforeRolling: noRollingUpgrade, plainRenames: true });
             snippets.push({ ...compiled, file: source.file, release: releases.find(release => release.snippets.has(compiled.uid ?? ''))?.release });
         }
         return { project, baseline, prefix, ha, releases, snippets, migrations, target: snippets.find(each => each.file === relative)! };
