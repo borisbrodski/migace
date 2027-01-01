@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 493834c (product as of 417b7e4)
 spec: T14, Mastodon 4.2.29 to 4.3.23
 severity: stops a developer
-status: new
+status: corrected
 ---
 
 # A materialized view that is built on another one is dropped in the wrong order, or forgotten

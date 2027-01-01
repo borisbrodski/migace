@@ -52,8 +52,11 @@ export type Change =
     | { kind: 'create-domain', domain: Domain }
     /** `used`: a column has the domain as its type, so it cannot be created again. */
     | { kind: 'change-domain', from: Domain, to: Domain, used: boolean }
-    | { kind: 'create-materialized-view', view: MaterializedView }
-    | { kind: 'drop-sequence' | 'drop-enum' | 'drop-domain' | 'drop-materialized-view', name: string }
+    /** `on`: the materialized views of this run that it is built on, which come before it. */
+    | { kind: 'create-materialized-view', view: MaterializedView, on?: string[] }
+    /** `under`: the materialized views that are built on this one and go in this run, before it. */
+    | { kind: 'drop-materialized-view', name: string, under?: string[] }
+    | { kind: 'drop-sequence' | 'drop-enum' | 'drop-domain', name: string }
     /** A table that is a partition, or partitioned, on one side alone: the model does not know of which table or for which rows, so a person writes the part. */
     | { kind: 'partition-by-hand', table: string, what: 'comes' | 'goes' | 'changes' }
     | { kind: 'left-to-schema', what: string }
@@ -145,7 +148,7 @@ export async function changesBetween(wanted: SchemaModel, reached: SchemaModel, 
             }
         }
     }
-    const objects = objectChanges(a, renamed);
+    const objects = objectChanges(a, renamed).filter(change => !(change.kind === 'drop-sequence' && goesWithItsColumn(change.name, reached, a)));
     const comesFirst = (change: Change) => change.kind !== 'create-materialized-view' && (change.kind.startsWith('create-') || change.kind.startsWith('change-'));
     const goesLast = (change: Change) => change.kind.startsWith('drop-') && change.kind !== 'drop-materialized-view';
     return withMoves([
@@ -170,8 +173,22 @@ function withoutTheirComments(model: SchemaModel): SchemaModel {
             ...table, ...(table.primaryKey ? { primaryKey: uncommented(table.primaryKey) } : {}), uniques: table.uniques.map(uncommented), foreignKeys: table.foreignKeys.map(uncommented),
             checks: table.checks.map(uncommented), indexes: table.indexes.map(uncommented),
         })),
-        sequences: model.sequences.map(uncommented), enums: model.enums.map(uncommented), domains: model.domains.map(uncommented),
+        // Who owns a sequence is no change of it: it says what goes with a column, and is asked where a sequence goes.
+        sequences: model.sequences.map(uncommented).map(sequence => Object.fromEntries(Object.entries(sequence).filter(([key]) => key !== 'ownedBy')) as Sequence), enums: model.enums.map(uncommented), domains: model.domains.map(uncommented),
     };
+}
+
+/**
+ * Whether PostgreSQL drops a sequence itself: a column owns it, as a serial column does, and that column or its table
+ * goes. A part that dropped the sequence behind them found none.
+ */
+function goesWithItsColumn(sequence: string, before: SchemaModel, a: SchemaModel): boolean {
+    const owner = before.sequences.find(each => each.name === sequence)?.ownedBy;
+    if (owner === undefined) {
+        return false;
+    }
+    const table = before.tables.find(each => owner.startsWith(`${each.name}.`) && each.columns.some(column => `${each.name}.${column.name}` === owner));
+    return table !== undefined && !byName(a.tables, table.name)?.columns.some(column => `${table.name}.${column.name}` === owner);
 }
 
 /** What has a comment of this kind in a model, each with its comment: the constraints and indexes of the tables, the sequences and the types. */
@@ -485,8 +502,44 @@ function objectChanges(a: SchemaModel, b: SchemaModel): Change[] {
         ...objectsOfKind(a.enums, b.enums, value => [{ kind: 'create-enum', enum: value }], (from, to) => [{ kind: 'change-enum', from, to }], name => ({ kind: 'drop-enum', name })),
         ...objectsOfKind(a.domains, b.domains, domain => [{ kind: 'create-domain', domain }], (from, to) => [{ kind: 'change-domain', from, to, used: usesType(to.name) }], name => ({ kind: 'drop-domain', name })),
         // A materialized view cannot be changed: the old one goes before the tables change, the new one comes after them.
-        ...objectsOfKind(a.materializedViews, b.materializedViews, view => [{ kind: 'create-materialized-view', view }],
-            (from, to) => [{ kind: 'drop-materialized-view', name: from.name }, { kind: 'create-materialized-view', view: to }], name => ({ kind: 'drop-materialized-view', name })),
+        ...materializedViewChanges(a.materializedViews, b.materializedViews),
+    ];
+}
+
+/** Whether the query of a materialized view names another one: as a word of its own, also in quotes. */
+const builtOn = (view: MaterializedView, other: MaterializedView) => view.name !== other.name
+    && new RegExp(`(?<![\\w"])"?${other.name.replace(/[^\w]/g, '\\$&')}"?(?![\\w"])`).test(view.definition);
+
+/** The views in an order in which each comes behind those that it is built on. */
+function lowerFirst(views: MaterializedView[]): MaterializedView[] {
+    const placed: MaterializedView[] = [];
+    const waiting = [...views];
+    while (waiting.length > 0) {
+        const ready = waiting.findIndex(view => waiting.every(other => !builtOn(view, other)));
+        placed.push(...waiting.splice(ready < 0 ? 0 : ready, 1));
+    }
+    return placed;
+}
+
+/**
+ * The materialized views that go and come. A changed one is dropped and made again, which PostgreSQL refuses while
+ * another one is built on it: that one goes and comes with it, though its own query stays. What is built on another
+ * goes before it and comes behind it, whatever the names are.
+ */
+function materializedViewChanges(a: MaterializedView[], b: MaterializedView[]): Change[] {
+    const going = new Set(b.filter(view => !same(byName(a, view.name), view)).map(view => view.name));
+    // What is built on a view that goes, goes too, and so on upwards.
+    for (let found = true; found;) {
+        const more = b.filter(view => !going.has(view.name) && b.some(other => going.has(other.name) && builtOn(view, other)));
+        more.forEach(view => going.add(view.name));
+        found = more.length > 0;
+    }
+    const coming = a.filter(view => going.has(view.name) || !byName(b, view.name));
+    const gone = b.filter(view => going.has(view.name));
+    const some = (key: 'on' | 'under', names: string[]) => (names.length > 0 ? { [key]: names } : {});
+    return [
+        ...lowerFirst(gone).reverse().map(view => ({ kind: 'drop-materialized-view' as const, name: view.name, ...some('under', gone.filter(other => builtOn(other, view)).map(other => other.name)) })),
+        ...lowerFirst(coming).map(view => ({ kind: 'create-materialized-view' as const, view, ...some('on', coming.filter(other => builtOn(view, other)).map(other => other.name)) })),
     ];
 }
 

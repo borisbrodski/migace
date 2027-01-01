@@ -359,6 +359,66 @@ describe('A column that goes and a column that comes', () => {
     });
 });
 
+// Found by the tester on 1 January 2027: a materialized view over another one was dropped in the order of the names, which
+// PostgreSQL refuses, or was in no part at all when the lower one changed.
+describe('A materialized view that is built on another one', () => {
+    const view = (name: string, definition: string) => ({ name, columns: [], definition, indexes: [] });
+    const lower = (name: string, what = 'title') => view(name, ` SELECT ${what}\n   FROM book;`);
+    const upper = (on: string) => view('b_best', ` SELECT count(*) AS n\n   FROM ${on};`);
+    const views = (...materializedViews: ReturnType<typeof view>[]) => ({ ...model([]), materializedViews });
+    const steps = async (a: SchemaModel, b: SchemaModel) => (await changes(a, b)).map(each => `${each.kind.replace('-materialized-view', '')} ${'name' in each ? each.name : 'view' in each ? each.view.name : ''}`);
+
+    test.each(['a_long', 'z_long'])('goes before the one that it is built on and comes behind it, whatever their names are: the lower one is %s', async name => {
+        expect(await steps(views(), views(lower(name), upper(name)))).toEqual(['drop b_best', `drop ${name}`]);
+        expect(await steps(views(lower(name), upper(name)), views())).toEqual([`create ${name}`, 'create b_best']);
+    });
+
+    test('comes behind the lower one also where the model has it first, as a reader does that gives the views by their names', async () => {
+        expect(await steps(views(upper('z_long'), lower('z_long')), views())).toEqual(['create z_long', 'create b_best']);
+        expect(await steps(views(), views(lower('a_long'), upper('a_long')))).toEqual(['drop b_best', 'drop a_long']);
+    });
+
+    test('goes and comes with the lower one when that changes, though its own definition stays', async () => {
+        expect(await steps(views(lower('a_long', 'upper(title)'), upper('a_long')), views(lower('a_long'), upper('a_long')))).toEqual(['drop b_best', 'drop a_long', 'create a_long', 'create b_best']);
+    });
+
+    test('stays when only the upper one changes, and a view that merely has the name of another inside a longer word is built on nothing', async () => {
+        const changed = view('b_best', ' SELECT count(*) AS m\n   FROM a_long;');
+
+        expect(await steps(views(lower('a_long'), changed), views(lower('a_long'), upper('a_long')))).toEqual(['drop b_best', 'create b_best']);
+        expect(await steps(views(lower('a_long', 'upper(title)'), upper('a_long_list')), views(lower('a_long'), upper('a_long_list')))).toEqual(['drop a_long', 'create a_long']);
+    });
+});
+
+// Found by the tester on 1 January 2027: a table or a column with a bigserial could not be removed. mig make wrote a drop of the
+// sequence behind the drop of the table, and PostgreSQL had dropped the sequence with its column.
+describe('A sequence that a column owns', () => {
+    const sequence = (name: string, ownedBy?: string) => ({ name, type: 'bigint', start: '1', increment: '1', min: '1', max: '9223372036854775807', cache: '1', cycle: false, ...(ownedBy ? { ownedBy } : {}) });
+    const DEVICE = table('device', [ID, column('nr', 'bigint', undefined, { default: "nextval('device_nr_seq'::regclass)" })], { primaryKey: { name: 'device_pkey', columns: ['id'] } });
+    const withSequences = (tables: Parameters<typeof model>[0], ...sequences: ReturnType<typeof sequence>[]) => ({ ...model(tables), sequences });
+
+    test('goes with its table: no part drops it', async () => {
+        expect((await changes(withSequences([CUSTOMER]), withSequences([CUSTOMER, DEVICE], sequence('device_nr_seq', 'device.nr')))).map(each => each.kind)).toEqual(['drop-table']);
+    });
+
+    test('goes with its column where the table stays', async () => {
+        const without = { ...DEVICE, columns: [ID] };
+
+        expect((await changes(withSequences([without]), withSequences([DEVICE], sequence('device_nr_seq', 'device.nr')))).map(each => each.kind)).toEqual(['drop-column']);
+    });
+
+    test('is dropped by a part where its column stays, and so is a sequence that nobody owns', async () => {
+        const plain = { ...DEVICE, columns: [ID, column('nr', 'bigint')] };
+
+        expect((await changes(withSequences([plain]), withSequences([DEVICE], sequence('device_nr_seq', 'device.nr')))).map(each => each.kind)).toEqual(['drop-default', 'drop-sequence']);
+        expect((await changes(withSequences([CUSTOMER]), withSequences([CUSTOMER], sequence('free_seq')))).map(each => each.kind)).toEqual(['drop-sequence']);
+    });
+
+    test('is the same sequence as one that no column owns: who owns it is no change', async () => {
+        expect(await changes(withSequences([DEVICE], sequence('device_nr_seq', 'device.nr')), withSequences([DEVICE], sequence('device_nr_seq')))).toEqual([]);
+    });
+});
+
 // M7.41-AC-08: a comment that schema/ has on a constraint, an index, a sequence or a type reaches the database of an upgrade.
 describe('The comment of a constraint, an index, a sequence and a type', () => {
     const book = (comments: { key?: string, check?: string, index?: string }) => table('book', [ID, column('pages', 'integer')], {

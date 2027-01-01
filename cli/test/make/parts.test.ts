@@ -969,10 +969,14 @@ describe('What a part gives and needs, for the order', () => {
         expect((await needs({ kind: 'create-enum', enum: { name: 'customer_kind', labels: [] } }))[0].slice(1)).toEqual([['type:customer_kind'], []]);
         expect((await needs({ kind: 'create-domain', domain: { name: 'positive', type: 'integer', nullable: true, checks: [] } }))[0].slice(1)).toEqual([['type:positive'], []]);
         expect((await needs({ kind: 'create-sequence', sequence }))[0].slice(1)).toEqual([['sequence:s'], []]);
-        for (const change of [{ kind: 'drop-enum', name: 'x' }, { kind: 'drop-domain', name: 'x' }, { kind: 'drop-sequence', name: 'x' }, { kind: 'create-materialized-view', view }] as Change[]) {
+        for (const change of [{ kind: 'drop-enum', name: 'x' }, { kind: 'drop-domain', name: 'x' }, { kind: 'drop-sequence', name: 'x' }] as Change[]) {
             expect((await needs(change))[0].slice(1), change.kind).toEqual([[], ['tables']]);
         }
-        expect((await needs({ kind: 'drop-materialized-view', name: 'mv' }))[0].slice(1)).toEqual([['materialized-views-gone'], []]);
+        expect((await needs({ kind: 'create-materialized-view', view }))[0].slice(1)).toEqual([['view-there:mv'], ['tables']]);
+        expect((await needs({ kind: 'drop-materialized-view', name: 'mv' }))[0].slice(1)).toEqual([['materialized-views-gone', 'view-gone:mv'], []]);
+        // Found by the tester on 1 January 2027: one that is built on another goes before it and comes behind it.
+        expect((await needs({ kind: 'create-materialized-view', view, on: ['lower'] }))[0][2]).toEqual(['tables', 'view-there:lower']);
+        expect((await needs({ kind: 'drop-materialized-view', name: 'mv', under: ['upper'] }))[0][2]).toEqual(['view-gone:upper']);
     });
 
     test('a column and a default need the type and the sequence that they name', async () => {

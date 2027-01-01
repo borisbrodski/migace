@@ -1,0 +1,65 @@
+{
+    "command": "cd databases/postgresql && npx vitest run test/reader.test.ts && cd ../../cli && npx vitest run test/make/changes.test.ts test/make/parts.test.ts && npx vitest run --config vitest.slow.config.ts test/make/round-trip.slow.test.ts -t \"materialized view over another one|two materialized views, one over the other|bigserial\"",
+    "breaks": [
+        {
+            "name": "owned: the reader does not say who owns a sequence",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "        ...optional('ownedBy', textOrNothing(row.owned_by)),\n",
+            "replacement": ""
+        },
+        {
+            "name": "owned: mig make drops a sequence behind the column that owned it",
+            "file": "cli/src/make/changes.ts",
+            "text": ".filter(change => !(change.kind === 'drop-sequence' && goesWithItsColumn(change.name, reached, a)));",
+            "replacement": ";"
+        },
+        {
+            "name": "owned: a sequence whose column stays is not dropped either",
+            "file": "cli/src/make/changes.ts",
+            "text": "    return table !== undefined && !byName(a.tables, table.name)?.columns.some(column => `${table.name}.${column.name}` === owner);",
+            "replacement": "    return table !== undefined;"
+        },
+        {
+            "name": "owned: who owns a sequence is a change of the sequence",
+            "file": "cli/src/make/changes.ts",
+            "text": ".map(sequence => Object.fromEntries(Object.entries(sequence).filter(([key]) => key !== 'ownedBy')) as Sequence)",
+            "replacement": ""
+        },
+        {
+            "name": "views: materialized views go in the order of their names",
+            "file": "cli/src/make/changes.ts",
+            "text": "        ...lowerFirst(gone).reverse().map(view =>",
+            "replacement": "        ...gone.map(view =>"
+        },
+        {
+            "name": "views: materialized views come in the order of their names",
+            "file": "cli/src/make/changes.ts",
+            "text": "        ...lowerFirst(coming).map(view =>",
+            "replacement": "        ...coming.map(view =>"
+        },
+        {
+            "name": "views: a view over one that changes stays, and stops the drop",
+            "file": "cli/src/make/changes.ts",
+            "text": "        more.forEach(view => going.add(view.name));\n",
+            "replacement": ""
+        },
+        {
+            "name": "views: a name inside a longer word counts as built on it",
+            "file": "cli/src/make/changes.ts",
+            "text": "    && new RegExp(`(?<![\\\\w\"])\"?${other.name.replace(/[^\\w]/g, '\\\\$&')}\"?(?![\\\\w\"])`).test(view.definition);",
+            "replacement": "    && view.definition.includes(other.name);"
+        },
+        {
+            "name": "views: the part that drops the lower view does not wait for the upper one",
+            "file": "cli/src/make/parts.ts",
+            "text": "(change.under ?? []).map(KEY.viewGone));",
+            "replacement": "[]);"
+        },
+        {
+            "name": "views: the part that makes the upper view does not wait for the lower one",
+            "file": "cli/src/make/parts.ts",
+            "text": "[KEY.TABLES, ...(change.on ?? []).map(KEY.viewThere)]);",
+            "replacement": "[KEY.TABLES]);"
+        }
+    ]
+}

@@ -99,7 +99,10 @@ export const SEQUENCES = `
     select c.relname as name, format_type(s.seqtypid, null) as type,
            s.seqstart::text as start, s.seqincrement::text as increment,
            s.seqmin::text as min, s.seqmax::text as max, s.seqcache::text as cache, s.seqcycle as cycle,
-           obj_description(c.oid, 'pg_class') as comment
+           obj_description(c.oid, 'pg_class') as comment,
+           (select owner.relname || '.' || a.attname from pg_depend d
+            join pg_class owner on owner.oid = d.refobjid join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid
+            where d.classid = 'pg_class'::regclass and d.objid = c.oid and d.refclassid = 'pg_class'::regclass and d.deptype = 'a') as owned_by
     from pg_sequence s
     join pg_class c on c.oid = s.seqrelid
     join pg_namespace n on n.oid = c.relnamespace

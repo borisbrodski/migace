@@ -94,7 +94,7 @@
     {
       "name": "parts 2: return change.kind === 'create-materialized-view' || change.kind.start",
       "file": "cli/src/make/parts.ts",
-      "text": "    return change.kind === 'create-materialized-view' || change.kind.startsWith('drop-') ? more([], [KEY.TABLES]) : draft;",
+      "text": "    return change.kind.startsWith('drop-') ? more([], [KEY.TABLES]) : draft;",
       "replacement": "    return draft;"
     },
     {

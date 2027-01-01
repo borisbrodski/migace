@@ -253,6 +253,7 @@ function sequence(row: Row): Sequence {
         name: text(row.name), type: text(row.type), start: text(row.start), increment: text(row.increment),
         min: text(row.min), max: text(row.max), cache: text(row.cache), cycle: row.cycle === true,
         ...optional('comment', textOrNothing(row.comment)),
+        ...optional('ownedBy', textOrNothing(row.owned_by)),
     };
 }
 

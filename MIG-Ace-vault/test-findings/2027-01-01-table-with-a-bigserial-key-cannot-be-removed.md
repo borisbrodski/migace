@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 493834c (product as of 417b7e4)
 spec: T14, Mastodon 4.2.29 to 4.3.23 and 4.3.23 to 4.4.33
 severity: stops a developer
-status: new
+status: corrected
 ---
 
 # A table or a column with a bigserial cannot be removed: the sequence is dropped a second time

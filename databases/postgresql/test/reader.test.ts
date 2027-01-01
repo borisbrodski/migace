@@ -100,6 +100,17 @@ describe('Reading tables and columns', () => {
 });
 
 // M7.12 choices 1 and 2: what MIG-Ace creates for the time between the two phases of a rolling upgrade
+// Found by the tester on 1 January 2027: a table with a bigserial could not be removed, because mig make dropped the sequence a
+// second time. PostgreSQL drops a sequence with the column that owns it.
+describe('A sequence that a column owns', () => {
+    test('says which column: the sequence of a serial, and one that was given to a column by hand; a sequence of its own says nothing', async () => {
+        const model = await modelOf('create table device (id bigserial primary key, nr bigint)', 'create sequence device_nr_seq owned by device.nr', 'create sequence free_seq');
+
+        expect(model.sequences.map(sequence => [sequence.name, sequence.ownedBy])).toEqual([['device_id_seq', 'device.id'], ['device_nr_seq', 'device.nr'], ['free_seq', undefined]]);
+        expect(Object.keys(model.sequences[2])).not.toContain('ownedBy');
+    });
+});
+
 // M7.41-AC-08: found by the tester on 1 January 2027. Thirteen kinds of comment reached a fresh install and no upgrade, and that was proven.
 describe('The comment of every kind of object that the model has', () => {
     test('is read: of a key, a foreign key, a check, an index, a sequence, an enum type, a domain and a trigger', async () => {

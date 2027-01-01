@@ -139,7 +139,7 @@ export interface Trigger {
 }
 
 /** What an identity column has of a sequence: everything but a name and a type, which are those of its column. */
-export type IdentityOptions = Omit<Sequence, 'name' | 'type' | 'comment'>;
+export type IdentityOptions = Omit<Sequence, 'name' | 'type' | 'comment' | 'ownedBy'>;
 
 export interface Sequence {
     name: string;
@@ -151,6 +151,8 @@ export interface Sequence {
     cache: string;
     cycle: boolean;
     comment?: string;
+    /** The column that owns the sequence, as `table.column`: the database drops the sequence with it. A serial column owns its sequence. */
+    ownedBy?: string;
 }
 
 export interface View {

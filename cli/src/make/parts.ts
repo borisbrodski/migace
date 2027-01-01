@@ -103,6 +103,9 @@ const KEY = {
     unreferenced: (table: string) => `unreferenced:${table}`,
     /** The constraints and indexes of the table that go are gone: a column takes those that use it with it. */
     unconstrained: (table: string) => `unconstrained:${table}`,
+    /** A materialized view of this run is gone, or is there: another one that is built on it goes before it and comes behind it. */
+    viewGone: (view: string) => `view-gone:${view}`,
+    viewThere: (view: string) => `view-there:${view}`,
     /** The materialized views that go are gone; they may read any table. */
     VIEWS_GONE: 'materialized-views-gone',
     /** Every change of a table is done. */
@@ -117,10 +120,14 @@ function inPhase(change: Change, draft: Draft): Draft {
     if (!OF_AN_OBJECT.test(change.kind)) {
         return more([KEY.TABLES], [KEY.VIEWS_GONE]);
     }
+    // A materialized view that is built on another one goes before it and comes behind it.
     if (change.kind === 'drop-materialized-view') {
-        return more([KEY.VIEWS_GONE], []);
+        return more([KEY.VIEWS_GONE, KEY.viewGone(change.name)], (change.under ?? []).map(KEY.viewGone));
     }
-    return change.kind === 'create-materialized-view' || change.kind.startsWith('drop-') ? more([], [KEY.TABLES]) : draft;
+    if (change.kind === 'create-materialized-view') {
+        return more([KEY.viewThere(change.view.name)], [KEY.TABLES, ...(change.on ?? []).map(KEY.viewThere)]);
+    }
+    return change.kind.startsWith('drop-') ? more([], [KEY.TABLES]) : draft;
 }
 
 /**

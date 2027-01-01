@@ -158,6 +158,24 @@ comment on constraint shelf_pkey on shelf is 'one shelf';
 comment on constraint ck_shelf on shelf is 'a shelf stands somewhere';
 comment on index ix_shelf_place is 'by place';
 `]) },
+    // Found by the tester on 1 January 2027: a materialized view over another one was dropped in the order of the names, or forgotten.
+    'a materialized view over another one, whose lower one changes: both go and come, the upper one first and last': {
+        before: shop(['', '\ncreate materialized view a_long as select title from book;\ncreate materialized view b_best as select count(*) as n from a_long;\n']),
+        after: shop(['', '\ncreate materialized view a_long as select upper(title) as title from book;\ncreate materialized view b_best as select count(*) as n from a_long;\n']),
+    },
+    'a materialized view over another one that is named behind it, and a column of their table that gets longer': {
+        before: shop(['', '\ncreate materialized view z_long as select title from book;\ncreate materialized view b_best as select count(*) as n from z_long;\n']),
+        after: shop(['  title       varchar(200) not null,', '  title       varchar(400) not null,'], ['', '\ncreate materialized view z_long as select title from book;\ncreate materialized view b_best as select count(*) as n from z_long;\n']),
+    },
+    'two materialized views, one over the other, that are new, and two that go': {
+        before: shop(['', '\ncreate materialized view a_old as select title from book;\ncreate materialized view b_old as select count(*) as n from a_old;\n']),
+        after: shop(['', '\ncreate materialized view z_new as select title from book;\ncreate materialized view b_new as select count(*) as n from z_new;\n']),
+    },
+    // Found by the tester on 1 January 2027: mig make dropped the sequence of a bigserial a second time, behind the table that owned it.
+    'a table with a bigserial key that goes, and a bigserial column that goes from a table that stays': {
+        before: shop(['', '\ncreate table device (id bigserial primary key, label varchar(20));\n'], ['  stock       integer      not null,', '  stock       integer      not null,\n  nr bigserial,']),
+        after: SHOP, questions: YES,
+    },
     'a column that is not a rename: one added, one removed': { after: shop([EMAIL, '  mail_address varchar(255),\n']), questions: NO },
     'a renamed table: its constraints and indexes follow': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']) },
     // M7.28-AC-06: not a rename, so the rows may still move: the removal is a todo that proposes the copy. Here the author takes it away.
