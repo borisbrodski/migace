@@ -176,3 +176,41 @@ export function valueForChecks(expressions: string[], column: string, facts: { t
     const longest = /^\d+$/.test(facts.typeDetails ?? '') ? Number(facts.typeDetails) : Infinity;
     return length !== undefined && length > 0 && inside(read.length, length) && length <= longest ? quoted('x'.repeat(length)) : undefined;
 }
+
+/**
+ * The values of a column that the checks of an older release allow and a check of a later one refuses, as literals:
+ * what an older version of the application may still write while the later check is not there yet. For lists of
+ * values, each value of the older list that the later check does not take; for a range of whole numbers where the
+ * older release has no list, the number next to each bound. Nothing, which is not the same as no value, where the
+ * checks do not say which values the older version writes: the later check cannot be read, or the older release has
+ * neither a list nor the later one a range.
+ */
+export function valuesRefusedLater(older: string[], later: string, column: string): string[] | undefined {
+    const factsOf = (expressions: string[]): Facts | undefined => {
+        const read: Facts = { lists: [], value: {}, length: {} };
+        for (const expression of expressions) {
+            const node = parsed(expression);
+            if (!node) {
+                return undefined;
+            }
+            collect(node, column, read);
+        }
+        return read;
+    };
+    const [before, after] = [factsOf(older) ?? { lists: [], value: {}, length: {} }, factsOf([later])];
+    if (!after) {
+        return undefined;
+    }
+    const same = (a: Constant, b: Constant) => a.number === b.number && a.text === b.text;
+    const allowedBy = (facts: Facts) => (value: Constant) => facts.lists.every(list => list.some(other => same(value, other)))
+        && (value.number === undefined ? inside(facts.length, value.text!.length) : inside(facts.value, value.number));
+    const literal = (value: Constant) => (value.number !== undefined ? String(value.number) : quoted(value.text!));
+    if (before.lists.length > 0) {
+        return before.lists[0].filter(allowedBy(before)).filter(value => !allowedBy(after)(value)).map(literal);
+    }
+    if (after.lists.length === 0 && (after.value.low !== undefined || after.value.high !== undefined)) {
+        const next = [...(after.value.low === undefined ? [] : [after.value.low - 1]), ...(after.value.high === undefined ? [] : [after.value.high + 1])];
+        return next.filter(value => inside(before.value, value)).map(String);
+    }
+    return undefined;
+}

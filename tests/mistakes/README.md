@@ -89,7 +89,7 @@ A key that the form does not know, and an installation without an entry, stop th
 
 `proof.slow.test.ts` asks three things of every scenario, with no server:
 
-- **The proof of the release with the mistake passes.** Otherwise the team would have seen the mistake. `mig test` inserts two rows into every table that a snippet changes: one with a value in every column and one with the mandatory columns only, with the number 1, a text made of the name of the column, and the date 2000-01-01. Your mistake must hide from these and from the rows of the baseline.
+- **The proof of the release with the mistake passes.** A scenario whose mistake the proof has learned to find since says so with the key `found-by-the-proof` and a piece of what `mig test` says; its proof must then fail with those words. Such a scenario stays, because installations got the release from a version whose proof did not find it. Otherwise the team would have seen the mistake. `mig test` inserts two rows into every table that a snippet changes: one with a value in every column and one with the mandatory columns only, with the number 1, a text made of the name of the column, and the date 2000-01-01. Your mistake must hide from these and from the rows of the baseline.
 - **The proof of the repair passes,** without a warning about the snippets of the scenario.
 - **The proof of the repair upgrades a broken database:** its report has the steps `broken at <snippet>, part <part>` for the part of `mistake.fails`. A scenario with `repair-kind: next-release` has no repair and no such steps.
 

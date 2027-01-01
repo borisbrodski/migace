@@ -1,0 +1,73 @@
+{
+    "command": "cd migql && npx vitest run test/generator/check-values.test.ts && cd ../cli && npx vitest run test/checks-of-the-phase-finish.test.ts",
+    "breaks": [
+        {
+            "name": "later: every value of the older list is refused",
+            "file": "migql/generators/postgresql/check-values.ts",
+            "text": "return before.lists[0].filter(allowedBy(before)).filter(value => !allowedBy(after)(value)).map(literal);",
+            "replacement": "return before.lists[0].filter(allowedBy(before)).map(literal);"
+        },
+        {
+            "name": "later: a range has no value outside it",
+            "file": "migql/generators/postgresql/check-values.ts",
+            "text": "        return next.filter(value => inside(before.value, value)).map(String);",
+            "replacement": "        return [];"
+        },
+        {
+            "name": "later: a number that the older release refuses is tried",
+            "file": "migql/generators/postgresql/check-values.ts",
+            "text": "        return next.filter(value => inside(before.value, value)).map(String);",
+            "replacement": "        return next.map(String);"
+        },
+        {
+            "name": "later: nothing known is no value at all",
+            "file": "migql/generators/postgresql/check-values.ts",
+            "text": "        return next.filter(value => inside(before.value, value)).map(String);\n    }\n    return undefined;",
+            "replacement": "        return next.filter(value => inside(before.value, value)).map(String);\n    }\n    return [];"
+        },
+        {
+            "name": "later: a check that the database has already counts",
+            "file": "cli/src/checks-of-the-phase-finish.ts",
+            "text": "return table.checks.filter(check => !now.checks.some(each => each.name === check.name || each.expression === check.expression)).flatMap(check => {",
+            "replacement": "return table.checks.flatMap(check => {"
+        },
+        {
+            "name": "later: a check under another name counts",
+            "file": "cli/src/checks-of-the-phase-finish.ts",
+            "text": "each.name === check.name || each.expression === check.expression)",
+            "replacement": "each.name === check.name)"
+        },
+        {
+            "name": "later: a check of a column that the older release does not have counts",
+            "file": "cli/src/checks-of-the-phase-finish.ts",
+            "text": "if (columns.length !== 1 || !byName(older.columns, columns[0])) {",
+            "replacement": "if (columns.length !== 1) {"
+        },
+        {
+            "name": "later: the checks of the older release are not asked",
+            "file": "cli/src/checks-of-the-phase-finish.ts",
+            "text": "const values = valuesRefusedLater(before, check.expression, column);",
+            "replacement": "const values = valuesRefusedLater([], check.expression, column);"
+        },
+        {
+            "name": "later: every failure of finish is said to be about the rows",
+            "file": "cli/src/checks-of-the-phase-finish.ts",
+            "text": "const met = written.filter(row => `${failure.statement ?? ''} ${failure.message}`.includes(row.name));",
+            "replacement": "const met = written;"
+        },
+        {
+            "name": "later: the walk writes no row as the older version",
+            "file": "cli/src/ha-proof.ts",
+            "text": "const ofTheOlderVersion = await writeAsTheOlderVersion(database, schema, (table, column) => columnsOfTheRelease.has(`${table}.${column}`), later);",
+            "replacement": "const ofTheOlderVersion = await writeAsTheOlderVersion(database, schema, () => true, []);",
+            "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/checks-of-the-phase-finish.slow.test.ts"
+        },
+        {
+            "name": "later: the walk does not say the way",
+            "file": "cli/src/ha-proof.ts",
+            "text": "        refusedRowsText(finish.failure, ofTheOlderVersion, name).forEach(line => proof.note(line));\n",
+            "replacement": "",
+            "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/checks-of-the-phase-finish.slow.test.ts"
+        }
+    ]
+}

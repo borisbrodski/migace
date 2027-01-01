@@ -5,7 +5,7 @@ export { compilePlan, compileProject, partsOfSnippet, PlanError, type CompileOpt
 export { readSchemaFolder, statementsOf, type SchemaFolder, type SchemaObject, type SchemaStatement } from '../generators/postgresql/schema-folder.js';
 export { definitionsOf, definitionsOfObjects, releaseObjectsOf, schemaOfRelease } from '../generators/postgresql/released-objects.js';
 export { releasedPlan, type ReleasedPlan } from '../generators/postgresql/released-plan.js';
-export { columnsOfCheck, valueForChecks } from '../generators/postgresql/check-values.js';
+export { columnsOfCheck, valueForChecks, valuesRefusedLater } from '../generators/postgresql/check-values.js';
 export { ADMINISTRATOR_TEXTS } from './constructs/administrator-texts.js';
 export { GENERATED_INSTEAD, GENERATED_INSTEAD_PAGE, generatedInsteadText } from './constructs/generated-instead.js';
 export { expressionProblem, statementProblem } from './expression-check.js';

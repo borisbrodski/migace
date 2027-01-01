@@ -1,3 +1,4 @@
+import { cannotMakeText, laterChecks, refusedRowsText, writeAsTheOlderVersion } from './checks-of-the-phase-finish.js';
 import { descriptionFor, type MissingDescription } from './rename-description.js';
 import { checksToAsk, compare, type Database, type DatabaseProvider, type DeleteStopped, deletesStopped, differencesText, type Incompatibility, type Plan, type PlanPart, type PlanSnippet, type SchemaModel, stillWorks } from '@openbrod/migace-core';
 import { definitionsOf, type ReleaseFile, type ReleaseSet, shortChecksum, snippetsUpTo } from '@openbrod/migace-migql';
@@ -210,6 +211,10 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     const first = await applied(database, schema, prefix);
     proof.step(label, `start: ${count(first.snippets, 'snippet')}, ${count(first.parts, 'part')}; ${name} still works`, true);
     await probes.writeBetween();
+    // A check that comes in the phase finish: what the older version may still write and the check refuses is written now, as that version writes it.
+    const later = laterChecks(kept, await readModel(database, schema, prefix), input.expected);
+    later.filter(check => check.values === undefined).forEach(check => proof.note(cannotMakeText(check, name)));
+    const ofTheOlderVersion = await writeAsTheOlderVersion(database, schema, (table, column) => columnsOfTheRelease.has(`${table}.${column}`), later);
     // The rows that this walk wrote: those of the way to the release, and those of the new version between the phases.
     const written = [...reached.written];
     if (!await newVersionWorks(input, database, input.plan.snippets.filter(snippet => !there.has(snippet.uid)), name, label, written)) {
@@ -222,7 +227,9 @@ async function walked(input: RollingUpgrades, database: Database, baseline: Base
     const dryFinish = await proof.dryRun(database, script, 'finish', input.project);
     const finish = await runPhase(database, script, schema, prefix, 'finish', part => probes.afterPart(part));
     if (finish.failure) {
-        return stopped('finish', finish.failure, written);
+        const passed = stopped('finish', finish.failure, written);
+        refusedRowsText(finish.failure, ofTheOlderVersion, name).forEach(line => proof.note(line));
+        return passed;
     }
     if (!await proof.agrees(label, dryFinish, false)) {
         return false;

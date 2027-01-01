@@ -42,6 +42,11 @@ export interface Scenario {
     /** Whether the project upgrades while its application runs. */
     ha: boolean;
     /**
+     * A piece of what `mig test` says of the release with the mistake, for a mistake that the proof finds today. The
+     * scenario stays: installations got such a release from a version of MIG-Ace whose proof did not find it.
+     */
+    foundByTheProof?: string;
+    /**
      * `options` are options of the runner for the run of the release with the mistake, such as a short limit for a lock.
      * With `losesSession` the server ends the session of that run while its part waits for what the session of `holds` has.
      */
@@ -58,7 +63,7 @@ export interface Scenario {
     installations: Record<Installation, Expected | { notPlayed: string }>;
 }
 
-const KEYS = ['about', 'kind', 'place', 'repair-kind', 'ha', 'mistake', 'rows', 'holds', 'by-hand', 'between', 'repair', 'installations'];
+const KEYS = ['about', 'kind', 'place', 'repair-kind', 'ha', 'found-by-the-proof', 'mistake', 'rows', 'holds', 'by-hand', 'between', 'repair', 'installations'];
 
 type Written = Record<string, unknown>;
 
@@ -90,6 +95,7 @@ export function readScenario(name: string, text: string): Scenario {
         place: one('place', PLACES, 'places of a mistake'),
         repairKind: one('repair-kind', REPAIRS, 'kinds of repair'),
         ha,
+        ...(written['found-by-the-proof'] === undefined ? {} : { foundByTheProof: String(written['found-by-the-proof']) }),
         mistake: { ...filesOf(mistake), fails: (mistake.fails ?? refuse('mistake.fails is missing: the snippet, the part and a piece of the message of the database.')) as Scenario['mistake']['fails'], options: (mistake.options ?? []) as string[], losesSession: mistake['loses-session'] === true },
         rows: (written.rows ?? []) as string[],
         holds: (written.holds ?? []) as string[],

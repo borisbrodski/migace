@@ -97,7 +97,13 @@ describe('A scenario of a release with a mistake', () => {
     });
 
     test('refuses a key that it does not know, with the keys that it has', () => {
-        expect(() => readScenario('phone', lines(...WHOLE, 'surprise: yes'))).toThrow('has the key surprise. The keys of a scenario: about, kind, place, repair-kind, ha, mistake, rows, holds, by-hand, between, repair, installations.');
+        expect(() => readScenario('phone', lines(...WHOLE, 'surprise: yes'))).toThrow('has the key surprise. The keys of a scenario: about, kind, place, repair-kind, ha, found-by-the-proof, mistake, rows, holds, by-hand, between, repair, installations.');
+    });
+
+    // M7.39-AC-10: the proof learned to find the mistake of a scenario, which stays for the installations that have it.
+    test('can say that the proof finds its mistake today, with a piece of what mig test says; without the key the proof is to pass', () => {
+        expect(readScenario('phone', lines(...WHOLE, 'found-by-the-proof: The proof wrote a row into book')).foundByTheProof).toBe('The proof wrote a row into book');
+        expect(readScenario('phone', lines(...WHOLE))).not.toHaveProperty('foundByTheProof');
     });
 
     test('can say more about the run of the release with the mistake: its options, and a session that holds something while it runs', () => {

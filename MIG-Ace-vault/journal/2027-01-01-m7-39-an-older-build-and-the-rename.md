@@ -157,4 +157,22 @@ Breaks: `tools/break-series/breaks/m7-39-rows-of-a-new-database.json`, five, all
 
 ## Where M7.39 stands
 
-Built: AC-01 to AC-06, AC-08, AC-09, AC-11 to AC-15, AC-18, AC-19, each with the limits that its section above names. Open: AC-07 (the question of `mig make` for a time with and without a zone), AC-10 (a check of the phase `finish` that rows of the older version break), and AC-16 and AC-17, which wait for question 188.
+Built: AC-01 to AC-06, AC-08 to AC-15, AC-18, AC-19, each with the limits that its section names. Open: AC-07 (the question of `mig make` for a time with and without a zone), and AC-16 and AC-17, which wait for question 188.
+
+## Part three, AC-10: a check of the phase `finish` that rows of the older version break
+
+Between the phases a walk now writes, as the older version, a row that the older release allows and a check of the phase `finish` refuses. Then the phase `finish` of the proof stops where that of an installation would, and the walk says the way.
+
+- **Which checks** (`laterChecks` in `cli/src/checks-of-the-phase-finish.ts`): those of `schema/` that the database does not have behind the phase `start`, by name and by their words, on one column that the older release has.
+- **Which values** (`valuesRefusedLater` in `migql/generators/postgresql/check-values.ts`, beside the reader of checks that gives test rows their values): for lists of values, each value of the older list that the later check does not take, `GOLD` where the list got `PREMIUM`; for a range of whole numbers where the older release has no list, the number next to each bound that the older checks allow.
+- **The row** is written with the columns that the release knows, as the values of M7.35-AC-01 are (`writeAsTheOlderVersion`); a value that the database does not take is left out.
+- **The message:** where the phase `finish` stops at a statement that names such a check, three lines follow the failure: which rows the proof wrote, that the release allows them and the check refuses them, and "Convert them once more in the phase finish, in a part before the one that adds the check."
+- **Where no value can be made,** the older release has no list and the later check is a list, or it is about a length, the walk says a note at the check and tries nothing.
+
+On the bookshop with rolling upgrades from 1.2.1 and a check `stock >= 0` in the phase `finish`: the walk fails with `stock = -1`; with `update book set stock = 0 where stock < 0` in the phase `finish` before the check, it is proven.
+
+**Not built:** the same for a unique constraint and a foreign key that come in the phase `finish`, "as far as a value can be made". For a unique constraint the value is one that a row of before has; for a foreign key, one that no row of the other table has. Both are small beside this, and need the same rows.
+
+Breaks: `tools/break-series/breaks/m7-39-a-check-of-the-phase-finish.json`, eleven, all noticed.
+
+**A scenario that the proof finds now.** `check-stock` of `tests/mistakes/` is this very case: a check of the stock in the phase `finish`, and an installation with the stock -1. Every scenario had to be one that the proof of its release did not show, and this one is shown since AC-10. A scenario can say so with the key `found-by-the-proof` and a piece of what `mig test` says; its proof must then fail with those words. The scenario stays, with its repair and its plays on a server, because installations got such a release from a version whose proof did not find it.

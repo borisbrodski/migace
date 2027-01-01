@@ -3,6 +3,8 @@ kind: check
 place: finish
 repair-kind: two-releases-later
 ha: true
+# Since M7.39-AC-10 a walk writes a row of the older version that a check of the phase finish refuses, and finds this.
+found-by-the-proof: The proof wrote a row into book between the phases
 
 mistake:
   write:

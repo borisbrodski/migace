@@ -33,11 +33,16 @@ function proofsOf(scenario: Scenario): Promise<Proofs> {
 }
 
 describe.concurrent.each(scenarios().map(scenario => [scenario.name, scenario] as const))('The scenario %s', (_, scenario) => {
-    // M7.18-AC-01: the team did not see the mistake.
-    test('is one that the proof of the release with the mistake did not show', async () => {
+    // M7.18-AC-01: the team did not see the mistake. A scenario whose mistake the proof has learned to find says with which words.
+    test('is one that the proof of the release with the mistake did not show, or one that it finds today with the words that the scenario names', async () => {
         const { ofMistake } = await proofsOf(scenario);
 
-        expect(ofMistake.code, `${ofMistake.err}${ofMistake.out}`).toBe(0);
+        if (scenario.foundByTheProof === undefined) {
+            expect(ofMistake.code, `${ofMistake.err}${ofMistake.out}`).toBe(0);
+        } else {
+            expect(ofMistake.out).toContain(scenario.foundByTheProof);
+            expect(ofMistake.code).toBe(1);
+        }
     });
 
     test('has a repair that is proven, without a warning about the snippets of the scenario', async () => {

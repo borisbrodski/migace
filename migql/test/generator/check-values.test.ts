@@ -1,6 +1,6 @@
 import { loadModule } from 'libpg-query';
 import { beforeAll, describe, expect, test } from 'vitest';
-import { columnsOfCheck, valueForChecks } from '../../generators/postgresql/check-values.js';
+import { columnsOfCheck, valueForChecks, valuesRefusedLater } from '../../generators/postgresql/check-values.js';
 
 beforeAll(() => loadModule());
 
@@ -83,5 +83,30 @@ describe('The columns of a check', () => {
         expect(columnsOfCheck('(length(("Note")::text) > 0)')).toEqual(['Note']);
         expect(columnsOfCheck('(1 = 1)')).toEqual([]);
         expect(columnsOfCheck('not sql (')).toEqual([]);
+    });
+});
+
+// M7.39-AC-10: a constant of an enum gets another name. The older version goes on writing the old one until the phase finish.
+describe('The values that the checks of an older release allow and a new check refuses', () => {
+    const OLDER = "((level)::text = ANY ((ARRAY['BRONZE'::character varying, 'GOLD'::character varying])::text[]))";
+
+    test('are, for two lists of values, each value of the older list that the new one does not have', () => {
+        expect(valuesRefusedLater([OLDER], "((level)::text = ANY ((ARRAY['BRONZE'::character varying, 'PREMIUM'::character varying])::text[]))", 'level')).toEqual(["'GOLD'"]);
+        expect(valuesRefusedLater(['(stars = ANY (ARRAY[1, 2, 3, 4, 5]))'], '(stars = ANY (ARRAY[1, 2, 3]))', 'stars')).toEqual(['4', '5']);
+        expect(valuesRefusedLater([OLDER], "((level)::text = ANY ((ARRAY['it''s'::character varying])::text[]))", 'level')).toEqual(["'BRONZE'", "'GOLD'"]);
+    });
+
+    test('are, for a range, the whole number next to each bound that the older checks allow', () => {
+        expect(valuesRefusedLater([], '((stars >= 1) AND (stars <= 5))', 'stars')).toEqual(['0', '6']);
+        expect(valuesRefusedLater(['(stars >= 1)'], '((stars >= 1) AND (stars <= 5))', 'stars')).toEqual(['6']);
+        expect(valuesRefusedLater(['(stars = ANY (ARRAY[1, 2, 6]))'], '(stars <= 5)', 'stars')).toEqual(['6']);
+    });
+
+    test('are none where the new check refuses nothing that the older ones allow, and none that can be made where nothing says which values the older version writes', () => {
+        expect(valuesRefusedLater([OLDER], "((level)::text = ANY ((ARRAY['BRONZE'::character varying, 'GOLD'::character varying, 'PREMIUM'::character varying])::text[]))", 'level')).toEqual([]);
+        // The older release has no list: what it writes is any text, and the proof cannot say which.
+        expect(valuesRefusedLater([], "((level)::text = ANY ((ARRAY['BRONZE'::character varying])::text[]))", 'level')).toBeUndefined();
+        expect(valuesRefusedLater([], '(length((level)::text) > 2)', 'level')).toBeUndefined();
+        expect(valuesRefusedLater([OLDER], 'not an expression (', 'level')).toBeUndefined();
     });
 });
