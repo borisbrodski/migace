@@ -191,6 +191,8 @@ export interface PlanStep {
     columns?: string[];
     /** The tables that the step drops. Views that read them are dropped before it, as for a column. */
     tables?: string[];
+    /** The tables that the step creates. A view of that name that `schema/` no longer has goes before it. */
+    creates?: string[];
     /**
      * Set for the step that drops the old column of a rename by way of a second column: the table, the two names, and
      * the names of the indexes and constraints that the part builds for the new column. What else names the old column

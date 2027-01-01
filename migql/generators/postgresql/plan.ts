@@ -616,6 +616,7 @@ function stepsOf(part: Part, phases: Phases): PlanPart['steps'] {
     }
     const columns = [...columnsChangedBy(part), ...(inPhases ? columnsRenamedBy(part) : [])];
     const tables = tablesDroppedBy(part);
+    const creates = steps.length === 1 ? tablesCreatedBy(steps[0].sql) : [];
     return steps.map(step => ({
         sql: step.sql, outsideTransaction: step.outsideTransaction ?? false,
         ...(step.cleanup ? { cleanup: step.cleanup } : {}),
@@ -623,6 +624,7 @@ function stepsOf(part: Part, phases: Phases): PlanPart['steps'] {
         // The views that use a column go right before the step that takes it away, which is the last one of an action in two phases.
         ...(columns.length > 0 && (!inPhases || step.phase === 'finish') ? { columns } : {}),
         ...(tables.length > 0 ? { tables } : {}),
+        ...(creates.length > 0 ? { creates } : {}),
         ...(step.renamed ? { renamed: step.renamed } : {}),
         ...(step.phase ? { phase: step.phase } : {}),
         ...(native && phases.oldStrings ? { strings: 'off' as const } : {}),
@@ -638,6 +640,19 @@ function columnsChangedBy(part: Part): string[] {
     const action = statement.action;
     const changed = isDropColumn(action) || (isAlterColumn(action) && isSetType(action.change));
     return changed ? [`${statement.table}.${action.column}`] : [];
+}
+
+/**
+ * The table that a statement creates, of MigQL or native: `create table`. A view of that name that `schema/` no longer
+ * has is in its way, and views go after the snippets. A text that the parser does not read creates nothing here.
+ */
+function tablesCreatedBy(sql: string): string[] {
+    try {
+        const created = (parseSync(sql).stmts?.[0]?.stmt as { CreateStmt?: { relation?: { relname?: string } } } | undefined)?.CreateStmt?.relation?.relname;
+        return created === undefined ? [] : [created];
+    } catch {
+        return [];
+    }
 }
 
 /** The table that a statement under do drops. PostgreSQL refuses that while a view reads the table. */

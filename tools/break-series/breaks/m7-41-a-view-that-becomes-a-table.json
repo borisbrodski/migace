@@ -1,0 +1,41 @@
+{
+    "command": "cd migql && npx vitest run test/script/objects.test.ts",
+    "breaks": [
+        {
+            "name": "view to table: a step does not say which table it creates",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "        ...(creates.length > 0 ? { creates } : {}),\n",
+            "replacement": ""
+        },
+        {
+            "name": "view to table: the script does not get the tables that a step creates",
+            "file": "databases/postgresql/src/script.ts",
+            "text": ", ...(step?.creates ?? []).map(created => `+${created}`)])}",
+            "replacement": "])}"
+        },
+        {
+            "name": "view to table: a view of that name stays in the way",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "                return query select 'pg_class'::regclass::oid, v_table::oid;\n",
+            "replacement": ""
+        },
+        {
+            "name": "view to table: a view that MIG-Ace did not install goes too",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "                    and exists (select 1 from ${t('object')} o where o.kind = 'view' and o.identity = substr(v_entry, 2))\n",
+            "replacement": ""
+        },
+        {
+            "name": "view to table: what is built on the view stays and stops the drop",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "                return query select u.class, u.object from pg_temp.migace_using(v_table, null) u;\n            end if;\n            continue;",
+            "replacement": "            end if;\n            continue;"
+        },
+        {
+            "name": "view to table: the notice has the words of a changed column",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    select case when left(p_columns[1], 1) = '+' then case when p_what then '' else 'has ' end || 'the name of a table that this part creates, or is built on the view of that name'\n        when p_columns[1] like '%.%' then",
+            "replacement": "    select case when p_columns[1] like '%.%' then"
+        }
+    ]
+}

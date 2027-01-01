@@ -114,6 +114,76 @@ describe('A comment or a grant of an object of schema/ that changes', () => {
     });
 });
 
+// M7.41-AC-11: found by the tester on 1 January 2027. A view could not become a table of the same name, in one release or in two:
+// views that schema/ no longer has went after all snippets, and the part that creates the table met the view.
+describe('A view that schema/ no longer has, and whose name a part creates as a table', () => {
+    const PERSON = 'create table person (id bigint primary key, name varchar(50) not null);\n';
+    const VIEWS = 'create view customer as select id, name from person;\ncreate view v_names as select name from customer;\n';
+    const TABLE = 'create table customer (id bigint primary key, name varchar(50) not null)';
+    const before = () => scriptWith({}, { schemaFolder: folderWith({ '10-tables.sql': PERSON, '20-objects.sql': VIEWS }) });
+    const after = (snippets: Record<string, string[]>, objects = 'create view v_names as select name from customer;\n') =>
+        scriptWith(snippets, { schemaFolder: folderWith({ '10-tables.sql': `${PERSON}${TABLE};\n`, '20-objects.sql': objects }) });
+    const kinds = () => rows("select c.relname as name, c.relkind as kind from pg_class c where c.relnamespace = current_schema()::regnamespace and c.relname in ('customer', 'v_names') order by 1");
+    const CREATE = { '20270102-0900-customer': ['parts:', '  - create:', `      do: ${TABLE}`] };
+
+    test('goes before that part, with the view of schema/ that is built on it, which comes back at the end of the run over the table', async () => {
+        await bare();
+        await run(await before());
+        expect(await kinds()).toEqual([{ name: 'customer', kind: 'v' }, { name: 'v_names', kind: 'v' }]);
+
+        const notices = await run(await after(CREATE));
+
+        expect(await kinds()).toEqual([{ name: 'customer', kind: 'r' }, { name: 'v_names', kind: 'v' }]);
+        expect(notices).toContain('20270102-0900-customer, part create: done');
+        expect(notices.join('\n')).toContain('the view customer has the name of a table that this part creates');
+        expect(await rows("select identity from mig_object where kind = 'view' order by 1")).toEqual([{ identity: 'v_names' }]);
+    });
+
+    test('goes as native SQL creates the table too, and a second run finds nothing to do', async () => {
+        await bare();
+        await run(await before());
+        const script = await after({ '20270102-0900-customer': ['parts:', '  - create:', '      native:', `        postgresql: ${TABLE}`] });
+
+        await run(script);
+
+        expect((await kinds())[0]).toEqual({ name: 'customer', kind: 'r' });
+        expect((await run(script)).at(-1)).toBe('Nothing to do.');
+    });
+
+    test('a dry run says before that the view goes, and changes nothing', async () => {
+        await bare();
+        await run(await before());
+
+        const said = await run(await after(CREATE), { schema: schema(), dry_run: 'yes' });
+
+        expect(said.join('\n')).toContain('customer');
+        expect(said.filter(line => line.includes('would take away') || line.includes('would go') || line.includes('would be taken away')).join('\n')).toContain('customer');
+        expect(await kinds()).toEqual([{ name: 'customer', kind: 'v' }, { name: 'v_names', kind: 'v' }]);
+    });
+
+    test('the other direction: a table that a part drops and a view of its name that schema/ has, which comes at the end of the run', async () => {
+        await bare();
+        await run(await after({}, ''));
+        expect((await kinds())[0]).toEqual({ name: 'customer', kind: 'r' });
+
+        await run(await scriptWith({ '20270103-0900-customer': ['parts:', '  - drop:', '      do: drop table customer'] },
+            { schemaFolder: folderWith({ '10-tables.sql': PERSON, '20-objects.sql': VIEWS }) }));
+
+        expect(await kinds()).toEqual([{ name: 'customer', kind: 'v' }, { name: 'v_names', kind: 'v' }]);
+    });
+
+    test('a view of that name that is no view of MIG-Ace is left alone, and the part stops with the words of PostgreSQL', async () => {
+        await bare();
+        await run(await scriptWith({}, { schemaFolder: folderWith({ '10-tables.sql': PERSON }) }));
+        await exec('create view customer as select id, name from person');
+
+        const { error } = await runFailing(await after(CREATE, ''));
+
+        expect(error).toContain('relation "customer" already exists');
+        expect((await kinds())[0]).toEqual({ name: 'customer', kind: 'v' });
+    });
+});
+
 describe('An extension that the schema needs', () => {
     test('stops a run on a database without it, before anything changes', async () => {
         await bare();

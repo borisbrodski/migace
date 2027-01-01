@@ -638,7 +638,7 @@ function partSections(snippet: PlanSnippet, part: PlanPart): Section[] {
         // The start of the try is committed on its own, before the statement runs: a try that never ends still leaves its row.
         return [
             { kind: 'statement', label, sql: `select pg_temp.migace_begin(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${before},\n    null, ${former}, ${doc}${undone})` },
-            { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${after},\n    ${literal(part.stop)}, ${list([...(step?.columns ?? []), ...(step?.tables ?? [])])}, ${range}${step?.strings ? `, ${literal(step.strings)}` : ''})` },
+            { kind: 'statement', label, sql: `select pg_temp.migace_step(${identity}, ${position},\n    ${literal(step?.sql)},\n    ${after},\n    ${literal(part.stop)}, ${list([...(step?.columns ?? []), ...(step?.tables ?? []), ...(step?.creates ?? []).map(created => `+${created}`)])}, ${range}${step?.strings ? `, ${literal(step.strings)}` : ''})` },
             ...renamed,
         ];
     }
@@ -2279,6 +2279,19 @@ declare
     v_attnum integer;
 begin
     foreach v_entry in array p_columns loop
+        -- A table that the step creates, written with a plus before its name: a view of that name which MIG-Ace installed
+        -- and which the schema of this script no longer has goes, with what is built on it. Every other relation of that
+        -- name stays, and PostgreSQL says that the name is taken.
+        if left(v_entry, 1) = '+' then
+            v_table := to_regclass(pg_temp.migace_qualified(substr(v_entry, 2)));
+            if exists (select 1 from pg_class c where c.oid = v_table and c.relkind = 'v')
+                    and exists (select 1 from ${t('object')} o where o.kind = 'view' and o.identity = substr(v_entry, 2))
+                    and not (current_setting('migace.views')::jsonb ? substr(v_entry, 2)) then
+                return query select 'pg_class'::regclass::oid, v_table::oid;
+                return query select u.class, u.object from pg_temp.migace_using(v_table, null) u;
+            end if;
+            continue;
+        end if;
         v_table := to_regclass(pg_temp.migace_qualified(split_part(v_entry, '.', 1)));
         v_column := substr(v_entry, length(split_part(v_entry, '.', 1)) + 2);
         select a.attnum into v_attnum from pg_attribute a
@@ -2292,7 +2305,8 @@ end
 $migace$`,
         `create or replace function pg_temp.migace_uses(p_columns text[], p_what boolean) returns text language sql as $migace$
     -- The words for what stands in the way of a step: of one that drops tables, and of one that changes columns.
-    select case when p_columns[1] like '%.%' then case when p_what then '' else 'uses ' end || 'a column that this part changes'
+    select case when left(p_columns[1], 1) = '+' then case when p_what then '' else 'has ' end || 'the name of a table that this part creates, or is built on the view of that name'
+        when p_columns[1] like '%.%' then case when p_what then '' else 'uses ' end || 'a column that this part changes'
         else case when p_what then '' else 'uses ' end || 'a table that this part drops' end
 $migace$`,
         `create or replace function pg_temp.migace_clear_views(p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$

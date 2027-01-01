@@ -52,8 +52,8 @@
         {
             "name": "table: the step does not say which table it drops",
             "file": "databases/postgresql/src/script.ts",
-            "text": "${list([...(step?.columns ?? []), ...(step?.tables ?? [])])}",
-            "replacement": "${list(step?.columns ?? [])}"
+            "text": "${list([...(step?.columns ?? []), ...(step?.tables ?? []), ...(step?.creates ?? []).map(created => `+${created}`)])}",
+            "replacement": "${list([...(step?.columns ?? []), ...(step?.creates ?? []).map(created => `+${created}`)])}"
         },
         {
             "name": "table: the plan does not name the table of a drop",
@@ -71,8 +71,8 @@
         {
             "name": "table: the words are those of a column",
             "file": "databases/postgresql/src/script.ts",
-            "text": "select case when p_columns[1] like '%.%' then",
-            "replacement": "select case when true then"
+            "text": "        when p_columns[1] like '%.%' then case when p_what then '' else 'uses ' end || 'a column that this part changes'",
+            "replacement": "        when true then case when p_what then '' else 'uses ' end || 'a column that this part changes'"
         },
         {
             "name": "count: the run does not count a view that it took away",

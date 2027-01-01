@@ -108,7 +108,10 @@
           "steps": [
             {
               "sql": "create table review (\n    id bigint not null,\n    book_id bigint not null,\n    customer_id bigint not null,\n    stars integer not null check (stars between 1 and 5),\n    review_text varchar(2000),\n    created_at timestamp not null,\n    primary key (id)\n)",
-              "outsideTransaction": false
+              "outsideTransaction": false,
+              "creates": [
+                "review"
+              ]
             }
           ]
         },
@@ -232,7 +235,10 @@
           "steps": [
             {
               "sql": "create table order_status (\n    id bigint not null,\n    code varchar(20) not null,\n    label varchar(50) not null,\n    primary key (id),\n    constraint uq_order_status_code unique (code)\n)",
-              "outsideTransaction": false
+              "outsideTransaction": false,
+              "creates": [
+                "order_status"
+              ]
             }
           ]
         },

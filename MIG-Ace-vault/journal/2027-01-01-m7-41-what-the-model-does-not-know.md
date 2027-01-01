@@ -108,3 +108,16 @@ From the afternoon on, most runs ended red with macOS jobs that were cancelled e
 ## AC-10 is a question
 
 The check that a snippet uses no view of `schema/` is an error of the build, made from the texts of the project. AC-10 wants it to ask the state that the snippets reach, and `mig compile` has none. What `mig compile` says then is question 198, with three ways; AC-11 is built meanwhile.
+
+## AC-11: a view becomes a table of the same name
+
+[Finding](../test-findings/2027-01-01-view-cannot-become-a-table.md): `customer` was a view of `schema/` and becomes a table. A run drops the views that `schema/` no longer has after all snippets, so the part that creates the table met the view: "relation customer already exists", in one release and in two.
+
+- **A step says which table it creates** (`PlanStep.creates`; `tablesCreatedBy` in `migql/generators/postgresql/plan.ts`, which asks PostgreSQL's parser, so a statement of MigQL and native SQL are read alike).
+- **The run clears the name before that step,** by the function that takes a view away before a part that changes its columns (`migace_in_the_way` in `databases/postgresql/src/script.ts`): a view of that name goes where the ledger has it as a view that MIG-Ace installed and the schema of the script no longer has it, with every view and function that is built on it. Those of `schema/` come back at the end of the run, over the table. The notice says "the view customer has the name of a table that this part creates", and a dry run says it before.
+- **A view of that name that MIG-Ace did not install stays,** and the part stops with PostgreSQL's words: a run does not take away what it does not know.
+- **The other direction** works as the tester saw, and a test holds it: a part drops the table, and the view of `schema/` comes at the end of the run.
+
+The text of the script changed: the expected files and the fingerprints of the bookshop are written again.
+
+Breaks: `tools/break-series/breaks/m7-41-a-view-that-becomes-a-table.json`, six, all noticed.

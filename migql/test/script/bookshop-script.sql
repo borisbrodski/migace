@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:5bc2487b7ca7e41e849beaf9b09c08993e26fd2c940884567080d1e658bbe2f4
+-- @migace fingerprint s1:3c76bb9ca5a7b04b0771f046c67cd543462e8b5f900c7addf661f1b457677f33
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -1481,7 +1481,9 @@ create or replace function pg_temp.migace_using(p_relation oid, p_attnum integer
     select class, object from found where not top
 $migace$
 ;
-create or replace function pg_temp.migace_in_the_way(p_columns text[]) returns table (class oid, object oid) language plpgsql as $migace$
+do $migace_in_schema$
+begin
+    execute replace($migace_body$create or replace function pg_temp.migace_in_the_way(p_columns text[]) returns table (class oid, object oid) language plpgsql as $migace$
 declare
     -- What PostgreSQL ties to the columns of a step, each named "table.column", and to the tables that it drops, each
     -- named alone: a table that is not there, or a column that it does not have, has nothing in its way.
@@ -1491,6 +1493,19 @@ declare
     v_attnum integer;
 begin
     foreach v_entry in array p_columns loop
+        -- A table that the step creates, written with a plus before its name: a view of that name which MIG-Ace installed
+        -- and which the schema of this script no longer has goes, with what is built on it. Every other relation of that
+        -- name stays, and PostgreSQL says that the name is taken.
+        if left(v_entry, 1) = '+' then
+            v_table := to_regclass(pg_temp.migace_qualified(substr(v_entry, 2)));
+            if exists (select 1 from pg_class c where c.oid = v_table and c.relkind = 'v')
+                    and exists (select 1 from @migace_schema@.mig_object o where o.kind = 'view' and o.identity = substr(v_entry, 2))
+                    and not (current_setting('migace.views')::jsonb ? substr(v_entry, 2)) then
+                return query select 'pg_class'::regclass::oid, v_table::oid;
+                return query select u.class, u.object from pg_temp.migace_using(v_table, null) u;
+            end if;
+            continue;
+        end if;
         v_table := to_regclass(pg_temp.migace_qualified(split_part(v_entry, '.', 1)));
         v_column := substr(v_entry, length(split_part(v_entry, '.', 1)) + 2);
         select a.attnum into v_attnum from pg_attribute a
@@ -1501,11 +1516,14 @@ begin
         end if;
     end loop;
 end
-$migace$
+$migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
+end
+$migace_in_schema$
 ;
 create or replace function pg_temp.migace_uses(p_columns text[], p_what boolean) returns text language sql as $migace$
     -- The words for what stands in the way of a step: of one that drops tables, and of one that changes columns.
-    select case when p_columns[1] like '%.%' then case when p_what then '' else 'uses ' end || 'a column that this part changes'
+    select case when left(p_columns[1], 1) = '+' then case when p_what then '' else 'has ' end || 'the name of a table that this part creates, or is built on the view of that name'
+        when p_columns[1] like '%.%' then case when p_what then '' else 'uses ' end || 'a column that this part changes'
         else case when p_what then '' else 'uses ' end || 'a table that this part drops' end
 $migace$
 ;
@@ -2484,7 +2502,7 @@ select pg_temp.migace_step('01JF4C9S2M7H5K3P8V6N1Y0E4R', '20260309-1400-review-t
     primary key (id)
 )',
     null::text[], null::text[],
-    null, null::text[], null, null, null)
+    null, array['+review']::text[], null, null, null)
 ;
 -- @migace label="20260309-1400-review-table, part fk-book"
 select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
@@ -2680,7 +2698,7 @@ select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-st
     constraint uq_order_status_code unique (code)
 )',
     null::text[], null::text[],
-    null, null::text[], null, null, null)
+    null, array['+order_status']::text[], null, null, null)
 ;
 -- @migace label="20260518-1000-order-status, part add-statuses"
 select coalesce(current_setting('migace.session_pid', true), '') <> pg_backend_pid()::text as migace_guard
