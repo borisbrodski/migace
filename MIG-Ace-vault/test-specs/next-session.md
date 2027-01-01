@@ -76,7 +76,7 @@ Your fifty-nine findings of the morning are sorted; the [journal](../journal/202
 
 - **Corrected, try again once from the scenario of the finding:** every finding with `status: corrected` that has no line "Tried again" for the commit of its repair.
 - **With the coder, do not test again until the status says `corrected`:** every finding with the status `in a spec`: the specs M7.40, M7.41, M7.42 and M8.8 for this morning's, M7.39 for those of the evening before, and what is left of M7.33, M7.34 and M7.35.
-- **With the owner:** a made-up row of a baseline that a new check refuses (192).
+- **With the owner:** nothing of this batch. The three questions are answered: the description of the schema is built in memory and kept in a cache that is not committed (190), the coverage rule asks for every optional column empty in some row (191), and the rows of a first baseline get a process of their own, [M7.43](../specs/m7-43-the-rows-of-a-first-baseline.md) (192). When M7.43 is built, play your first hour of a Hibernate project again with a dump of a database that exists.
 
 ## Three things about findings
 

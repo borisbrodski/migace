@@ -46,11 +46,11 @@ Decided by the owner before and used here: one schema (M7.35-AC-15 answers the t
 | Small things of the states of a project | rough | M7.42-AC-15 |
 | Small things on the pages | rough | M7.42-AC-06, AC-07 |
 
-## What waits for the owner
+## What the owner answered, the same afternoon
 
-- **190** (the coder's): where `mig compile` gets the description of the schema from. The coder recommends a committed file beside `schema/`, and so does the review.
-- **191:** the coverage rule and a check over two columns.
-- **192:** whether `mig make` may change a made-up row of a committed baseline.
+- **190, where `mig compile` gets the description from:** not the committed file that the coder and the review recommended. The owner: a committed file of this kind is "a constant source of unneeded merge conflicts", and a copy of the model beside `schema/` is one more thing to keep in step. Built in memory, with a cache in `.migace/state/` under a key of what decides it, and left out of the fingerprint: the script carries every statement of `schema/` for an install, which the review checked on the script of the bookshop (M7.29-AC-04, AC-25).
+- **191, the coverage rule:** every optional column is filled in some row and empty in some row (M7.41-AC-15). "I had exactly this in mind."
+- **192, a made-up row of a baseline:** the owner moved the question. A baseline that moves makes nothing up; only the first baseline of a project that exists does, and it gets a process for its rows. `mig make` changes no baseline ([M7.43](../specs/m7-43-the-rows-of-a-first-baseline.md)). The review had asked about the repair and not about where the row comes from.
 
 ## A rule for the two agents
 

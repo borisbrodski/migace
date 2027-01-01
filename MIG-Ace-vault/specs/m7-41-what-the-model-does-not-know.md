@@ -49,7 +49,7 @@ Thirteen kinds of comment reach a fresh install and no upgrade ([finding](../tes
 
 ## A made-up row of a baseline
 
-- **M7.41-AC-14** From Hibernate 5 to 7 every enum gets a check, and `mig test` stops at a row that `mig baseline` made up itself, which leads an author to a data part that is shipped to every customer for a row that only the baseline has ([finding](../test-findings/2027-01-01-new-enum-check-fails-at-a-made-up-row-of-the-baseline.md)). Where a part fails at a generated row of a baseline, the message says that the row is MIG-Ace's own, with the table, the column and the value, as a walk says it for a test row (M7.32-AC-21), and names the way. What the way is, a value written into the committed baseline by `mig make` or something else, is question 192.
+- **M7.41-AC-14** From Hibernate 5 to 7 every enum gets a check, and `mig test` stops at a row that `mig baseline` made up itself, which leads an author to a data part that is shipped to every customer for a row that only the baseline has ([finding](../test-findings/2027-01-01-new-enum-check-fails-at-a-made-up-row-of-the-baseline.md)). Where a part fails at a generated row of a baseline, the message says that the row is MIG-Ace's own, with the table, the column and the value, as a walk says it for a test row (M7.32-AC-21), and names the way. The way, by the owner's answer to question 192: `mig make` changes no baseline, and the author opens the rows of the baseline again ([M7.43](m7-43-the-rows-of-a-first-baseline.md)-AC-08); the message tells a made-up row from a row of a dump by the note of M7.43-AC-09.
 
 ## The coverage rule and a check over two columns
 
