@@ -1,0 +1,6 @@
+{
+  "doc": "LocalDateTime becomes LocalDate.",
+  "expect": {
+    "Customer.amount": "v.slice(0, 10)"
+  }
+}

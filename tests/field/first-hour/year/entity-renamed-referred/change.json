@@ -1,0 +1,6 @@
+{
+  "doc": "An entity that others refer to gets another name.",
+  "same": {
+    "Author": "Writer"
+  }
+}

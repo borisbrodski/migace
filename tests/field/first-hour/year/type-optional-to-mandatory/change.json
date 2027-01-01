@@ -1,0 +1,9 @@
+{
+  "doc": "An optional field becomes mandatory.",
+  "values": {
+    "customer.amount": "'-'"
+  },
+  "expect": {
+    "Customer.amount": "v ?? \"-\""
+  }
+}

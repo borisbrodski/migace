@@ -1,0 +1,9 @@
+{
+  "doc": "A @ManyToOne becomes a @ManyToMany.",
+  "same": {
+    "Book.author": "Book.authors"
+  },
+  "expect": {
+    "Book.authors": "v === null ? \"[]\" : `[${v}]`"
+  }
+}

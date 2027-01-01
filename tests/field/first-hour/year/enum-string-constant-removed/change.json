@@ -1,0 +1,6 @@
+{
+  "doc": "A constant goes; its rows become SAD.",
+  "expect": {
+    "Customer.mood": "v === \"CALM\" ? \"SAD\" : v"
+  }
+}

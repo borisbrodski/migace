@@ -1,0 +1,6 @@
+{
+  "doc": "A collection of basics gets another name.",
+  "same": {
+    "Book.tags": "Book.labels"
+  }
+}

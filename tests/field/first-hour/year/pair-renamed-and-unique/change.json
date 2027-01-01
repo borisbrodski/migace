@@ -1,0 +1,7 @@
+{
+  "doc": "A field gets another name and becomes unique.",
+  "same": {
+    "Customer.mail": "Customer.email"
+  },
+  "noedge": true
+}

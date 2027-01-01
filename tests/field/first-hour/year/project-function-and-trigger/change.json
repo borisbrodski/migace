@@ -1,0 +1,6 @@
+{
+  "doc": "A trigger that fills a column beside the entities.",
+  "schemaAfter": {
+    "120-functions.sql": "create function customer_loud() returns trigger language plpgsql as $$ begin new.loud := upper(left(new.name, 200)); return new; end $$;\ncreate trigger tr_loud before insert or update on customer for each row execute function customer_loud();\n"
+  }
+}

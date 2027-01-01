@@ -1,0 +1,6 @@
+{
+  "doc": "Names with underscores.",
+  "settingsAfter": [
+    "hibernate.physical_naming_strategy=org.hibernate.boot.model.naming.PhysicalNamingStrategySnakeCaseImpl"
+  ]
+}

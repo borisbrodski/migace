@@ -1,0 +1,9 @@
+{
+  "doc": "An embeddable in a collection gets a field.",
+  "expect": {
+    "Book.prices": "v.replaceAll(/(currency=[^,)]*)/g, \"$1, note=null\")"
+  },
+  "back": {
+    "Book.prices": "v.replaceAll(/, note=.*?(?=\\), \\(|\\)\\]$)/g, \"\")"
+  }
+}

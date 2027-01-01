@@ -1,0 +1,6 @@
+{
+  "doc": "A mandatory field with a value in the class.",
+  "values": {
+    "customer.level": "'BRONZE'"
+  }
+}

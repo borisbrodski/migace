@@ -1,0 +1,7 @@
+{
+  "doc": "A composite key gets a part more.",
+  "values": {
+    "order_line.shop": "'ABC'"
+  },
+  "noedge": true
+}

@@ -1,0 +1,6 @@
+{
+  "doc": "The field gets another name, the column keeps its own.",
+  "same": {
+    "Customer.mail": "Customer.email"
+  }
+}

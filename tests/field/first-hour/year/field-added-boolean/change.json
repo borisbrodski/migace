@@ -1,0 +1,6 @@
+{
+  "doc": "A primitive boolean.",
+  "values": {
+    "customer.active": "true"
+  }
+}

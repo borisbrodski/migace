@@ -1,0 +1,7 @@
+{
+  "doc": "Two fields become an embedded value, the columns stay.",
+  "same": {
+    "Customer.street": "Customer.home.street",
+    "Customer.zip": "Customer.home.zip"
+  }
+}

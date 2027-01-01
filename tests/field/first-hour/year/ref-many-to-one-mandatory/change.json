@@ -1,0 +1,9 @@
+{
+  "doc": "A @ManyToOne becomes mandatory.",
+  "values": {
+    "book.author_id": "(select min(id) from author)"
+  },
+  "expect": {
+    "Book.author": "v ?? undefined"
+  }
+}

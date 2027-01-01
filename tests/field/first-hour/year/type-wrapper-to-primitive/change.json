@@ -1,0 +1,9 @@
+{
+  "doc": "Integer becomes int, so it may not be empty.",
+  "values": {
+    "customer.amount": "0"
+  },
+  "expect": {
+    "Customer.amount": "v ?? \"0\""
+  }
+}

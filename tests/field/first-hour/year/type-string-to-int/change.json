@@ -1,0 +1,4 @@
+{
+  "doc": "A String with digits becomes an int.",
+  "noedge": true
+}

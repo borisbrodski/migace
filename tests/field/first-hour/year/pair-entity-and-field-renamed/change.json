@@ -1,0 +1,7 @@
+{
+  "doc": "An entity and one of its fields get other names.",
+  "same": {
+    "Customer": "Client",
+    "Customer.mail": "Client.email"
+  }
+}

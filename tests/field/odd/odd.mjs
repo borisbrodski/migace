@@ -11,6 +11,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { Server, catalog, run } from '../search/play.mjs';
+import { MORE } from './catalog-more.mjs';
 import { CASES } from './cases.mjs';
 
 const MIG = path.resolve(import.meta.dirname, '../../../cli/bin/mig.mjs');
@@ -21,12 +22,6 @@ const HA = process.env.HA !== undefined;
 /** The lines of an output that say what went wrong; the output of psql has thousands of others. */
 const telling = out => { const all = words(out).filter(line => !/^\s+at /.test(line)), hits = all.filter(line => /error|differ|✗|refused|FAILED|cannot|not proven|hint|detail/i.test(line)); return (hits.length > 0 ? hits : all.slice(-8)).slice(0, 12); };
 const words = text => text.split('\n').filter(line => line.trim() !== '');
-
-/** What catalog() of play.mjs does not look at, because the bookshop has none. */
-const MORE = `select 'child '||inhrelid::regclass||' of '||inhparent::regclass||coalesce(' '||pg_get_expr(c.relpartbound, c.oid), '') from pg_inherits join pg_class c on c.oid = inhrelid where c.relkind in ('r','p') and c.relnamespace = 'public'::regnamespace
-    union all select 'key of a partitioned table '||partrelid::regclass||' '||pg_get_partkeydef(partrelid) from pg_partitioned_table
-    union all select 'aggregate '||oid::regprocedure from pg_proc where prokind = 'a' and pronamespace = 'public'::regnamespace
-    union all select 'start of '||sequencename||' '||start_value||' cache '||cache_size||' cycle '||cycle from pg_sequences where schemaname = 'public' and sequencename !~ '^mig_' order by 1`;
 
 async function play(each, number) {
     const home = path.join(FOLDER, `${number}-${each.name.replace(/\W+/g, '-')}`), told = [], schema = each.schema ?? 'public';

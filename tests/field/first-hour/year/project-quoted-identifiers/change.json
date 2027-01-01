@@ -1,0 +1,6 @@
+{
+  "doc": "globally_quoted_identifiers comes.",
+  "settingsAfter": [
+    "hibernate.globally_quoted_identifiers=true"
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "doc": "A mandatory @ManyToOne comes.",
+  "values": {
+    "book.author_id": "(select min(id) from author)"
+  }
+}

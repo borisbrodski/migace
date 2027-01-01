@@ -1,0 +1,3 @@
+{
+  "doc": "@Temporal(DATE) becomes TIMESTAMP."
+}

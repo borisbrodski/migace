@@ -1,0 +1,6 @@
+{
+  "doc": "A field that must have a value.",
+  "values": {
+    "customer.phone": "'-'"
+  }
+}

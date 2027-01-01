@@ -1,0 +1,6 @@
+{
+  "doc": "An entity goes to another schema.",
+  "settings": [
+    "jakarta.persistence.create-database-schemas=true"
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "doc": "@SoftDelete comes.",
+  "values": {
+    "customer.deleted": "false"
+  }
+}

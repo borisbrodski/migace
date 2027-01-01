@@ -1,0 +1,6 @@
+{
+  "doc": "A class gets another name, the table keeps its own.",
+  "same": {
+    "Customer": "Client"
+  }
+}

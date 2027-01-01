@@ -35,7 +35,7 @@ as the comment above the part, and the same text goes into the ledger of the cus
 
 ## How often
 
-Every time, for every `todo` of `mig make` without `--doc`, and with `--doc full`. The page *Moving columns to another table* shows the parts as the developer writes them afterwards, with a new `doc`, and does not say that the old one has to go.
+Every time, for every `todo` of `mig make` without `--doc`, and with `--doc full`. One page knows it: *Moving columns to another table* says "delete the `todo` line, and with it the sentence in the `doc` that repeats it". *Generated snippets*, which every `todo` leads to, says only "delete the `todo` line", nine times in its table.
 
 ## What I think the cause is
 

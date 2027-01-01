@@ -1,0 +1,6 @@
+{
+  "doc": "@CreationTimestamp and @UpdateTimestamp come.",
+  "values": {
+    "customer.changed": "current_timestamp"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "doc": "A field goes, and another one of the same type comes that is no rename.",
+  "editsPlain": [
+    [
+      "column-rename: .*\n",
+      "do: alter table customer drop column fax\n"
+    ]
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "doc": "A default schema comes.",
+  "settingsAfter": [
+    "hibernate.default_schema=shop"
+  ]
+}

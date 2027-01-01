@@ -1,0 +1,6 @@
+{
+  "doc": "A mandatory and unique field gets another name.",
+  "same": {
+    "Customer.mail": "Customer.email"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "doc": "A field gets another name and becomes mandatory.",
+  "same": {
+    "Customer.mail": "Customer.email"
+  },
+  "values": {
+    "customer.email": "'-'"
+  },
+  "expect": {
+    "Customer.email": "v ?? \"-\""
+  }
+}

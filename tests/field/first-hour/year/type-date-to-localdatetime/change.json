@@ -1,0 +1,6 @@
+{
+  "doc": "LocalDate becomes LocalDateTime.",
+  "expect": {
+    "Customer.amount": "v + \"T00:00\""
+  }
+}

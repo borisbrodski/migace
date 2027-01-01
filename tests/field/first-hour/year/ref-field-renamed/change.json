@@ -1,0 +1,6 @@
+{
+  "doc": "The field of a reference gets another name, and its column with it.",
+  "same": {
+    "Book.author": "Book.writer"
+  }
+}

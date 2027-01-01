@@ -1,0 +1,7 @@
+{
+  "doc": "A @MappedSuperclass gets a mandatory field.",
+  "values": {
+    "author.tenant": "'main'",
+    "book.tenant": "'main'"
+  }
+}

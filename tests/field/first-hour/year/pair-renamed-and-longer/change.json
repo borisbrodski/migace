@@ -1,0 +1,6 @@
+{
+  "doc": "A field gets another name and a longer type.",
+  "same": {
+    "Customer.mail": "Customer.email"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "doc": "Two fields of one type get other names at once.",
+  "same": {
+    "Customer.street": "Customer.road",
+    "Customer.town": "Customer.city"
+  }
+}

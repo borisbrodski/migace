@@ -1,0 +1,6 @@
+{
+  "doc": "A constant goes, stored as a type of the database.",
+  "expect": {
+    "Customer.mood": "v === \"CALM\" ? \"SAD\" : v"
+  }
+}

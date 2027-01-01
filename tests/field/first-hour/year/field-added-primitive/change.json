@@ -1,0 +1,6 @@
+{
+  "doc": "A primitive int, which cannot be empty.",
+  "values": {
+    "customer.points": "0"
+  }
+}

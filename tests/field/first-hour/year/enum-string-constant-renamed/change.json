@@ -1,0 +1,9 @@
+{
+  "doc": "A constant gets another name.",
+  "expect": {
+    "Customer.mood": "v === \"CALM\" ? \"QUIET\" : v"
+  },
+  "back": {
+    "Customer.mood": "v === \"QUIET\" ? \"CALM\" : v"
+  }
+}

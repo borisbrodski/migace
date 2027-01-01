@@ -1,0 +1,3 @@
+{
+  "doc": "A @OneToMany goes from a join table to a @JoinColumn."
+}
