@@ -3,5 +3,17 @@
   "same": {
     "Customer": "Client",
     "Customer.mail": "Client.email"
-  }
+  },
+  "copies": {
+    "customer-drop-table": [
+      "insert into client (id, email, name) select id, mail, name from customer"
+    ]
+  },
+  "editsPlain": [
+    [
+      "(postgresql: create sequence client_seq .*)$",
+      "$1\n\n  - client-seq-goes-on:\n      doc: The numbers go on.\n      native:\n        postgresql: select setval('client_seq', (select last_value from customer_seq))"
+    ]
+  ],
+  "onceOnly": true
 }

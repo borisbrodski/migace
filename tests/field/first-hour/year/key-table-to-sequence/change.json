@@ -1,9 +1,15 @@
 {
   "doc": "From a table of numbers to a sequence.",
-  "edits": [
+  "editsPlain": [
     [
       "(postgresql: create sequence customer_seq .*)$",
-      "$1\n\n  - customer-seq-starts-behind-the-rows:\n      doc: The numbers go on where they were.\n      native:\n        postgresql: select setval('customer_seq', (select coalesce(max(id), 0) + 50 from customer))"
+      "$1\n\n  - customer-seq-starts-behind-the-rows:\n      doc: The numbers go on where they were.\n      native:\n        postgresql: select setval('customer_seq', (select coalesce(max(next_val), 1) from hibernate_sequences) + 50)"
+    ]
+  ],
+  "editsRolling": [
+    [
+      "(postgresql: create sequence customer_seq .*)$",
+      "$1\n\n  - customer-seq-starts-behind-the-rows:\n      doc: The numbers go on where they were.\n      native:\n        postgresql: select setval('customer_seq', (select coalesce(max(next_val), 1) from hibernate_sequences) + 1000000)"
     ]
   ]
 }

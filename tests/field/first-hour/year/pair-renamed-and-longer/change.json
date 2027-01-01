@@ -2,5 +2,10 @@
   "doc": "A field gets another name and a longer type.",
   "same": {
     "Customer.mail": "Customer.email"
+  },
+  "copies": {
+    "customer-drop-column-mail": [
+      "update customer set email = mail where email is distinct from mail"
+    ]
   }
 }

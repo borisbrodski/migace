@@ -2,8 +2,14 @@
   "doc": "A field goes, and another one of the same type comes that is no rename.",
   "editsPlain": [
     [
-      "column-rename: .*\n",
-      "do: alter table customer drop column fax\n"
+      "      column-rename: .*\\n      new-column:\\n        - (.*)$",
+      "      do: $1\n\n  - customer-drop-column-fax:\n      doc: Removes the column customer.fax and its values.\n      do: alter table customer drop column fax"
+    ]
+  ],
+  "editsRolling": [
+    [
+      "      column-rename: .*\\n      new-column:\\n        - (.*)$",
+      "      do: $1\n\n  - customer-drop-column-fax:\n      doc: Removes the column customer.fax and its values.\n      do: alter table customer drop column fax"
     ]
   ]
 }

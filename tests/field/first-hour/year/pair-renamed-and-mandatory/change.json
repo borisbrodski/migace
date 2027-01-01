@@ -8,5 +8,11 @@
   },
   "expect": {
     "Customer.email": "v ?? \"-\""
-  }
+  },
+  "copies": {
+    "customer-fill-email": [
+      "update customer set email = mail where mail is not null"
+    ]
+  },
+  "onceOnly": true
 }

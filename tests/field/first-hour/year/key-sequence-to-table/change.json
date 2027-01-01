@@ -1,3 +1,15 @@
 {
-  "doc": "From a sequence to a table of numbers."
+  "doc": "From a sequence to a table of numbers.",
+  "editsPlain": [
+    [
+      "^testdata:(?=\\n  - table: hibernate_sequences)",
+      "  - numbers-go-on:\n      doc: The numbers go on where they were.\n      native:\n        postgresql: insert into hibernate_sequences (sequence_name, next_val) select 'default', last_value + 50 from customer_seq\n\ntestdata:"
+    ]
+  ],
+  "editsRolling": [
+    [
+      "^testdata:(?=\\n  - table: hibernate_sequences)",
+      "  - numbers-go-on:\n      doc: The numbers go on where they were.\n      native:\n        postgresql: insert into hibernate_sequences (sequence_name, next_val) select 'default', last_value + 1000000 from customer_seq\n\ntestdata:"
+    ]
+  ]
 }
