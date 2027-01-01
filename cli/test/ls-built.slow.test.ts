@@ -38,6 +38,11 @@ test('the language server of the built workspace colours native SQL: the words o
         await connection.sendRequest('shutdown');
         await connection.sendNotification('exit');
     } finally {
-        server.kill();
+        // The folder of the test is the working folder of the server: Windows removes it only when the process has ended.
+        const ended = new Promise(resolve => server.once('exit', resolve));
+        if (server.exitCode === null && server.signalCode === null) {
+            server.kill();
+            await ended;
+        }
     }
 }, 120_000);
