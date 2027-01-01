@@ -224,3 +224,16 @@ Not played here: writes that arrive while `start` still runs. The plays of T3 ha
 ## Random walks on the tree of 46cdf25, 1 January 2027
 
 `walks.mjs`, runner and releases as of b268470 and 46cdf25, seeds 4115 and 4118: 80 walks with 838 steps, 40 each on PostgreSQL 15 and 18. In between 20 connections were cut, 42 runs killed and 37 servers crashed in the middle of a run. None broken. The same walks on the second tree (`story-2.mjs`) say nothing yet: a change "by hand" of the play names the column `customer.notes`, which that tree does not have.
+
+## MIG-Ace itself is updated between two releases, 1 January 2027
+
+`tests/field/tree/newer-tool.mjs`. A project that was made with an older tool, and whose databases were installed by the older scripts with the older runner, makes its next release with the tool of today, ac82f09. Nothing but the change is edited.
+
+| The project was made with | `mig test` of today | Databases of the old releases | The next release |
+|---|---|---|---|
+| 46cdf25, thirteen releases on three lines | proven, with its nine walks | 2.0.0 to 3.4.0, nine of them | right, stopped and in two phases, 14 upgrades |
+| b268470, seven releases on two lines, PostgreSQL 15 and 18 | proven | 1.1.0 to 2.2.0, six | right, 18 upgrades |
+
+Each ends with the schema of a new installation, the start check passes, and the older script is refused afterwards. The databases older than the archive allows are refused with the release that they have to take first. The fingerprint of an old release that is compiled again with the new tool is another one, as the page on the desired schema says. The new tool changes no file of the project that it was not asked to change.
+
+The only difference to a new installation: [the name of a `not null`](2027-01-01-name-of-a-not-null-constraint-differs-and-nobody-says-so.md).
