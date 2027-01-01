@@ -56,3 +56,5 @@ The same arguments may be read elsewhere; I saw only `mig test`.
 ## The scenario as data
 
 `tests/field/first-hour/year/entity-embedded-prefix/`, played with `WAY=rolling node tests/field/first-hour/year.mjs entity-embedded-prefix`.
+
+**Tried again on 5031f46, 2027-01-01:** right. `entity-embedded-prefix` of T10, from the two sets of classes to both applications: 2,578 values with the application stopped and 8,040 in a rolling upgrade, all arrived.

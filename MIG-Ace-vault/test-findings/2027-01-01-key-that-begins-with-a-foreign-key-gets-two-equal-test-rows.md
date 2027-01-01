@@ -57,3 +57,5 @@ To make a key of two columns different, only its first column gets another value
 ## The scenario as data
 
 `tests/field/first-hour/year/entity-audited/` and `entity-audited-field-added/`, and the two statements above.
+
+**Tried again on 5031f46, 2027-01-01:** right. `entity-audited` (1,722 values with the application stopped, 5,184 rolling), `entity-audited-field-added` (1,802 and 5,546) and `ref-elements-order-column-added` with the application stopped (4,305) are played to the end, and every value arrived.

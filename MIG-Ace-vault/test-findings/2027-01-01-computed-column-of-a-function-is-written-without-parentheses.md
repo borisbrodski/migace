@@ -55,3 +55,5 @@ create table customer (id bigint primary key, name varchar(50) not null);
 -- next release
 create table customer (id bigint primary key, name varchar(50) not null, loud varchar(60) generated always as (upper(name)) stored);
 ```
+
+**Tried again on 5031f46, 2027-01-01:** right. `mig make` writes the parentheses, and `mig test` is green without a change by hand, with the application stopped and rolling. Both applications of `field-generated-added` ran.

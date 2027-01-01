@@ -53,3 +53,5 @@ create table customer (id bigint primary key, x int, mail varchar(50));
 -- 1.1.0
 create table customer (id bigint primary key, x int, email varchar(50));
 ```
+
+**Tried again on 5031f46, 2027-01-01:** right, with the application stopped and rolling. Also with columns called `cap`, `o`, `n`, `c` and `t` in one table.

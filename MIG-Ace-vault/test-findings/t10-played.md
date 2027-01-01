@@ -6,8 +6,10 @@ Can a Hibernate team use this? **With the application stopped: yes, if it reads 
 
 | | right | right by hand | by the change itself | finding | no way | not judged | open |
 |---|---|---|---|---|---|---|---|
-| Application stopped | 108 | 39 | 15 | 14 | 1 | 7 | 0 |
-| Rolling upgrade | 48 | 8 | 23 | 40 | 59 | 6 | 0 |
+| Application stopped | 110 | 40 | 15 | 11 | 1 | 7 | 0 |
+| Rolling upgrade | 51 | 8 | 23 | 37 | 59 | 6 | 0 |
+
+The table is kept current: on 1 January at two o'clock six plays went from *finding* to *right* with the product as of 5031f46, those of an audited entity, of an embedded value with other names, and of an order column. The thirteen rolling lines that need "a trigger by hand" have [[2027-01-01-trigger-for-a-moved-column-starts-after-the-copy|no safe form within one release]].
 
 - **Right**: every value arrived, both applications worked, and the developer did no more than answer the `todo`s.
 - **Right by hand**: the same, but something had to be written into the snippet that no `todo` proposes as it is needed: a conversion with `using`, the start of a new sequence, a copy between tables.
@@ -158,7 +160,7 @@ What the developer wrote is in `tests/field/first-hour/year/<name>/change.json`,
 | Collections of basics come<br>`ref-elements-added` | 6 parts | right, 3,684 values | finding: [[2026-12-31-new-table-stops-the-deletes-of-the-old-version]] |
 | A collection of embeddables comes<br>`ref-elements-embeddable-added` | 2 parts | right, 3,524 values | finding: [[2026-12-31-new-table-stops-the-deletes-of-the-old-version]] |
 | An embeddable in a collection gets a field<br>`ref-elements-embeddable-field-added` | 3 parts | right, 4,305 values | right, 11,185 values |
-| @OrderColumn comes<br>`ref-elements-order-column-added` | 5 parts, 1 `todo` | finding: [[2027-01-01-key-that-begins-with-a-foreign-key-gets-two-equal-test-rows]] | not judged: the play gave the new column a default from another table, which PostgreSQL does not take |
+| @OrderColumn comes<br>`ref-elements-order-column-added` | 5 parts, 1 `todo` | right by hand, 4,305 values | not judged: the play gave the new column a default from another table, which PostgreSQL does not take |
 | A collection of basics goes<br>`ref-elements-removed` | 1 part | right, 3,444 values | finding: [[2027-01-01-removed-table-stops-the-deletes-of-the-new-version]] |
 | A collection of basics gets another name<br>`ref-elements-renamed` | 3 parts, 1 `todo` | right by hand, 4,305 values | finding: needs a trigger by hand, as the `todo` says; the play copied twice, [[2026-12-31-split-in-one-rolling-upgrade-loses-values]] |
 | The field of a reference gets another name, and its column with it<br>`ref-field-renamed` | 2 parts, 1 `todo` | right, 5,147 values | finding: [[2026-12-31-renamed-reference-stops-at-the-name-of-its-key]] |
@@ -190,13 +192,13 @@ What the developer wrote is in `tests/field/first-hour/year/<name>/change.json`,
 | The change | `mig make` | Application stopped | Rolling upgrade |
 |---|---|---|---|
 | A new entity<br>`entity-added` | 2 parts | right, 1,784 values | by the change itself: only the new version has the entity; but [[2026-12-31-new-table-stops-the-deletes-of-the-old-version]] |
-| @Audited with Envers<br>`entity-audited` | 4 parts | finding: [[2027-01-01-key-that-begins-with-a-foreign-key-gets-two-equal-test-rows]] | finding: [[2027-01-01-key-that-begins-with-a-foreign-key-gets-two-equal-test-rows]] |
-| An audited entity gets a field<br>`entity-audited-field-added` | 2 parts | finding: [[2027-01-01-key-that-begins-with-a-foreign-key-gets-two-equal-test-rows]] | finding: [[2027-01-01-key-that-begins-with-a-foreign-key-gets-two-equal-test-rows]] |
+| @Audited with Envers<br>`entity-audited` | 4 parts | right, 1,722 values | right, 5,184 values |
+| An audited entity gets a field<br>`entity-audited-field-added` | 2 parts | right, 1,802 values | right, 5,546 values |
 | The discriminator gets another column<br>`entity-discriminator-column` | 1 part, 1 `todo` | right, 5,166 values | right, 15,318 values |
 | The discriminator gets another value<br>`entity-discriminator-value` | 2 parts | right by hand, 5,166 values | by the change itself: the old version goes on writing the old value |
 | An embedded value becomes an entity<br>`entity-embeddable-to-entity` | 7 parts, 2 `todo` | right by hand, 2,039 values | finding: needs a trigger by hand, as the `todo` says; the play copied twice, [[2026-12-31-split-in-one-rolling-upgrade-loses-values]] |
 | An @Embedded value comes<br>`entity-embedded-added` | 2 parts | right, 1,802 values | right, 6,170 values |
-| An embedded value gets other names of columns<br>`entity-embedded-prefix` | 2 parts, 2 `todo` | right, 2,578 values | finding: [[2027-01-01-rename-of-a-column-that-ends-in-p-ends-mig-test]] |
+| An embedded value gets other names of columns<br>`entity-embedded-prefix` | 2 parts, 2 `todo` | right, 2,578 values | right, 8,040 values |
 | A second one with @AttributeOverride<br>`entity-embedded-twice` | 2 parts | right, 2,658 values | right, 8,185 values |
 | An entity becomes an embedded value<br>`entity-entity-to-embeddable` | 7 parts, 1 `todo` | not judged: the addresses have no key any more, so the comparison cannot pair them | finding: needs a trigger by hand, as the `todo` says; the play copied twice, [[2026-12-31-split-in-one-rolling-upgrade-loses-values]] |
 | Two fields become an embedded value, the columns stay<br>`entity-fields-to-embedded` | 0 parts | right, 2,818 values | right, 8,776 values |
