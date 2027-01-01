@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 42e6958 (product as of 5646f38)
 spec: T5, found in the retry of the comment on an old view
 severity: rough
-status: new
+status: corrected
 ---
 
 # A comment that is taken away from a function or a procedure stays, and the proof is red

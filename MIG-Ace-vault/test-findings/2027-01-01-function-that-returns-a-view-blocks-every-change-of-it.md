@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 42e6958 (product as of 5646f38)
 spec: T10, found beside the retry of the view that becomes a table
 severity: stops a developer
-status: new
+status: corrected
 ---
 
 # A function that returns the rows of a view, or takes one, blocks every change of that view

@@ -615,8 +615,10 @@ function stepsOf(part: Part, phases: Phases): PlanPart['steps'] {
         checkIsOneStatement(steps[0].sql, phases.oldStrings ?? false);
     }
     const columns = [...columnsChangedBy(part), ...(inPhases ? columnsRenamedBy(part) : [])];
-    const tables = tablesDroppedBy(part);
+    const dropped = tablesDroppedBy(part);
     const creates = steps.length === 1 ? tablesCreatedBy(steps[0].sql) : [];
+    // A materialized view that goes is named like a table that goes: what is built on it is in the way of the step.
+    const tables = [...dropped, ...(steps.length === 1 ? materializedViewsDroppedBy(steps[0].sql) : [])];
     return steps.map(step => ({
         sql: step.sql, outsideTransaction: step.outsideTransaction ?? false,
         ...(step.cleanup ? { cleanup: step.cleanup } : {}),
@@ -650,6 +652,19 @@ function tablesCreatedBy(sql: string): string[] {
     try {
         const created = (parseSync(sql).stmts?.[0]?.stmt as { CreateStmt?: { relation?: { relname?: string } } } | undefined)?.CreateStmt?.relation?.relname;
         return created === undefined ? [] : [created];
+    } catch {
+        return [];
+    }
+}
+
+/**
+ * The materialized views that a native statement drops. PostgreSQL refuses that while a view is built on one, and a
+ * view is of `schema/`: the run takes it away before the step, as it does for a table that goes.
+ */
+function materializedViewsDroppedBy(sql: string): string[] {
+    try {
+        const drop = (parseSync(sql).stmts?.[0]?.stmt as { DropStmt?: { removeType?: string, objects?: Array<{ List?: { items?: Array<{ String?: { sval?: string } }> } }> } } | undefined)?.DropStmt;
+        return drop?.removeType === 'OBJECT_MATVIEW' ? (drop.objects ?? []).flatMap(object => object.List?.items?.at(-1)?.String?.sval ?? []) : [];
     } catch {
         return [];
     }

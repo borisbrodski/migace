@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 90394fb (product as of b8e28a2)
 spec: T14, tricky shapes around the materialized views of Mastodon
 severity: stops a developer
-status: new
+status: corrected
 ---
 
 # A plain view over a materialized view blocks every change of it, and no part may take the view away

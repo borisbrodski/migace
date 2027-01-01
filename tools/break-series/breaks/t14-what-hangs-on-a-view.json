@@ -1,0 +1,35 @@
+{
+    "command": "cd migql && npx vitest run test/script/objects.test.ts",
+    "breaks": [
+        {
+            "name": "a replaced routine keeps its comment",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "                execute format('comment on %s %s is null', p_kind, pg_temp.migace_routine(p_name, p_identity));\n",
+            "replacement": ""
+        },
+        {
+            "name": "a routine on the row type of a relation is not found",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "and d.refclassid = 'pg_type'::regclass and d.classid = 'pg_proc'::regclass\n",
+            "replacement": "and d.refclassid = 'pg_type'::regclass and d.classid = 'pg_class'::regclass\n"
+        },
+        {
+            "name": "a routine on the array of a row type is not found",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "(select unnest(array[y.oid, y.typarray]) from pg_type y where y.typrelid = f.object)",
+            "replacement": "(select y.oid from pg_type y where y.typrelid = f.object)"
+        },
+        {
+            "name": "a routine on the row type of a view that goes is not dropped before it",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "join pg_class c on c.oid = y.typrelid and c.relkind = 'v'\n",
+            "replacement": "join pg_class c on c.oid = y.typrelid and c.relkind = 'x'\n"
+        },
+        {
+            "name": "a step that drops a materialized view does not name it",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "    const tables = [...dropped, ...(steps.length === 1 ? materializedViewsDroppedBy(steps[0].sql) : [])];",
+            "replacement": "    const tables = dropped;"
+        }
+    ]
+}

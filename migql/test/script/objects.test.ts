@@ -114,6 +114,97 @@ describe('A comment or a grant of an object of schema/ that changes', () => {
     });
 });
 
+// Found by the tester on 1 January 2027: create or replace keeps the comment that a function has, so a comment that schema/ no
+// longer has stayed in the database, and the proof was red.
+describe('A comment that schema/ takes away from a function or a procedure', () => {
+    const routines = () => rows("select p.proname as routine, obj_description(p.oid, 'pg_proc') as comment from pg_proc p where p.pronamespace = current_schema()::regnamespace order by 1");
+    const COMMENTS = "comment on function f() is 'Gives one';\ncomment on procedure p() is 'Does nothing';\ncomment on function tf() is 'Stays';";
+
+    test('goes from the database at the next upgrade, and a comment that schema/ keeps stays', async () => {
+        await bare();
+        await run(await scriptWithObjects(`${OBJECTS}\n${COMMENTS}`));
+        expect(await routines()).toEqual([{ routine: 'f', comment: 'Gives one' }, { routine: 'p', comment: 'Does nothing' }, { routine: 'tf', comment: 'Stays' }]);
+
+        await run(await scriptWithObjects(`${OBJECTS}\ncomment on function tf() is 'Stays';`));
+
+        expect(await routines()).toEqual([{ routine: 'f', comment: null }, { routine: 'p', comment: null }, { routine: 'tf', comment: 'Stays' }]);
+    });
+});
+
+// Found by the tester on 1 January 2027: a function hangs on the row type of a view that it returns or takes, and the run looked
+// for what hangs on a view among the views and the routines whose body PostgreSQL knows. Every change of such a view was refused.
+describe('A function that returns the rows of a view, or takes one', () => {
+    const PERSON = 'create table person (id bigint primary key, name varchar(50) not null);\n';
+    const FUNCTIONS = [
+        'create function named(n text) returns setof customer language sql as $$ select * from customer where name = n $$;',
+        'create function loud(c customer) returns text language sql as $$ select upper(c.name) $$;',
+        'create function all_of() returns customer[] language sql as $$ select array(select c from customer c) $$;',
+    ].join('\n');
+    const withView = (view: string, functions = FUNCTIONS, snippets: Record<string, string[]> = {}) =>
+        scriptWith(snippets, { schemaFolder: folderWith({ '10-tables.sql': PERSON, '20-objects.sql': `${view}\n${functions}` }) });
+    const routines = async () => (await rows('select p.proname as name from pg_proc p where p.pronamespace = current_schema()::regnamespace order by 1')).map(row => row.name);
+
+    test('goes before the view loses a column and comes back behind it', async () => {
+        await bare();
+        await run(await withView('create view customer as select id, name from person;'));
+        await exec("insert into person values (1, 'Ada')");
+
+        await run(await withView('create view customer as select name from person;'));
+
+        expect(await rows("select * from named('Ada')")).toEqual([{ name: 'Ada' }]);
+        expect(await routines()).toEqual(['all_of', 'loud', 'named']);
+    });
+
+    test('goes with the view where schema/ has neither any more, and a part changes the type of the column below both', async () => {
+        await bare();
+        await run(await withView('create view customer as select id, name from person;'));
+
+        await run(await withView('', 'create function one() returns integer language sql as $$ select 1 $$;'));
+        expect(await routines()).toEqual(['one']);
+
+        await run(await withView('create view customer as select id, name from person;'));
+        await run(await withView('create view customer as select id, name from person;', FUNCTIONS,
+            { '20260302-0900-longer': ['parts:', '  - longer:', '      do: alter table person alter column name type varchar(80)'] }));
+
+        expect(await routines()).toEqual(['all_of', 'loud', 'named']);
+    });
+});
+
+// Found by the tester on 1 January 2027: the run took the views away that block a change of a table, and not those that are built
+// on a materialized view which a part drops.
+describe('A view over a materialized view that a part drops', () => {
+    const BOOK = 'create table book (id bigint primary key, title varchar(50));\n';
+    const MID = 'create view mid as select id, title from low;';
+    const LOW = 'create materialized view low as select id, title from book;\n';
+    const AGAIN = 'create materialized view low as select id, upper(title) as title from book';
+    const made = { '20260301-0900-low': ['parts:', '  - low:', '      native:', `        postgresql: ${LOW.trim().slice(0, -1)}`] };
+    const again = {
+        ...made,
+        '20260302-0900-low-again': ['parts:', '  - gone:', '      native:', '        postgresql: drop materialized view low', '  - back:', '      native:', `        postgresql: ${AGAIN}`],
+    };
+    const withMid = (snippets: Record<string, string[]>, view = MID, low = `${AGAIN};\n`) =>
+        scriptWith(snippets, { schemaFolder: folderWith({ '10-tables.sql': `${BOOK}${low}`, '20-objects.sql': view }) });
+
+    test('goes before that part and comes back at the end of the run, as a view over a table does', async () => {
+        await bare();
+        await run(await withMid(made, MID, LOW));
+        await exec("insert into book values (1, 'Emma')");
+
+        await run(await withMid(again));
+
+        expect(await rows('select title from mid')).toEqual([{ title: 'EMMA' }]);
+    });
+
+    test('goes for good where schema/ has it no more', async () => {
+        await bare();
+        await run(await withMid(made, MID, LOW));
+
+        await run(await withMid(again, ''));
+
+        expect(await rows("select to_regclass('mid') is null as gone, to_regclass('low') is not null as there")).toEqual([{ gone: true, there: true }]);
+    });
+});
+
 // M7.41-AC-11: found by the tester on 1 January 2027. A view could not become a table of the same name, in one release or in two:
 // views that schema/ no longer has went after all snippets, and the part that creates the table met the view.
 describe('A view that schema/ no longer has, and whose name a part creates as a table', () => {

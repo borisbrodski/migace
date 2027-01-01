@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:0b89fab8c49ca8a34a2fa2b950611f3dd282422466684a21c5e7621efd15d111
+-- @migace fingerprint s1:96c36c901ca07c19eabbc662790b56cf4a87ce443f75b1bb07bb9ec09b62742f
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -1465,12 +1465,15 @@ $migace$
 create or replace function pg_temp.migace_using(p_relation oid, p_attnum integer) returns table (class oid, object oid) language sql as $migace$
     -- What PostgreSQL ties to a column, or without a column to a whole relation, and a run can take away and bring back:
     -- the views that use it, the functions and procedures whose body PostgreSQL knows (begin atomic, or return), and the
-    -- views and routines built on those.
+    -- views and routines built on those. A routine that returns the rows of a relation or takes one hangs on its row type,
+    -- or on the array of it, and not on a column: it is found where the whole relation is asked for.
     with recursive found (class, object, top) as (
         select 'pg_class'::regclass::oid, p_relation, true
         union
         select u.class, u.object, false from found f
-        join pg_depend d on d.refclassid = f.class and d.refobjid = f.object and (not f.top or p_attnum is null or d.refobjsubid = p_attnum)
+        join pg_depend d on ((d.refclassid = f.class and d.refobjid = f.object and (not f.top or p_attnum is null or d.refobjsubid = p_attnum))
+                or (f.class = 'pg_class'::regclass and (not f.top or p_attnum is null) and d.refclassid = 'pg_type'::regclass and d.classid = 'pg_proc'::regclass
+                    and d.refobjid in (select unnest(array[y.oid, y.typarray]) from pg_type y where y.typrelid = f.object)))
             and d.classid in ('pg_rewrite'::regclass, 'pg_proc'::regclass)
         left join pg_rewrite r on d.classid = 'pg_rewrite'::regclass and r.oid = d.objid
         left join pg_class v on v.oid = r.ev_class and v.relkind in ('v', 'm')
@@ -1806,6 +1809,9 @@ begin
                     end;
                     execute p_sql;
                 end;
+                -- A routine that is replaced keeps its comment, and schema/ may have none any more: the comment goes, and the
+                -- statements of schema/ that follow write the one that it has.
+                execute format('comment on %s %s is null', p_kind, pg_temp.migace_routine(p_name, p_identity));
             end if;
             foreach v_extra in array coalesce(p_extras, array[]::text[]) loop
                 execute v_extra;
@@ -1905,6 +1911,21 @@ begin
         for v_row in select o.identity from @migace_schema@.mig_object o where o.kind = 'trigger' and ('trigger ' || o.identity) <> all(p_script) order by o.identity loop
             execute format('drop trigger if exists %I on %s', split_part(v_row.identity, ' on ', 1), pg_temp.migace_qualified(split_part(v_row.identity, ' on ', 2)));
             perform pg_temp.migace_dropped('trigger', v_row.identity);
+        end loop;
+        -- A routine that returns the rows of a view or takes one hangs on the row type of the view, and the view cannot go
+        -- before it. One that a view of the list uses in its turn waits for the loop of the routines.
+        for v_row in select o.kind, o.identity from @migace_schema@.mig_object o where o.kind in ('function', 'procedure') and (o.kind || ' ' || o.identity) <> all(p_script)
+                and pg_temp.migace_object_exists(o.kind, split_part(o.identity, '(', 1), o.identity, null)
+                and exists (select 1 from pg_depend d join pg_type y on d.refobjid in (y.oid, y.typarray) join pg_class c on c.oid = y.typrelid and c.relkind = 'v'
+                    where d.classid = 'pg_proc'::regclass and d.refclassid = 'pg_type'::regclass
+                        and d.objid = pg_temp.migace_routine(split_part(o.identity, '(', 1), o.identity)::regprocedure)
+                order by o.identity loop
+            begin
+                execute format('drop %s %s', v_row.kind, pg_temp.migace_routine(split_part(v_row.identity, '(', 1), v_row.identity));
+                perform pg_temp.migace_dropped(v_row.kind, v_row.identity);
+            exception when dependent_objects_still_exist then
+                null;
+            end;
         end loop;
         -- A view that another view of the list is built on goes after it.
         v_views := array(select o.identity from @migace_schema@.mig_object o where o.kind = 'view' and ('view ' || o.identity) <> all(p_script) order by o.identity);

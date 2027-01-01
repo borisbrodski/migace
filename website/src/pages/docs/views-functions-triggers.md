@@ -187,7 +187,7 @@ An object that is not in your schema folder, such as a view of an administrator,
 
 A part that drops a table does the same for the views and routines that read the table. A materialized view is never dropped by a run: a part that changes what it reads stops, and the dry run says `would stop`.
 
-The same way is taken when a view itself changes and something is built on it: another view, or a function or procedure whose body PostgreSQL knows. What is built on the view goes just before the view is replaced, and what your schema folder has is created again right behind it, with the permissions it had. Nothing is dropped with `cascade`, so nothing goes that the run does not name.
+The same way is taken when a view itself changes and something is built on it: another view, or a function or procedure whose body PostgreSQL knows. A function that returns the rows of a view (`returns setof customer`) or takes one as an argument is built on the view too, whatever its body is, and goes and comes with it. And a view that reads a materialized view goes before a part that drops the materialized view, and comes back at the end of the run. What is built on the view goes just before the view is replaced, and what your schema folder has is created again right behind it, with the permissions it had. Nothing is dropped with `cascade`, so nothing goes that the run does not name.
 
 Other things can use a column too: a rule, a policy, a trigger with `when` or `update of`, a generated column. MIG-Ace does not take those away. PostgreSQL refuses the part, and its message names what uses the column. Change it with a snippet first.
 
