@@ -73,6 +73,44 @@ The schema had not changed in these five years, only the files had.
 
 To play it again: `sh tests/field/ports/jhipster/build.sh <folder>`, then `states.mjs`, `../replay.mjs` with `ANSWERS=jhipster/answers.json`, `port.mjs`; five minutes after the build.
 
+## Keycloak
+
+The first of the middle size: Keycloak 20.0.5 (March 2023) to 26.8.4 (source 25276df), ten official images, MIG-Ace eab04e0. 90 tables at the start, 99 at the end. The server makes its schema with Liquibase, 18 files of changes in this stretch, and a good part of the moves of data is Java code in them. `states.mjs` lets each image build an empty database and takes `pg_dump --schema-only`; 22.0.5 has the schema of 21.1.2, so there are nine releases and eight steps.
+
+**The baseline has the rows of the application.** `fill.mjs` starts 20.0.5 on an empty database and makes a realm through the admin API: 120 users, clients with OpenID Connect and SAML, roles, groups, a provider, rules, 396 admin events. That are 2,558 rows in 50 tables, and `real-baseline.mjs` makes the baseline of them. It was needed at the first step: three columns go from text to `smallint`, Keycloak writes `'0'` and `'1'` there, and a made-up text is no number.
+
+**The history:** 173 parts from `mig make`, 9 to 14 seconds for a `mig test` at the end.
+
+| Step | `mig make` | By hand |
+|---|---|---|
+| 21.1.2 | 3 parts, 3 `todo` | `using cast(x as smallint)`, three times; three updates of a name |
+| 23.0.7 | 2 parts | four updates of old themes |
+| 24.0.5 | 11 parts | an id in two test rows, [the default of the key](2027-01-01-made-up-row-takes-the-constant-default-of-a-key.md) |
+| 25.0.6 | 17 parts | a real organization behind two test rows, for the foreign key that comes in 26.8 |
+| 26.0.8 | 26 parts | three answers in the terminal, four data parts |
+| 26.2.5 | 4 parts | |
+| 26.4.7 | 9 parts | three inserts |
+| 26.8.4 | 101 parts, 1 `todo` | one answer, the proposed copy, four data parts, a test row of a consent |
+
+So the schema was right in every step, two steps needed nothing at all or test rows only, and no step was impossible. At 26.0.8 `mig make` asked whether `client_session_auth_status` became `revoked_token`. It did not; "n", and there were a `create table` and a `drop table`. At 26.8.4 it saw that `identity_provider.organization_id` moves to the new table `org_identity_provider`, and proposed the copy. That is the best moment of the whole port. What the proposal lacks is the condition: most providers have no organization, and the column is mandatory in the new table. And as a native part it [asks for rows of 48 other tables](2027-01-01-proposed-copy-as-a-native-part-asks-for-rows-of-every-table.md).
+
+**What no comparison of schemas can see.** With the parts of `mig make` alone the upgrade was proven and the schema right, and the newest server started and let everybody in. Four things were gone, without a word from anywhere: the display name of the realm, "hide on login" of the provider, the algorithms of a SAML client, and the action "terms and conditions" of seven users under its new name. Keycloak keeps them as rows with a name and a value, and its Java code moves them. All of them are short updates in MigQL, subqueries included, and none had to be native. But one has to know of them: I found them in the changes of the project. A port should begin with that list.
+
+**The upgrade.** The same filled database went to 26.8.4 on two ways, PostgreSQL 17 and 18:
+
+| | By MIG-Ace | By Keycloak itself |
+|---|---|---|
+| Time | 0.8 to 1.0 s, and the start of the server, 9 to 10 s | 12 to 14 s, in the start of the server |
+| Against the schema of a new database | no difference | no difference |
+| The newest server | starts; 25 of 30 users log in, as before; a new user is saved | the same |
+| Rows, after the server ran on both | 2,287 rows compared, **none differs** | |
+
+Not compared, because each run makes them anew: sessions, events, the keys that the newer server adds, and the hash of a password that it writes again at a login. Before the newest server starts it has to find the two tables of Liquibase with every change in them, otherwise it begins at 2014 and stops with `relation "client" already exists`; I copied them from a new database.
+
+**Not ported,** because the filled database has no row for it: two consents of one user for one client, attributes of federated users longer than 2,024 characters, the setting `kc.org.broker.public`, and the routing of the domains of an organization. A port for real customers needs them.
+
+To play it again, with the images at hand: `states.mjs`, `fill.mjs`, `../replay.mjs`, `../real-baseline.mjs`, `../replay.mjs` with `BASELINE=`, `upgrade.mjs`; ten minutes.
+
 ## For the showcase
 
-Too early for a proposal: two of five projects. The sample of JHipster has the better story: eleven years, renames that come back, a key that gets shorter, and a newest application that refuses its own older database. PetClinic has something to show, because its own upgrade leaves a database on which its newest application cannot save a pet. It is small, and it has no change with data and no rolling upgrade in its history.
+Not yet a proposal: three of five projects, and no large one. **Keycloak is ahead.** Everybody knows it, its history has all kinds of changes, its own way is a good one, and the result is the same to the last row. The sample of JHipster has the sharper story: eleven years, renames that come back, a key that gets shorter, and a newest application that refuses its own older database. PetClinic has something to show, because its own upgrade leaves a database on which its newest application cannot save a pet. It is small, and it has no change with data in its history.

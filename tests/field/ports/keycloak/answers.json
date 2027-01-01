@@ -58,5 +58,35 @@
       "\\[[yY]/[nN]\\]",
       "y"
     ]
+  ],
+  "21.1.2+": [
+    [
+      "terms-and-conditions",
+      "  - name-of-the-action:\n      doc: The required action about the terms gets the name that the newer server knows.\n      do: |\n        update required_action_provider set alias = 'TERMS_AND_CONDITIONS', provider_id = 'TERMS_AND_CONDITIONS' where alias = 'terms_and_conditions'\n\n  - name-at-the-users:\n      doc: The users who still have to agree get it too.\n      do: |\n        update user_required_action set required_action = 'TERMS_AND_CONDITIONS' where required_action = 'terms_and_conditions'\n\n  - name-at-the-federated-users:\n      doc: So do the users of another directory.\n      do: |\n        update fed_user_required_action set required_action = 'TERMS_AND_CONDITIONS' where required_action = 'terms_and_conditions'\n\ntestdata:\n  - table: required_action_provider\n    fill: all\n  - table: required_action_provider\n    fill: required\n  - table: fed_user_required_action\n    fill: all\n  - table: fed_user_required_action\n    fill: required\n"
+    ]
+  ],
+  "23.0.7+": [
+    [
+      "themes",
+      "  - old-login-theme:\n      doc: A theme that the newer server does not have.\n      do: |\n        update realm set login_theme = null where login_theme = 'rh-sso'\n\n  - old-email-theme:\n      doc: The same for e-mail.\n      do: |\n        update realm set email_theme = null where email_theme = 'rh-sso'\n\n  - old-account-theme:\n      doc: The account pages have a new theme.\n      do: |\n        update realm set account_theme = 'keycloak.v2' where account_theme in ('rh-sso', 'rh-sso.v2', 'keycloak')\n\n  - old-theme-of-a-client:\n      doc: The login theme of a client.\n      do: |\n        delete from client_attributes where name = 'login_theme' and value = 'rh-sso'\n\ntestdata:\n  - table: realm\n    fill: all\n  - table: realm\n    fill: required\n  - table: client_attributes\n    fill: required\n"
+    ]
+  ],
+  "26.0.8+": [
+    [
+      "provider-settings",
+      "  - organization-of-a-provider:\n      doc: The organization moves from the settings of a provider to its column.\n      do: |\n        update identity_provider set organization_id = (select value from identity_provider_config where identity_provider_config.identity_provider_id = identity_provider.internal_id and name = 'kc.org') where internal_id in (select identity_provider_id from identity_provider_config where name = 'kc.org')\n\n  - hidden-on-login:\n      doc: So does the switch that hides it on the login page.\n      do: |\n        update identity_provider set hide_on_login = true where internal_id in (select identity_provider_id from identity_provider_config where name = 'hideOnLoginPage' and value = 'true')\n\n  - settings-that-moved:\n      doc: The settings that have a column now.\n      do: |\n        delete from identity_provider_config where name in ('kc.org', 'hideOnLoginPage')\n\n  - groups-of-organizations:\n      doc: The group of an organization is marked.\n      do: |\n        update keycloak_group set type = 1 where name in (select id from org)\n\ntestdata:\n  - table: identity_provider\n    as: p1\n    fill: all\n  - table: identity_provider_config\n    fill: all\n    row: { identity_provider_id: p1.internal_id }\n  - table: identity_provider_config\n    fill: required\n    row: { identity_provider_id: p1.internal_id }\n"
+    ]
+  ],
+  "26.4.7+": [
+    [
+      "saml-encryption",
+      "  - saml-1:\n      doc: A client with SAML keeps the algorithm that was the default before.\n      do: |\n        insert into client_attributes (client_id, name, value) select id, 'saml.encryption.algorithm', 'http://www.w3.org/2001/04/xmlenc#aes128-cbc' from client where protocol = 'saml' and id not in (select client_id from client_attributes where name = 'saml.encryption.algorithm')\n\n  - saml-2:\n      doc: A client with SAML keeps the algorithm that was the default before.\n      do: |\n        insert into client_attributes (client_id, name, value) select id, 'saml.encryption.keyAlgorithm', 'http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p' from client where protocol = 'saml' and id not in (select client_id from client_attributes where name = 'saml.encryption.keyAlgorithm')\n\n  - saml-3:\n      doc: A client with SAML keeps the algorithm that was the default before.\n      do: |\n        insert into client_attributes (client_id, name, value) select id, 'saml.encryption.digestMethod', 'http://www.w3.org/2000/09/xmldsig#sha1' from client where protocol = 'saml' and id not in (select client_id from client_attributes where name = 'saml.encryption.digestMethod')\n\ntestdata:\n  - table: client_attributes\n    fill: required\n"
+    ]
+  ],
+  "26.8.4+": [
+    [
+      "realm-display-name",
+      "  - name-of-a-realm:\n      doc: The display name of a realm gets a column.\n      do: |\n        update realm set display_name = (select value from realm_attribute where realm_attribute.realm_id = realm.id and name = 'displayName') where id in (select realm_id from realm_attribute where name = 'displayName')\n\n  - name-that-moved:\n      doc: The attribute is not read any more.\n      do: |\n        delete from realm_attribute where name = 'displayName'\n\n  - realm-of-a-client-session:\n      doc: The realm of a client session is that of its user session.\n      do: |\n        update offline_client_session set realm_id = (select u.realm_id from offline_user_session u where u.user_session_id = offline_client_session.user_session_id and u.offline_flag = offline_client_session.offline_flag) where realm_id is null\n\n  - organization-of-a-group:\n      doc: The group of an organization knows its organization.\n      do: |\n        update keycloak_group set org_id = (select id from org where org.group_id = keycloak_group.id) where id in (select group_id from org)\n\ntestdata:\n  - table: realm_attribute\n    fill: required\n  - table: realm\n    fill: required\n  - table: keycloak_group\n    fill: required\n  - table: offline_client_session\n    fill: all\n  - table: offline_client_session\n    fill: required\n"
+    ]
   ]
 }
