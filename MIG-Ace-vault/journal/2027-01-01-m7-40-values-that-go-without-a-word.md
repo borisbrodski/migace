@@ -24,3 +24,7 @@ Spec: [M7.40](../specs/m7-40-the-sixth-batch-values-that-go-without-a-word.md). 
 **Not read so:** what an author types in an editor, which the editor gives as a text.
 
 Breaks: `tools/break-series/breaks/t5-a-file-that-is-not-utf-8.json`, fourteen, all noticed. Six entries of older files named lines that changed and were written again.
+
+## A red run on Windows that was no defect
+
+The run of `6493816` was red on Windows alone: in `migql/test/server/phases-on-server.test.ts` a statement of the other session took 5390 ms, against 5000 ms. The commit changed nothing that a run on a server uses. To tell a slow computer from a write that waits through the pause of a run, the coder played the test once more on this computer with a third session that holds `orders` for a second and a half, so that the run gets no lock at its first try and pauses for five seconds: the other session still never waited near the limit. So it was the computer of the workflow; the job was started again. If it comes back, the test gets the limit of a try and the pause as two numbers in place of one.
