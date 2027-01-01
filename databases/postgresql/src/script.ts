@@ -1802,7 +1802,9 @@ begin
                 -- A portion holds rows that the application may ask for while it holds a row of the portion. It gives
                 -- way before PostgreSQL looks for a deadlock and ends one of the two, so it is never the one that is ended.
                 perform set_config('lock_timeout', pg_temp.migace_portion_wait(), true);
-                execute format('select max(k)::text from (select %s as k from %s where %s order by %s limit %s) as portion', p_column, p_table,
+                -- The last row of the ordered selection: every type that can be ordered has one, and not every one has a max, such as uuid.
+                -- The text has a name of its own: "order by k" would take a result column of that name, and order the keys as texts.
+                execute format('select k::text as last_key from (select %s as k from %s where %s order by %s limit %s) as portion order by k desc limit 1', p_column, p_table,
                     case when v_from is null then 'true' else format('%s > %L::%s', p_column, v_from, v_type) end, p_column, v_size) into v_to;
                 if v_to is not null then
                     execute p_head || case when v_from is null then '' else format('%s > %L::%s and ', p_key, v_from, v_type) end

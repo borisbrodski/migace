@@ -90,3 +90,9 @@ The page *Zero-downtime changes* has the rule, and three sentences for AC-03 to 
 ### Checks
 
 On PostgreSQL 14 of this computer, as a dry run: the server stage (278 pass, 3 skipped), the scenarios on a server (68), the slow stage (741 of the commands, 13 of the acceptance, 42 scenarios), the fast stage, and the Java runner. The slow stage had stopped at its first failure; the parts behind it were run on their own afterwards.
+
+## Part two, AC-09: `batch` by a key of any type
+
+`migace_batch` found the end of a portion with `max`, which PostgreSQL does not have for `uuid`. It takes the last row of the ordered selection now. The first form of that statement gave its result the name of the key, and `order by` then ordered the keys as texts, `9` behind `10`: portions of nine rows, which the tests of M4.7 found. The text has a name of its own. The test plays the key as `bigint`, `numeric`, `varchar`, `date`, `timestamp`, `timestamptz` and `uuid`. Breaks: `tools/break-series/breaks/m7-39-batch-by-any-key.json`, three, all noticed.
+
+**A test that I had changed without running it on a server.** In `d8caabe` the first test of `gives-way-on-server.test.ts` got three seconds in place of a second and a half, for a second try that once came too late on Windows. With three seconds the portions become so small that they do not grow back to the size of the part, which the same test holds. The wait is a second and a half again, and the test holds one try. The run of `d8caabe` in the workflow fails there on every system.

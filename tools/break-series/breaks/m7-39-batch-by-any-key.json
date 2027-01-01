@@ -1,0 +1,23 @@
+{
+    "command": "cd migql && npx vitest run test/script/data-parts.test.ts",
+    "breaks": [
+        {
+            "name": "batch: the end of a portion is found with max",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "execute format('select k::text as last_key from (select %s as k from %s where %s order by %s limit %s) as portion order by k desc limit 1', p_column, p_table,",
+            "replacement": "execute format('select max(k)::text from (select %s as k from %s where %s order by %s limit %s) as portion', p_column, p_table,"
+        },
+        {
+            "name": "batch: the keys of a portion are ordered as texts",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "execute format('select k::text as last_key from (select %s as k",
+            "replacement": "execute format('select k::text from (select %s as k"
+        },
+        {
+            "name": "batch: the first key of a portion is its end",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "as portion order by k desc limit 1', p_column, p_table,",
+            "replacement": "as portion order by k limit 1', p_column, p_table,"
+        }
+    ]
+}

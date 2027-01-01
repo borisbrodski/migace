@@ -91,6 +91,25 @@ const portions = (notices: string[]) => notices.filter(notice => /: portion \d/.
 const batches = () => rows('select last_key, portions, rows_changed::integer as rows, ended_at is not null as ended from mig_batch');
 
 describe('batch', () => {
+    // M7.39-AC-09: the end of a portion was found with max, which PostgreSQL does not have for a uuid.
+    test.each([
+        ['bigint', 'n'],
+        ['numeric', 'n + 0.5'],
+        ['varchar(20)', "'k' || lpad(n::text, 3, '0')"],
+        ['date', "date '2026-01-01' + n"],
+        ['timestamp', "timestamp '2026-01-01 00:00:00' + n * interval '1 minute'"],
+        ['timestamptz', "timestamptz '2026-01-01 00:00:00+00' + n * interval '1 minute'"],
+        ['uuid', "('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid"],
+    ])('goes by a key of the type %s: every row once, in portions of the size that the part says', async (type, key) => {
+        await empty(`create table orders (id ${type} primary key, touched integer not null default 0)`, `insert into orders (id) select ${key} from generate_series(1, 25) as n`);
+
+        const notices = await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - touch:', '      do: update orders set touched = touched + 1', '      batch: 10 by id'] }));
+
+        expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
+        expect(await rows('select touched, count(*)::integer as orders from orders group by touched')).toEqual([{ touched: 1, orders: 25 }]);
+        expect(await batches()).toEqual([{ last_key: expect.any(String), portions: 3, rows: 25, ended: true }]);
+    });
+
     // M4.7-AC-10, M4.7-AC-17
     test('changes the rows in portions of the table in the order of the key, commits each with its progress, and says so', async () => {
         await empty(ORDERS);

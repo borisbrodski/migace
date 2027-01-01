@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:c85a745f81726b956c2a35085ffd3a6765682776ff205aecd044590a95de110d
+-- @migace fingerprint s1:47208290b289a2cead040cc7fb332bde49b953ae9e2aba051393276a5771d2ee
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -997,7 +997,9 @@ begin
                 -- A portion holds rows that the application may ask for while it holds a row of the portion. It gives
                 -- way before PostgreSQL looks for a deadlock and ends one of the two, so it is never the one that is ended.
                 perform set_config('lock_timeout', pg_temp.migace_portion_wait(), true);
-                execute format('select max(k)::text from (select %s as k from %s where %s order by %s limit %s) as portion', p_column, p_table,
+                -- The last row of the ordered selection: every type that can be ordered has one, and not every one has a max, such as uuid.
+                -- The text has a name of its own: "order by k" would take a result column of that name, and order the keys as texts.
+                execute format('select k::text as last_key from (select %s as k from %s where %s order by %s limit %s) as portion order by k desc limit 1', p_column, p_table,
                     case when v_from is null then 'true' else format('%s > %L::%s', p_column, v_from, v_type) end, p_column, v_size) into v_to;
                 if v_to is not null then
                     execute p_head || case when v_from is null then '' else format('%s > %L::%s and ', p_key, v_from, v_type) end
