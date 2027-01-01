@@ -28,3 +28,23 @@ Breaks: `tools/break-series/breaks/t5-a-file-that-is-not-utf-8.json`, fourteen, 
 ## A red run on Windows that was no defect
 
 The run of `6493816` was red on Windows alone: in `migql/test/server/phases-on-server.test.ts` a statement of the other session took 5390 ms, against 5000 ms. The commit changed nothing that a run on a server uses. To tell a slow computer from a write that waits through the pause of a run, the coder played the test once more on this computer with a third session that holds `orders` for a second and a half, so that the run gets no lock at its first try and pauses for five seconds: the other session still never waited near the limit. So it was the computer of the workflow; the job was started again. If it comes back, the test gets the limit of a try and the pause as two numbers in place of one.
+
+## Part two: two things that are one (AC-02 to AC-04)
+
+[Finding](../test-findings/2027-01-01-rename-with-one-more-change-is-a-drop-without-a-todo.md): `mig make` took a thing that goes and a thing that comes for one only when they were equal in everything but the name. A field that got another name and a longer type was a drop and an add, and a naming strategy of Hibernate emptied every table with two words in its name, with "Proven".
+
+**Columns.** A column that goes and a column that comes in one table are a candidate when their types are of one family (`ofOneFamily` in `cli/src/make/type-families.ts`): texts, whole numbers, numbers with a point, dates and times, or the same type. The pairs are found in turn (`inTurn` and `candidates` in `cli/src/make/changes.ts`): first by names that are equal without underscores and capitals, then by columns that are equal in everything but the name, then by the family. So `booktitle` finds `book_title` and not the next column of the same type.
+
+**Tables.** A table that goes and a table that comes are a candidate when they have the same columns, as before, then when their names are equal without underscores and capitals, then when most of their columns fit (`mostColumnsFit`): a column of the same name with a type of the same family, or a candidate among the others, and "most" is more than half of the columns of the larger table.
+
+**What follows a rename.** Nothing new was needed: the comparison reads the older state as if the rename had happened, and what is left to compare comes out as the parts that it always was, a change of the type, the mandatory rule, a new column. Where the type changes so that a conversion is needed, the part is the `todo` of M7.39-AC-13.
+
+**Without an answer (AC-03).** A candidate that nobody decides is written as a rename with the `todo` that names both readings, as an exact candidate always was, and the build does not pass with a `todo`. So nothing that may be a rename is dropped in silence; the part that would drop it does not exist until a person says "two things".
+
+**The cases (AC-04)** are in `cli/test/make/round-trip.slow.test.ts`: a column with another name and a longer type, with the mandatory rule, with another type of its family; the naming strategy that takes the underscores away and the one that quotes every name with its capitals; a renamed table with a new column, and one whose column has another name and another length. A test of its own holds that they are written as renames and take nothing away, because a drop and an add reach the same schema.
+
+**Not built:** "several candidates for one thing are asked as one question with the choices". Today each pair is one question, and a column is offered the closest fit only; an answer "no" does not offer the next one. That needs another form of the question in the terminal and is the next step of this part.
+
+**A choice to know:** two types of no family are the same type or nothing, so `json` and `jsonb`, or `uuid` and a text, are two things. And two tables of like shape, such as two lists of names, are a candidate by their columns alone; the price is one question or one `todo`.
+
+Page: *Generated snippets* says the rules (`tools/website/candidates-of-a-rename.test.ts`). Breaks: `tools/break-series/breaks/m7-40-candidates-of-a-rename.json`, eleven, all noticed after two tests were added for the two that were not.

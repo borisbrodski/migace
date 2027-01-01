@@ -1,0 +1,71 @@
+{
+    "command": "cd cli && npx vitest run test/make/changes.test.ts",
+    "breaks": [
+        {
+            "name": "candidates: only a column that is equal in everything but the name",
+            "file": "cli/src/make/changes.ts",
+            "text": "[(from, to) => alike(from.name, to.name) && family(from, to), sameKind, family]",
+            "replacement": "[(from, to) => alike(from.name, to.name) && family(from, to), sameKind]"
+        },
+        {
+            "name": "candidates: columns are not paired by their names first",
+            "file": "cli/src/make/changes.ts",
+            "text": "[(from, to) => alike(from.name, to.name) && family(from, to), sameKind, family]",
+            "replacement": "[sameKind, family]"
+        },
+        {
+            "name": "candidates: a like name is enough for a column, whatever its type",
+            "file": "cli/src/make/changes.ts",
+            "text": "(from, to) => alike(from.name, to.name) && family(from, to), sameKind",
+            "replacement": "(from, to) => alike(from.name, to.name), sameKind"
+        },
+        {
+            "name": "candidates: a wider fit is taken before a closer one",
+            "file": "cli/src/make/changes.ts",
+            "text": "    for (const fit of fits) {",
+            "replacement": "    for (const fit of [...fits].reverse()) {"
+        },
+        {
+            "name": "candidates: every two types are of one family",
+            "file": "cli/src/make/type-families.ts",
+            "text": "    return one === other || FAMILIES.some(family => family.includes(one) && family.includes(other));",
+            "replacement": "    return true;"
+        },
+        {
+            "name": "candidates: whole numbers and numbers with a point are one family",
+            "file": "cli/src/make/type-families.ts",
+            "text": "    ['smallint', 'integer', 'bigint'],\n    ['numeric', 'real', 'double precision'],",
+            "replacement": "    ['smallint', 'integer', 'bigint', 'numeric', 'real', 'double precision'],"
+        },
+        {
+            "name": "candidates: a table is one only with the same columns",
+            "file": "cli/src/make/changes.ts",
+            "text": "(from, to) => alike(from.name, to.name), mostColumnsFit]",
+            "replacement": "]"
+        },
+        {
+            "name": "candidates: tables are not found by their columns",
+            "file": "cli/src/make/changes.ts",
+            "text": "(from, to) => alike(from.name, to.name), mostColumnsFit]",
+            "replacement": "(from, to) => alike(from.name, to.name)]"
+        },
+        {
+            "name": "candidates: capitals make two names",
+            "file": "cli/src/make/changes.ts",
+            "text": "one.toLowerCase().replace(/_/g, '') === other.toLowerCase().replace(/_/g, '')",
+            "replacement": "one.replace(/_/g, '') === other.replace(/_/g, '')"
+        },
+        {
+            "name": "candidates: any shared column makes two tables one",
+            "file": "cli/src/make/changes.ts",
+            "text": ".length) * 2 > Math.max(from.columns.length, to.columns.length);",
+            "replacement": ".length) * 2 > 0;"
+        },
+        {
+            "name": "candidates: the columns of other names do not count for a table",
+            "file": "cli/src/make/changes.ts",
+            "text": "    return (kept.length + candidates(others(from), others(to)).length) * 2",
+            "replacement": "    return (kept.length) * 2"
+        }
+    ]
+}

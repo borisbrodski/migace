@@ -62,7 +62,7 @@ describe('The changes of columns', () => {
         const level = column('level', 'character varying', '10');
         const a = model([{ ...CUSTOMER, columns: [...CUSTOMER.columns.filter(each => each.name !== 'mail'), level] }]);
 
-        expect(await changes(a, model([CUSTOMER]))).toEqual([
+        expect(await changes(a, model([CUSTOMER]), async () => false)).toEqual([
             { kind: 'add-column', table: 'customer', column: level },
             { kind: 'drop-column', table: 'customer', column: 'mail' },
         ]);
@@ -207,12 +207,69 @@ describe('A rename candidate', () => {
         ]);
     });
 
-    test('is not asked for columns of another type or nullability', async () => {
+    test('is not asked for columns whose types are of different families', async () => {
         const asked: string[] = [];
 
-        expect((await changes(model([customerWith('mail', { name: 'email', nullable: false })]), model([CUSTOMER]), async from => { asked.push(from); return true; })).map(change => change.kind))
+        expect((await changes(model([customerWith('mail', { name: 'points', type: 'integer', typeDetails: undefined })]), model([CUSTOMER]), async from => { asked.push(from); return true; })).map(change => change.kind))
             .toEqual(['add-column', 'drop-column']);
         expect(asked).toEqual([]);
+    });
+
+    // M7.40-AC-02: found by the tester on 1 January 2027, a field that got another name and a longer type was dropped and added, and its values were gone.
+    test.each([
+        ['a longer type', { typeDetails: '500' }, ['rename-column', 'change-type']],
+        ['the mandatory rule', { nullable: false }, ['rename-column', 'set-not-null']],
+        ['another type of texts', { type: 'text', typeDetails: undefined }, ['rename-column', 'change-type']],
+        ['a default', { default: "'none'::character varying" }, ['rename-column', 'set-default']],
+    ])('is also a column that comes with another name and %s: the rename first, then the other change as one of its own', async (_, change, kinds) => {
+        const asked: string[][] = [];
+
+        const found = await changes(model([customerWith('mail', { name: 'email', ...change })]), model([CUSTOMER]), async (from, to) => { asked.push([from, to]); return true; });
+
+        expect(found.map(each => each.kind)).toEqual(kinds);
+        expect(found[0]).toMatchObject({ table: 'customer', from: 'mail', to: 'email', undecided: false, described: { column: { name: 'email', type: 'character varying', typeDetails: '255', nullable: true } } });
+        expect(found[1]).toMatchObject({ table: 'customer' });
+        expect(asked).toEqual([['column customer.mail', 'customer.email']]);
+    });
+
+    test.each([
+        ['whole numbers', 'integer', 'bigint'],
+        ['whole numbers', 'smallint', 'integer'],
+        ['numbers with a point', 'numeric', 'double precision'],
+        ['numbers with a point', 'real', 'numeric'],
+        ['dates and times', 'date', 'timestamp without time zone'],
+        ['dates and times', 'timestamp without time zone', 'timestamp with time zone'],
+        ['texts', 'character', 'character varying'],
+    ])('knows the family of %s: %s and %s', async (_, from, to) => {
+        const before = table('book', [ID, column('a', from)]);
+        const after = table('book', [ID, column('b', to)]);
+
+        expect((await changes(model([after]), model([before]))).map(each => each.kind)).toEqual(['rename-column', 'change-type']);
+        expect((await changes(model([before]), model([after]))).map(each => each.kind)).toEqual(['rename-column', 'change-type']);
+    });
+
+    test.each([
+        ['a whole number and a number with a point', 'integer', 'numeric'],
+        ['a text and a date', 'text', 'date'],
+        ['a truth value and a whole number', 'boolean', 'integer'],
+        ['two types that MIG-Ace puts into no family, though both are of one kind', 'json', 'jsonb'],
+    ])('takes %s for two things', async (_, from, to) => {
+        expect((await changes(model([table('book', [ID, column('b', to)])]), model([table('book', [ID, column('a', from)])]))).map(each => each.kind)).toEqual(['add-column', 'drop-column']);
+    });
+
+    test('that is equal in everything but the name is taken before one that is only of the same family', async () => {
+        const before = table('book', [ID, column('title', 'character varying', '100'), column('subtitle', 'character varying', '200')]);
+        const after = table('book', [ID, column('heading', 'character varying', '200'), column('name', 'character varying', '100')]);
+
+        expect((await changes(model([after]), model([before]))).filter(each => each.kind === 'rename-column').map(each => [each.from, each.to]))
+            .toEqual([['title', 'name'], ['subtitle', 'heading']]);
+    });
+
+    test('that nobody decides and that changes more than the name is written as a rename and marked, with the other change behind it', async () => {
+        expect(await changes(model([customerWith('mail', { name: 'email', typeDetails: '500' })]), model([CUSTOMER]), async () => undefined)).toMatchObject([
+            { kind: 'rename-column', table: 'customer', from: 'mail', to: 'email', undecided: true },
+            { kind: 'change-type', table: 'customer', column: 'email', wider: true },
+        ]);
     });
 
     test('is a missing and an unexpected table with the same columns', async () => {
@@ -225,6 +282,80 @@ describe('A rename candidate', () => {
             // M7.28-AC-06: not a rename, so perhaps a move: the table that goes names the table that gets columns of the same names and types.
             { kind: 'drop-table', table: 'customer', references: [], frees: ['customer_pkey'], moved: [{ to: 'client', columns: ['name', 'mail'], created: true }] },
         ]);
+    });
+});
+
+// M7.40-AC-02: found by the tester on 1 January 2027. A naming strategy of Hibernate, one line of its settings, gave every table and
+// column of two words another name, and each was dropped and created anew, empty.
+describe('A table that goes and a table that comes', () => {
+    const LINE = table('orderline', [ID, column('booktitle', 'character varying', '200'), column('note', 'character varying', '200'), column('unitprice', 'numeric', '12,2'), column('replacedby_id', 'bigint')],
+        { primaryKey: { name: 'orderline_pkey', columns: ['id'] } });
+    const SNAKE = table('order_line', [ID, column('note', 'character varying', '200'), column('book_title', 'character varying', '200'), column('unit_price', 'numeric', '12,2'), column('replaced_by_id', 'bigint')],
+        { primaryKey: { name: 'order_line_pkey', columns: ['id'] } });
+    const renames = async (a: SchemaModel, b: SchemaModel, isRename: RenameQuestion = async () => true) =>
+        (await changes(a, b, isRename)).flatMap(each => (each.kind === 'rename-table' || each.kind === 'rename-column' ? [`${each.kind} ${each.from} ${each.to}`] : []));
+
+    test('are a candidate when their names are equal without underscores and capitals, though their columns have other names; each column finds the one of its name', async () => {
+        expect(await renames(model([SNAKE]), model([LINE]))).toEqual([
+            'rename-table orderline order_line',
+            'rename-column booktitle book_title', 'rename-column unitprice unit_price', 'rename-column replacedby_id replaced_by_id',
+        ]);
+    });
+
+    test('are a candidate with capitals too, as a project with quoted names has them', async () => {
+        const quoted = { ...SNAKE, name: 'OrderLine', columns: SNAKE.columns.map(each => ({ ...each, name: each.name.replace(/_(.)/g, (_, letter: string) => letter.toUpperCase()) })) };
+
+        expect(await renames(model([quoted]), model([LINE]))).toEqual([
+            'rename-table orderline OrderLine',
+            'rename-column booktitle bookTitle', 'rename-column unitprice unitPrice', 'rename-column replacedby_id replacedById',
+        ]);
+    });
+
+    test('are a candidate when most of their columns are candidates of each other, by name or by type, whatever the tables are called', async () => {
+        const position = { ...LINE, name: 'position', columns: [...LINE.columns.filter(each => each.name !== 'note'), column('comment', 'text'), column('weight', 'integer')] };
+
+        expect(await renames(model([position]), model([LINE]))).toEqual(['rename-table orderline position', 'rename-column note comment']);
+    });
+
+    test('are a candidate by the columns that got other names too: two that stay and two that are candidates, of five', async () => {
+        const before = table('parcel', [ID, column('weight', 'integer'), column('sender', 'character varying', '80'), column('sent', 'date'), column('open', 'boolean')]);
+        const after = table('shipment', [ID, column('weight', 'integer'), column('carrier', 'text'), column('sent_on', 'timestamp without time zone'), column('uuid', 'uuid')]);
+
+        expect(await renames(model([after]), model([before]))).toEqual(['rename-table parcel shipment', 'rename-column sender carrier', 'rename-column sent sent_on']);
+    });
+
+    test('are two things when few of their columns fit', async () => {
+        const other = table('shipment', [ID, column('sent_on', 'date'), column('received_on', 'date'), column('open', 'boolean'), column('packed', 'boolean')]);
+        const asked: string[] = [];
+
+        expect((await changes(model([other]), model([LINE]), async from => { asked.push(from); return true; })).map(each => each.kind)).toEqual(['create-table', 'drop-table']);
+        expect(asked).toEqual([]);
+    });
+
+    test('that nobody decides are written as a rename and marked, and so are their columns', async () => {
+        expect((await changes(model([SNAKE]), model([LINE]), async () => undefined)).filter(each => each.kind === 'rename-table' || each.kind === 'rename-column').map(each => each.undecided))
+            .toEqual([true, true, true, true]);
+    });
+});
+
+describe('A column that goes and a column that comes', () => {
+    test('are paired by their names without underscores and capitals before they are paired by their kind', async () => {
+        const before = table('book', [ID, column('subtitle', 'character varying', '100'), column('maintitle', 'character varying', '100')]);
+        const after = table('book', [ID, column('main_title', 'character varying', '100'), column('sub_title', 'character varying', '100')]);
+        const capitals = table('book', [ID, column('mainTitle', 'character varying', '100'), column('subTitle', 'character varying', '100')]);
+
+        expect((await changes(model([capitals]), model([before]))).flatMap(each => (each.kind === 'rename-column' ? [[each.from, each.to]] : [])))
+            .toEqual([['subtitle', 'subTitle'], ['maintitle', 'mainTitle']]);
+
+        expect((await changes(model([after]), model([before]))).flatMap(each => (each.kind === 'rename-column' ? [[each.from, each.to]] : [])))
+            .toEqual([['subtitle', 'sub_title'], ['maintitle', 'main_title']]);
+    });
+
+    test('of one name without underscores and capitals are no candidate when their types are of different families', async () => {
+        const before = table('book', [ID, column('pagecount', 'character varying', '10')]);
+        const after = table('book', [ID, column('page_count', 'integer')]);
+
+        expect((await changes(model([after]), model([before]))).map(each => each.kind)).toEqual(['add-column', 'drop-column']);
     });
 });
 
@@ -286,7 +417,7 @@ describe('The order of the changes', () => {
     test('in a table: its constraints and indexes that go, its columns, the columns that go, the constraints and indexes that come', async () => {
         const a = table('orders', [ID, column('buyer_id', 'bigint')], { indexes: [{ name: 'ix_orders_buyer', unique: false, method: 'btree', columns: ['buyer_id'] }] });
 
-        expect((await changes(model([CUSTOMER, a]), model([CUSTOMER, ORDERS]))).map(change => `${change.kind}${change.kind === 'add-column' ? ` ${change.column.name}` : change.kind === 'drop-column' ? ` ${change.column}` : ''}`)).toEqual([
+        expect((await changes(model([CUSTOMER, a]), model([CUSTOMER, ORDERS]), async () => false)).map(change => `${change.kind}${change.kind === 'add-column' ? ` ${change.column.name}` : change.kind === 'drop-column' ? ` ${change.column}` : ''}`)).toEqual([
             'drop-index', 'drop-foreign-key', 'drop-primary-key', 'add-column buyer_id', 'drop-column customer_id', 'drop-column total', 'add-index',
         ]);
     });

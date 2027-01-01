@@ -112,6 +112,18 @@ const CASES: Record<string, Case> = {
     'a renamed column whose index gets a name that another index of the table has before, which goes': {
         before: withMore('email', undefined, 'create index ix_customer_address on customer (name);\n'),
         after: withMore('mail_address', { index: 'ix_customer_address', check: 'ck_customer_mail' }), testData: false },
+    // M7.40-AC-04: a field that gets another name and one more change in the same commit; it was a drop and an add, and the values were gone.
+    'a renamed column that also gets longer': { after: shop([EMAIL, '  mail_address varchar(500),\n']) },
+    'a renamed column that also becomes mandatory': { after: shop([EMAIL, '  mail_address varchar(255) not null,\n']) },
+    'a renamed column that also gets another type of its family': { after: shop([EMAIL, '  mail_address text,\n']) },
+    // The two naming strategies of Hibernate against each other: every name of two words changes, and nothing else.
+    'a naming strategy that takes the underscores away, from tables and from columns': { after: shop(['  price_cents integer      not null,', '  pricecents integer      not null,'], ['check (price_cents >= 0)', 'check (pricecents >= 0)'],
+        ['  book_id     bigint  not null,', '  bookid     bigint  not null,'], ['  customer_id bigint  not null,', '  customerid bigint  not null,'], ['  review_text varchar(2000),', '  reviewtext varchar(2000),'],
+        ['foreign key (book_id)', 'foreign key (bookid)'], ['foreign key (customer_id)', 'foreign key (customerid)'], ['on review (book_id)', 'on review (bookid)']) },
+    'a naming strategy that quotes every name, with its capitals': { after: shop(['create table review (', 'create table "Review" ('], ['on review (book_id)', 'on "Review" ("bookId")'],
+        ['  book_id     bigint  not null,', '  "bookId"     bigint  not null,'], ['  review_text varchar(2000),', '  "reviewText" varchar(2000),'], ['foreign key (book_id)', 'foreign key ("bookId")']) },
+    'a renamed table with a new column': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)'], ['  review_text varchar(2000),', '  review_text varchar(2000),\n  helpful integer,']) },
+    'a renamed table whose column has another name and another length': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)'], ['  review_text varchar(2000),', '  body varchar(4000),']) },
     'a column that is not a rename: one added, one removed': { after: shop([EMAIL, '  mail_address varchar(255),\n']), questions: NO },
     'a renamed table: its constraints and indexes follow': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']) },
     // M7.28-AC-06: not a rename, so the rows may still move: the removal is a todo that proposes the copy. Here the author takes it away.
@@ -253,6 +265,35 @@ describe('The snippets of mig make, run on the schema before, reach the schema a
             });
         }
     }
+});
+
+// M7.40-AC-02, M7.40-AC-04: reaching the schema is not enough here, a drop and an add reach it too, with the rows gone.
+describe('The snippets of mig make for a thing that got another name and one more change rename it, and take nothing away', () => {
+    test.each([
+        ['a renamed column that also gets longer', ['column']],
+        ['a renamed column that also becomes mandatory', ['column']],
+        ['a renamed column that also gets another type of its family', ['column']],
+        ['a naming strategy that takes the underscores away, from tables and from columns', ['column', 'column', 'column', 'column']],
+        ['a naming strategy that quotes every name, with its capitals', ['table', 'column', 'column']],
+        ['a renamed table with a new column', ['table']],
+        ['a renamed table whose column has another name and another length', ['table', 'column']],
+    ])('%s', async (name, renames) => {
+        const parts = (await trips.run(SHOP, CASES[name].after, { testData: false })).snippets.flatMap(snippet => snippet.parts);
+
+        expect(parts.flatMap(part => /rename-(table|column)/.exec(part.name)?.[1] ?? []).sort()).toEqual([...renames].sort());
+        expect(parts.map(part => part.construct).filter(construct => construct === 'drop-table' || construct === 'alter-table-drop-column' || construct === 'create-table')).toEqual([]);
+    });
+
+    test('without an answer every such rename is a todo that names both readings, so that the build does not pass before a person has chosen', async () => {
+        const undecided: Questions = { ...YES, isRename: async () => undefined };
+
+        const parts = (await trips.run(SHOP, CASES['a renamed table whose column has another name and another length'].after, { testData: false, questions: undecided })).snippets.flatMap(snippet => snippet.parts);
+
+        expect(parts.flatMap(part => (part.todo ? [part.todo] : []))).toEqual([
+            'Decide whether the table review is renamed to book_review; if not, create book_review and remove review',
+            'Decide whether book_review.review_text is renamed to book_review.body; if not, add book_review.body and remove book_review.review_text',
+        ]);
+    });
 });
 
 // M7.21-AC-10: the same snippets in a project with rolling upgrades, where a rename builds its column a second time from what its part says.

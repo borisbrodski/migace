@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 1be5f25
 spec: T10
 severity: loses or damages data
-status: in a spec
+status: corrected
 ---
 
 # A rename together with any other change is a drop and an add without a `todo`: a naming strategy empties every table

@@ -1,3 +1,4 @@
+import { ofOneFamily } from './type-families.js';
 import { type CheckConstraint, type Column, type Domain, type EnumType, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, ringsOf, type SchemaModel, type Sequence, type Table } from '@openbrod/migace-core';
 import { type Move, withMoves } from './moves.js';
 
@@ -99,7 +100,7 @@ const missing = <T extends { name: string }>(from: T[], other: T[]) => from.filt
 export async function changesBetween(a: SchemaModel, b: SchemaModel, isRename: RenameQuestion = async () => undefined, phases = false): Promise<Change[]> {
     const renames: Change[] = [];
     let renamed = b;
-    for (const pair of pairs(missing(b.tables, a.tables), missing(a.tables, b.tables), (from, to) => same(columnsOf(from), columnsOf(to)))) {
+    for (const pair of inTurn(missing(b.tables, a.tables), missing(a.tables, b.tables), [(from, to) => same(columnsOf(from), columnsOf(to)), (from, to) => alike(from.name, to.name), mostColumnsFit])) {
         const answer = await isRename(`table ${pair.from.name}`, pair.to.name);
         if (answer !== false) {
             renames.push({ kind: 'rename-table', from: pair.from.name, to: pair.to.name, undecided: answer === undefined });
@@ -122,7 +123,7 @@ export async function changesBetween(a: SchemaModel, b: SchemaModel, isRename: R
     }
     for (const table of a.tables) {
         const before = byName(renamed.tables, table.name);
-        for (const pair of before ? pairs(missing(before.columns, table.columns), missing(table.columns, before.columns), sameKind) : []) {
+        for (const pair of before ? candidates(missing(before.columns, table.columns), missing(table.columns, before.columns)) : []) {
             const answer = await isRename(`column ${table.name}.${pair.from.name}`, `${table.name}.${pair.to.name}`);
             if (answer !== false) {
                 const named = withNamesOfSchema(withRenamedColumn(renamed, table.name, pair.from.name, pair.to.name), table, pair.to.name);
@@ -214,6 +215,38 @@ function withRenamedSequence(model: SchemaModel, from: string, to: string): Sche
 
 const columnsOf = (table: Table) => [...table.columns].sort((x, y) => (x.name < y.name ? -1 : 1));
 const sameKind = (x: Column, y: Column) => x.type === y.type && x.typeDetails === y.typeDetails && x.nullable === y.nullable;
+
+/**
+ * The columns of one table that may be one column under another name: first those that are equal in everything but
+ * the name, then, among what is left, those whose types are of one family, whatever else differs. Found by the tester:
+ * a field that got another name and a longer type in one commit was dropped and added, and its values were gone.
+ */
+function candidates(gone: Column[], added: Column[]): Array<{ from: Column, to: Column }> {
+    const family = (from: Column, to: Column) => ofOneFamily(from.type, to.type);
+    return inTurn(gone, added, [(from, to) => alike(from.name, to.name) && family(from, to), sameKind, family]);
+}
+
+/** Two names that are equal without underscores and capitals, as two naming strategies of Hibernate write one name: `orderline`, `order_line`, `OrderLine`. */
+const alike = (one: string, other: string) => one !== other && one.toLowerCase().replace(/_/g, '') === other.toLowerCase().replace(/_/g, '');
+
+/** The pairs by the first rule, then, among what is left, by the next one: a closer fit is taken before a wider one. */
+function inTurn<T>(gone: T[], added: T[], fits: Array<(from: T, to: T) => boolean>): Array<{ from: T, to: T }> {
+    const found: Array<{ from: T, to: T }> = [];
+    for (const fit of fits) {
+        found.push(...pairs(gone.filter(each => !found.some(pair => pair.from === each)), added.filter(each => !found.some(pair => pair.to === each)), fit));
+    }
+    return found;
+}
+
+/**
+ * Whether most columns of two tables are candidates of each other: a column of the same name with a type of the same
+ * family, or a candidate of a rename among the others. "Most" is more than half of the columns of the larger table.
+ */
+function mostColumnsFit(from: Table, to: Table): boolean {
+    const kept = from.columns.filter(column => to.columns.some(other => other.name === column.name && ofOneFamily(other.type, column.type)));
+    const others = (table: Table) => table.columns.filter(column => !kept.some(each => each.name === column.name));
+    return (kept.length + candidates(others(from), others(to)).length) * 2 > Math.max(from.columns.length, to.columns.length);
+}
 
 /** B after `alter table … rename to`: the table has its new name, and the foreign keys to it point to that name. Its constraints and indexes keep theirs. */
 function withRenamedTable(model: SchemaModel, from: string, to: string): SchemaModel {
