@@ -55,3 +55,5 @@ Any project after `mig archive`, `mig compile`; then `migace-runner status` with
 ## Tried again
 
 Tried again on 2026-12-31, commit `2c6ae52`, product as of `e4461cf`, with part two of M7.28 and with M7.30, on PostgreSQL 18: it still holds.
+
+**Tried again on 23414e6, 2027-01-01:** right for a database that the script can upgrade: `status`, a dry run with the runner and the run agree. For one that is too old they do not see the refusal now: [[2027-01-01-dry-run-does-not-see-a-database-that-is-too-old]].

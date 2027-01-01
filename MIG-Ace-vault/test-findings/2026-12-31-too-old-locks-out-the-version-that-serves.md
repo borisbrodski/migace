@@ -71,3 +71,5 @@ RELEASES=<tree>/releases RUNNER=<migace-runner> tests/field/tree/after-a-refusal
 It was found by a random walk (`tests/field/tree/walks.mjs`, seed 7116, PostgreSQL 16, `PATHS=./paths-2.mjs`), which shrank to "installed 1.0.0; all 2.2.0; start 1.1.0". The walks now leave such a run out unless `KNOWN_TOO=yes` is given. In the cluster: `TOO_OLD=1 node tests/field/tree/cluster/in-cluster.mjs refused`.
 
 The tree is made by `STORY=./story-2.mjs node tests/field/tree/build-tree.mjs`.
+
+**Tried again on 23414e6, 2027-01-01:** right. After a full run that is refused as too old, `check` with the script of 1.0.0 says "up to date", and the run of 1.1.0 goes through (`tests/field/manual/too-old.sh`, the last story; without phases).
