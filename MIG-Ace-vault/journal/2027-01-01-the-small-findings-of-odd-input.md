@@ -66,3 +66,9 @@ The run of `53c4908` was red on Windows alone: `hard-cases.test.ts` and `objects
 - **The quick fix for a foreign key dropped `on delete`** ([finding](../test-findings/2027-01-01-quick-fix-of-a-foreign-key-forgets-on-delete.md)). The action that the fix writes has the parameter `on-delete` now (`migql/src/actions/from-statement.ts`), and the table of the page *Actions* names the parameter, which it did not.
 
 Breaks: `tools/break-series/breaks/t13-a-zone-and-a-quick-fix.json`, three, all noticed. The two other findings are question 187.
+
+# A new sequence where the highest key is 0, in the night
+
+[Finding](../test-findings/2027-01-01-start-behind-the-rows-stops-at-a-key-of-zero.md), about the part of M7.39-AC-15 that was built the same day. `setval` refuses a value below the first number of the sequence, so a table whose only row is the one for "unknown", with the key 0 or -1, stopped the upgrade, and the proof did not see it, because its rows have large keys. The part is the statement that the tester proposes: `select setval('<sequence>', max(<key>)::bigint) from <table> having max(<key>) >= <start of the sequence>`. A highest key below the start leaves the sequence as it is, which is right: its first number is free. The cast takes a key of the type `numeric`, which `setval` refused. And a table whose key is a text or a uuid is no longer taken for the table of a sequence with its name; such a sequence gets the `todo`.
+
+Two other findings of the evening are question 189.

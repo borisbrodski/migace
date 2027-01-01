@@ -303,7 +303,7 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
         case 'create-sequence': return [{
             ...native(change.sequence.name, 'create-sequence', '+', `Creates the sequence ${change.sequence.name}.`, sequenceSql('create', change.sequence)),
             provides: [KEY.sequence(change.sequence.name)],
-        }, ...startBehindTheRows(change.sequence.name, change.feeds)];
+        }, ...startBehindTheRows(change.sequence, change.feeds)];
         case 'rename-sequence': return [{
             ...native(change.to, 'rename-sequence', '~', `Renames the sequence ${change.from} to ${change.to}. It keeps the number that it has reached.`,
                 `alter sequence ${name(change.from)} rename to ${name(change.to)}`),
@@ -599,9 +599,10 @@ function setComment(owner: string, column: string | undefined, comment: string |
  * The part that sets a new sequence behind the keys that a table has already: the rows that are there got their keys
  * from somewhere else, and a sequence that starts at its first number would give them out again. `setval` with the
  * highest key makes the next number the one behind it, by the increment of the sequence, which is what an application
- * that takes numbers in blocks needs; for a table without a row the highest key is nothing, and `setval` leaves the sequence alone.
+ * that takes numbers in blocks needs. Only a highest key from the first number of the sequence on counts: a table without
+ * a row, and one whose keys are all below that number, such as a single row with the key 0, leave the sequence as it is.
  */
-function startBehindTheRows(sequence: string, feeds: { table: string, column: string } | 'unknown' | undefined): Draft[] {
+function startBehindTheRows({ name: sequence, start }: Sequence, feeds: { table: string, column: string } | 'unknown' | undefined): Draft[] {
     if (feeds === undefined) {
         return [];
     }
@@ -609,7 +610,7 @@ function startBehindTheRows(sequence: string, feeds: { table: string, column: st
     const of = feeds === 'unknown' ? 'the keys that are there' : `the highest ${feeds.table}.${feeds.column}`;
     return [{
         ...native(sequence, 'start-behind-the-rows', '~', `Sets the sequence ${sequence} behind ${of}, so that its next number is free. A table without rows leaves it as it is.`,
-            `select setval(${literal(name(sequence))}, (select max(${column}) from ${table}))`),
+            `select setval(${literal(name(sequence))}, max(${column})::bigint) from ${table} having max(${column}) >= ${start}`),
         ...(feeds === 'unknown' ? { todo: TODO.sequenceStart.text(sequence) } : {}),
         requires: [KEY.sequence(sequence), ...(feeds === 'unknown' ? [] : [KEY.column(feeds.table, feeds.column)])],
     }];

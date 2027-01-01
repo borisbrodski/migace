@@ -510,18 +510,21 @@ describe('The parts of sequences, enums, domains and materialized views', () => 
 
         expect((await body({ kind: 'create-sequence', sequence, feeds: { table: 'orders', column: 'id' } })).map(([name, part]) => [name, part])).toEqual([
             ['orders-seq-create-sequence', { native: 'create sequence orders_seq as bigint increment by 50 minvalue 1 maxvalue 9223372036854775807 start with 1 cache 1 no cycle' }],
-            ['orders-seq-start-behind-the-rows', { native: "select setval('orders_seq', (select max(id) from orders))" }],
+            ['orders-seq-start-behind-the-rows', { native: "select setval('orders_seq', max(id)::bigint) from orders having max(id) >= 1" }],
         ]);
         expect((await body({ kind: 'create-sequence', sequence: { ...sequence, name: 'Order Seq' }, feeds: { table: 'Order', column: 'Order Id' } }))[1][1])
-            .toEqual({ native: `select setval('"Order Seq"', (select max("Order Id") from "Order"))` });
+            .toEqual({ native: `select setval('"Order Seq"', max("Order Id")::bigint) from "Order" having max("Order Id") >= 1` });
+        // Found by the tester on 1 January 2027: a highest key below the first number of the sequence, such as a row for "unknown" with the key 0, stopped the upgrade.
+        expect((await body({ kind: 'create-sequence', sequence: { ...sequence, start: '1000' }, feeds: { table: 'orders', column: 'id' } }))[1][1])
+            .toEqual({ native: "select setval('orders_seq', max(id)::bigint) from orders having max(id) >= 1000" });
         expect(await body({ kind: 'create-sequence', sequence })).toHaveLength(1);
     });
 
     test('a new sequence of which no table says that it takes its numbers there gets the same part with a todo that asks for the key', async () => {
         const sequence = { name: 'numbers', type: 'bigint', start: '1', increment: '1', min: '1', max: '9223372036854775807', cache: '1', cycle: false };
 
-        expect((await body({ kind: 'create-sequence', sequence, feeds: 'unknown' }))[1]).toEqual(['numbers-start-behind-the-rows', { native: "select setval('numbers', (select max(?) from ?))" },
-            'Say which key takes its numbers from the new sequence numbers, by its column and its table in place of the two question marks in the statement, so that the sequence starts behind the rows that are there. '
+        expect((await body({ kind: 'create-sequence', sequence, feeds: 'unknown' }))[1]).toEqual(['numbers-start-behind-the-rows', { native: "select setval('numbers', max(?)::bigint) from ? having max(?) >= 1" },
+            'Say which key takes its numbers from the new sequence numbers, by its column and its table in place of the question marks in the statement, so that the sequence starts behind the rows that are there. '
             + 'Delete this part if no table with rows takes its numbers there']);
     });
 

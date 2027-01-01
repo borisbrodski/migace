@@ -459,6 +459,18 @@ describe('A new sequence that is to feed the key of a table', () => {
             .toEqual([{ kind: 'create-sequence', sequence, feeds: { table: 'orders', column: 'id' } }]);
     });
 
+    // Found by the tester on 1 January 2027: a table with a key that is a text or a uuid, and a sequence of its name beside it.
+    test('is not known by its name where the key of the table is no number: such a key takes no numbers from a sequence', async () => {
+        const keyed = (type: string) => ({ ...ORDERS, columns: [column('id', type, undefined, { nullable: false }), ...ORDERS.columns.slice(1)] });
+
+        for (const type of ['uuid', 'character varying', 'text']) {
+            expect(await created(model([keyed(type)], { sequences: [SEQUENCE] }), model([keyed(type)])), type).toEqual([{ kind: 'create-sequence', sequence: SEQUENCE, feeds: 'unknown' }]);
+        }
+        for (const type of ['smallint', 'integer', 'bigint', 'numeric']) {
+            expect(await created(model([keyed(type)], { sequences: [SEQUENCE] }), model([keyed(type)])), type).toEqual([{ kind: 'create-sequence', sequence: SEQUENCE, feeds: { table: 'orders', column: 'id' } }]);
+        }
+    });
+
     test('feeds nothing that is there where its table is new too: no row has a key yet', async () => {
         expect(await created(model([ORDERS], { sequences: [SEQUENCE] }), model([]))).toEqual([{ kind: 'create-sequence', sequence: SEQUENCE }]);
     });

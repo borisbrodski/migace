@@ -13,7 +13,7 @@ export const TODO = {
     },
     sequenceStart: {
         starts: 'Say which key takes its numbers from',
-        text: (sequence: string) => `Say which key takes its numbers from the new sequence ${sequence}, by its column and its table in place of the two question marks in the statement, so that the sequence starts behind the rows that are there. `
+        text: (sequence: string) => `Say which key takes its numbers from the new sequence ${sequence}, by its column and its table in place of the question marks in the statement, so that the sequence starts behind the rows that are there. `
             + 'Delete this part if no table with rows takes its numbers there',
     },
     timeZone: {

@@ -371,7 +371,9 @@ export function isWider(from: Column, to: Column): boolean {
  */
 function fedBy(sequence: Sequence, a: SchemaModel, b: SchemaModel): { feeds?: { table: string, column: string } | 'unknown' } {
     const byDefault = a.tables.flatMap(table => table.columns.filter(column => column.default?.includes(`'${sequence.name}'::regclass`)).map(column => ({ table: table.name, column: column.name })))[0];
-    const named = a.tables.find(table => sequence.name === `${table.name}_seq` && table.primaryKey?.columns.length === 1);
+    // A key that is a text or a uuid takes no numbers from a sequence, whatever a sequence beside the table is called.
+    const numbers = (table: Table) => ['smallint', 'integer', 'bigint', 'numeric'].includes(byName(table.columns, table.primaryKey!.columns[0])?.type ?? '');
+    const named = a.tables.find(table => sequence.name === `${table.name}_seq` && table.primaryKey?.columns.length === 1 && numbers(table));
     const fed = byDefault ?? (named ? { table: named.name, column: named.primaryKey!.columns[0] } : undefined);
     if (fed === undefined) {
         return b.tables.length > 0 ? { feeds: 'unknown' } : {};

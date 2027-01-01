@@ -120,10 +120,10 @@ So `mig make` writes a second part behind `create sequence`, for a sequence that
 ```yaml
   - book-seq-start-behind-the-rows:
       native:
-        postgresql: select setval('book_seq', (select max(id) from book))
+        postgresql: select setval('book_seq', max(id)::bigint) from book having max(id) >= 1
 ```
 
-The next number is then the one behind the highest key, by the increment of the sequence, which is what an application that takes its numbers in blocks needs. A table without rows gives no highest key, and the sequence stays as it is. A sequence that only got another name is renamed and keeps its position.
+The next number is then the one behind the highest key, by the increment of the sequence, which is what an application that takes its numbers in blocks needs. A table without rows, and one whose keys are all below the first number of the sequence, such as a single row with the key 0, leave the sequence as it is. A sequence that only got another name is renamed and keeps its position.
 
 ### Every kind of `todo`
 
@@ -132,7 +132,7 @@ A value for existing rows is one kind. `mig make` writes these, each when it cou
 | The `todo` starts with | What `mig make` met | What to do |
 |---|---|---|
 | `Choose a value for the rows of …` | A new mandatory column without a default, in a table that has rows. | Replace the `?` in the `update` with the value for the rows that exist, and delete the `todo` line. |
-| `Say which key takes its numbers from …` | A new sequence, in a database that has tables, and no table says that it takes its numbers there: neither a default of a column nor the name `<table>_seq`. | Write the column and the table in place of the two `?` in `select setval('…', (select max(?) from ?))`, so that the sequence starts behind the keys that the rows have. Delete the part if no table with rows takes its numbers there. Then delete the `todo` line. |
+| `Say which key takes its numbers from …` | A new sequence, in a database that has tables, and no table says that it takes its numbers there: neither a default of a column nor the name `<table>_seq`. | Write the column and the table in place of each `?` in `select setval('…', max(?)::bigint) from ? having max(?) >= 1`, so that the sequence starts behind the keys that the rows have. Delete the part if no table with rows takes its numbers there. Then delete the `todo` line. |
 | `Decide whether the sequence …` | One sequence is gone and another one with the same properties is new: a rename, or a drop and a create. A new sequence starts at its first number, also for a table that has rows. | Keep the part if it is the same sequence under a new name: it keeps the number that it has reached. If it is not, replace the part with a `create sequence` and a `drop sequence`, and delete the `todo` line. |
 | `Decide whether the table …` | One table is gone and another one with the same columns is new: a rename, or a drop and a create. | Keep the part if it is a rename. If it is not, replace the part with a `create table` and a `drop table`, and delete the `todo` line. |
 | `Decide whether …` | One column of a table is gone and another one of the same type is new: a rename, or a drop and an add. | Keep the `column-rename` if it is a rename. If it is not, write `add column` and `drop column` in its place, and delete the `todo` line. |

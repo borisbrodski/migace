@@ -22,8 +22,8 @@
         {
             "name": "start: a key of two columns counts",
             "file": "cli/src/make/changes.ts",
-            "text": "sequence.name === `${table.name}_seq` && table.primaryKey?.columns.length === 1);",
-            "replacement": "sequence.name === `${table.name}_seq` && table.primaryKey !== undefined);"
+            "text": "table.primaryKey?.columns.length === 1 && numbers(table));",
+            "replacement": "table.primaryKey !== undefined && numbers(table));"
         },
         {
             "name": "start: a table that is new is set too",
@@ -46,14 +46,26 @@
         {
             "name": "start: the sequence is set to the number of rows",
             "file": "cli/src/make/parts.ts",
-            "text": "`select setval(${literal(name(sequence))}, (select max(${column}) from ${table}))`),",
-            "replacement": "`select setval(${literal(name(sequence))}, (select count(${column}) from ${table}))`),"
+            "text": "`select setval(${literal(name(sequence))}, max(${column})::bigint) from ${table} having max(${column}) >= ${start}`),",
+            "replacement": "`select setval(${literal(name(sequence))}, count(${column})::bigint) from ${table} having max(${column}) >= ${start}`),"
         },
         {
             "name": "start: a name that needs quotes is written without them",
             "file": "cli/src/make/parts.ts",
-            "text": "`select setval(${literal(name(sequence))}, (select max(",
-            "replacement": "`select setval(${literal(sequence)}, (select max("
+            "text": "`select setval(${literal(name(sequence))}, max(",
+            "replacement": "`select setval(${literal(sequence)}, max("
+        },
+        {
+            "name": "start: a highest key below the first number of the sequence is set",
+            "file": "cli/src/make/parts.ts",
+            "text": " from ${table} having max(${column}) >= ${start}`),",
+            "replacement": " from ${table}`),"
+        },
+        {
+            "name": "start: a key that is a text is fed by a sequence of its name",
+            "file": "cli/src/make/changes.ts",
+            "text": "table.primaryKey?.columns.length === 1 && numbers(table));",
+            "replacement": "table.primaryKey?.columns.length === 1);"
         }
     ]
 }
