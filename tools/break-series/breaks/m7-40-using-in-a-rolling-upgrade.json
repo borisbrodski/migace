@@ -1,0 +1,35 @@
+{
+    "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts",
+    "breaks": [
+        {
+            "name": "using: a statement of MigQL with using is no error in a rolling upgrade",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "            if (written && part.entries.some(isDoEntry)) {",
+            "replacement": "            if (false) {"
+        },
+        {
+            "name": "using: the rule holds without rolling upgrades too",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "        if (rolling) {\n            const written = compiled.steps.map(",
+            "replacement": "        if (true) {\n            const written = compiled.steps.map("
+        },
+        {
+            "name": "using: native SQL of the phase finish is warned about too",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "            } else if (written && phaseOf(part) !== 'finish') {",
+            "replacement": "            } else if (written) {"
+        },
+        {
+            "name": "using: the other spelling of the statement is not seen",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "\\s+alter\\s+(?:column\\s+)?(\\S+)\\s+(?:set\\s+data\\s+)?type\\s",
+            "replacement": "\\s+alter\\s+column\\s+(\\S+)\\s+type\\s"
+        },
+        {
+            "name": "using: the message does not name update batch",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "const IN_PORTIONS = 'Change the values with update … batch, which works in portions and holds no such lock.';",
+            "replacement": "const IN_PORTIONS = '';"
+        }
+    ]
+}

@@ -178,3 +178,13 @@ Page: the host's page of messages has both, under "A database of another product
 **On a server:** `migql/test/server/refusals-on-server.test.ts` plays the script of another product on a database at its first release that has run no snippet, by the runner and by `psql`, with and without phases, and the dry run of each first: the same words, nothing changed, the start check of the installed version passes, and the next release goes through. Two older plays of that file built a release without saying which releases it has before it; they say it now, as a project with release files does.
 
 **Not done:** the start check of an application (`MigAceCheck`) does not read the name; it says as before that the database is at another release.
+
+## Part six: `using` in a rolling upgrade (AC-13)
+
+[Finding](../test-findings/2027-01-01-warning-about-long-locks-does-not-exist.md): `alter table book alter column note type varchar(50) using upper(note)` keeps the type, so the walk of a rolling upgrade compared two equal schemas and said "1.0.0 still works", while PostgreSQL wrote the whole table again under a lock.
+
+The build decides it, because no comparison of schemas can (`compilePlan` in `migql/generators/postgresql/plan.ts`): in a project with `ha.enabled`, a statement of MigQL that gives a column a type with `using` is an error of its part, in the phase `start` and in the phase `finish`, whatever the type is afterwards; the message names `update … batch`. A native part of the phase `start` whose text does the same, in either spelling of the statement, gets a warning, and none in the phase `finish`, where the older version no longer runs. A snippet that the HA baseline has is left alone, as for every rule of a rolling upgrade, and so is a project without rolling upgrades.
+
+`mig make` writes a conversion as `using` since M7.39-AC-13. In a project with rolling upgrades such a part is refused by the build now, where the proof refused the change of the type before: a rename that changes the type, M7.36, is the way there.
+
+Page: *Zero downtime*, under the locks. Breaks: `tools/break-series/breaks/m7-40-using-in-a-rolling-upgrade.json`, five, all noticed.

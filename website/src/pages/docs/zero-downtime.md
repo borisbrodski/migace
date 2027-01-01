@@ -461,6 +461,8 @@ MIG-Ace handles the common cases for you:
 | `create index concurrently …` | Builds the index while the table stays usable. With rolling upgrades every `create index` of a start part is built this way, see [What MIG-Ace generates instead](#what-mig-ace-generates-instead). |
 | Any schema statement | Waits only briefly for its lock and tries again, instead of making other users queue behind it. |
 
+One statement it refuses in a project with rolling upgrades: a change of a type with `using`, such as `alter table book alter column note type varchar(50) using upper(note)`. It counts as a change of the type whatever the type is afterwards, because PostgreSQL writes the whole table again and lets nobody read or write it for that time. The build stops at such a statement of MigQL in either phase, and warns at one in native SQL of the phase `start`. Change the values with `update … batch`, which works in portions and holds no such lock.
+
 For statements it cannot make safe, it warns you in the build:
 
 ```text

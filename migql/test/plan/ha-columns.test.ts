@@ -24,6 +24,42 @@ async function partOf(lines: string[], options: CompileOptions) {
 
 const DROP = ['do: alter table orders drop column note'];
 
+/** What the build says about the one part of a snippet and is no error. */
+async function findingsOf(lines: string[], options: CompileOptions): Promise<string[]> {
+    return (await compileProject(await loadProject(projectWith({ '20260302-0900-a': ['parts:', '  - p:', ...lines.map(line => `      ${line}`)] })), options)).findings.map(each => each.message);
+}
+
+// M7.40-AC-13: found by the tester on 1 January 2027. The statement keeps the type, so no comparison of two schemas sees it, and
+// PostgreSQL writes the whole table again under a lock: a read of one row waited 661 ms with a million small books.
+describe('A statement that changes a type with using, in a project with rolling upgrades', () => {
+    const USING = ['do: alter table orders alter column note type varchar(200) using upper(note)'];
+    const SAYS = 'the statement changes the type of orders.note with using, which counts as a change of the type whatever the type is afterwards: '
+        + 'PostgreSQL writes the whole table again and lets nobody read or write it for that time. In a rolling upgrade the application runs during both phases. '
+        + 'Change the values with update … batch, which works in portions and holds no such lock.';
+
+    test('is an error of the build in the phase start and in the phase finish, and the message names update … batch', async () => {
+        expect(await partOf(USING, { ha: true })).toEqual({ problems: [SAYS] });
+        expect(await partOf([...USING, 'phase: finish'], { ha: true })).toEqual({ problems: [SAYS] });
+    });
+
+    test('is what it was without rolling upgrades, and in a snippet that no rolling upgrade runs', async () => {
+        expect(await partOf(USING, {})).toMatchObject({ steps: [{ sql: 'alter table orders alter column note type varchar(200) using upper(note)' }] });
+        expect(await partOf(USING, { ha: true, ranBeforeRolling: new Set(['UID1']) })).toMatchObject({ steps: [{ sql: 'alter table orders alter column note type varchar(200) using upper(note)' }] });
+    });
+
+    test('as native SQL of the phase start is a warning of the build, however it is spelled, and none in the phase finish or without rolling upgrades', async () => {
+        const native = (sql: string) => ['native:', `  postgresql: ${sql}`];
+        const warning = 'the statement changes the type of a column with using: PostgreSQL writes the whole table again and lets nobody read or write it for that time, '
+            + 'while the application runs. Change the values with update … batch, which works in portions and holds no such lock.';
+
+        expect(await findingsOf(native('alter table orders alter column note type varchar(200) using upper(note)'), { ha: true })).toEqual([warning]);
+        expect(await findingsOf(native('ALTER TABLE orders ALTER note SET DATA TYPE text USING note::text'), { ha: true })).toHaveLength(1);
+        expect(await findingsOf([...native('alter table orders alter column note type varchar(200) using upper(note)'), 'phase: finish'], { ha: true })).toEqual([]);
+        expect(await findingsOf(native('alter table orders alter column note type varchar(200) using upper(note)'), {})).toEqual([]);
+        expect(await findingsOf(native("update orders set note = 'type x using y'"), { ha: true })).toEqual([]);
+    });
+});
+
 // M7.12-AC-07
 describe('drop column in a project with rolling upgrades', () => {
     test('is one part with a step for each phase: start lifts the mandatory rule, finish drops the column', async () => {

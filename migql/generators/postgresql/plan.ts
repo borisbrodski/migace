@@ -212,6 +212,11 @@ export async function compileProject(project: Project, options: CompileOptions =
     return { plan, findings, notes };
 }
 
+/** A statement that gives a column a type with `using`, as MigQL writes it and as a person may: the table, the column. */
+const USING_A_TYPE = /^\s*alter\s+table\s+(?:only\s+)?(\S+)\s+alter\s+(?:column\s+)?(\S+)\s+(?:set\s+data\s+)?type\s[^;]*?\susing\s/i;
+/** The way to change the values of a column that holds no lock on the table. */
+const IN_PORTIONS = 'Change the values with update … batch, which works in portions and holds no such lock.';
+
 /** Why a view or a function that goes for a time is an error with rolling upgrades, and what the author can do. */
 export const GONE_IN_A_ROLLING_UPGRADE = 'In a rolling upgrade the application runs during the run and would miss them. '
     + 'Change the column in a way that leaves them, such as a new column next to the old one, or take them out of schema/ a release earlier.';
@@ -271,6 +276,18 @@ function compileSnippet(source: ProjectSnippet, problems: Message[], objects: Sc
         // Without rolling upgrades the application is stopped or bears the gap: a warning. With them it runs during the
         // run, in both phases, and would miss what goes: an error, unless no rolling upgrade ever runs this snippet.
         const rolling = phases.ha && !phases.ranBefore?.has(uid ?? '');
+        // A change of a type with using keeps the type where the author says so, and no comparison of two schemas sees it:
+        // PostgreSQL writes the table again under a lock, in either phase. MigQL is refused; native SQL is the author's own
+        // and gets a warning where the older version runs beside it.
+        if (rolling) {
+            const written = compiled.steps.map(step => USING_A_TYPE.exec(step.sql)).find(found => found !== null);
+            if (written && part.entries.some(isDoEntry)) {
+                problems.push(at(place, `the statement changes the type of ${written[1]}.${written[2]} with using, which counts as a change of the type whatever the type is afterwards: `
+                    + `PostgreSQL writes the whole table again and lets nobody read or write it for that time. In a rolling upgrade the application runs during both phases. ${IN_PORTIONS}`));
+            } else if (written && phaseOf(part) !== 'finish') {
+                findings.push(at(place, `the statement changes the type of a column with using: PostgreSQL writes the whole table again and lets nobody read or write it for that time, while the application runs. ${IN_PORTIONS}`));
+            }
+        }
         if (rolling && isRename(part) && compiled.steps.some(step => step.phase !== undefined)) {
             const action = part.entries.filter(isActionEntry).find(entry => actionName(entry) === 'column-rename')!;
             const [table, from, to] = ['table', 'from', 'to'].map(each => asName(parameter(action, each))!);
