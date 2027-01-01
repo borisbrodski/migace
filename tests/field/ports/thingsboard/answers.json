@@ -1,0 +1,98 @@
+{
+ "*": [
+  [
+   "^  - table: alarm_comment\\n(?:    .*\\n?)+",
+   ""
+  ],
+  [
+   "^  - table: audit_log\\n(?:    .*\\n?)+",
+   ""
+  ],
+  [
+   "^  - table: edge_event\\n(?:    .*\\n?)+",
+   ""
+  ],
+  [
+   "^  - table: error_event\\n(?:    .*\\n?)+",
+   ""
+  ],
+  [
+   "^  - table: lc_event\\n(?:    .*\\n?)+",
+   ""
+  ],
+  [
+   "^  - table: notification\\n(?:    .*\\n?)+",
+   ""
+  ],
+  [
+   "^  - table: rule_chain_debug_event\\n(?:    .*\\n?)+",
+   ""
+  ],
+  [
+   "^  - table: rule_node_debug_event\\n(?:    .*\\n?)+",
+   ""
+  ],
+  [
+   "^  - table: stats_event\\n(?:    .*\\n?)+",
+   ""
+  ],
+  [
+   "^  - table: cf_debug_event\\n(?:    .*\\n?)+",
+   ""
+  ],
+  [
+   "^  - table: ts_kv\\n(?:    .*\\n?)+",
+   ""
+  ],
+  [
+   "^testdata:\\n(?!  )",
+   ""
+  ]
+ ],
+ "3.6.4?": [
+  [
+   "rename of",
+   "n"
+  ],
+  [
+   "\\[[yY]/[nN]\\]",
+   "y"
+  ]
+ ],
+ "3.6.4": [
+  [
+   "set delivery_method = \\?",
+   "set delivery_method = 'WEB'"
+  ],
+  [
+   "^(  - resource-change-type-data:)$",
+   "  - resource-data-is-base64:\n      doc: Nothing but base64 is in the column.\n      native:\n        postgresql: |\n          do $$$$ begin if exists (select 1 from resource where data !~ '^[A-Za-z0-9+/=[:space:]]*$$') then raise exception 'a resource is not base64'; end if; end $$$$\n\n$1"
+  ],
+  [
+   "^      do: (alter table resource alter column data type \\w+)$",
+   "      native:\n        postgresql: $1 using decode(data, 'base64')"
+  ],
+  [
+   "^(      do: alter table user_settings alter column settings type \\w+)$",
+   "$1 using cast(settings as jsonb)"
+  ],
+  [
+   "^(  - resource-add-column-descriptor:)$",
+   "  - resource-fill-etag:\n      doc: The sum of the content, as the application writes it.\n      native:\n        postgresql: |\n          update resource set etag = encode(sha256(data), 'hex') where data is not null\n\n$1"
+  ],
+  [
+   "^(  - widget-type-drop-column-alias:)$",
+   "  - widget-type-fill-fqn:\n      doc: The full name is the name of the bundle and the old name.\n      native:\n        postgresql: |\n          update widget_type set fqn = concat(bundle_alias, '.', alias)\n\n$1"
+  ],
+  [
+   "^(  - widget-type-drop-column-bundle-alias:)$",
+   "  - widget-type-into-bundles:\n      doc: A widget is in the bundle that it named.\n      native:\n        postgresql: |\n          insert into widgets_bundle_widget (widgets_bundle_id, widget_type_id) select wb.id, wt.id from widget_type wt join widgets_bundle wb on wt.bundle_alias = wb.alias and wt.tenant_id = wb.tenant_id on conflict do nothing\n\n$1"
+  ]
+ ],
+ "3.6.4+": [
+  [
+   "values-of-3-6",
+   "  - alarms-without-a-tenant:\n      doc: Removes alarms whose tenant is gone.\n      do: |\n        delete from alarm where not exists (select 1 from tenant where tenant.id = alarm.tenant_id)\n\n  - alarm-types-fill:\n      doc: The types that there are.\n      native:\n        postgresql: |\n          insert into alarm_types (tenant_id, type) select distinct tenant_id, type from alarm on conflict do nothing\n\n  - tbel-as-js:\n      doc: The state of TBEL starts as that of JavaScript.\n      do: |\n        update api_usage_state set tbel_exec = js_exec where tbel_exec is null\n\n  - attribute-nodes:\n      doc: The rule nodes that save attributes get their two new settings.\n      native:\n        postgresql: |\n          update rule_node set configuration = (configuration::jsonb || jsonb_build_object('notifyDevice', coalesce(configuration::jsonb ->> 'notifyDevice', '') <> 'false', 'sendAttributesUpdatedNotification', coalesce(configuration::jsonb ->> 'sendAttributesUpdatedNotification', '') = 'true', 'updateAttributesOnlyOnValueChange', false))::varchar, configuration_version = 2 where type = 'org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode'\n\n"
+  ]
+ ]
+}
