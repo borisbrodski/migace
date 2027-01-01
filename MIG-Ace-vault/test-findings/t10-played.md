@@ -6,7 +6,7 @@ Can a Hibernate team use this? **With the application stopped: yes, if it reads 
 
 | | right | right by hand | by the change itself | finding | no way | not judged | open |
 |---|---|---|---|---|---|---|---|
-| Application stopped | 132 | 29 | 15 | 9 | 1 | 7 | 0 |
+| Application stopped | 133 | 29 | 15 | 8 | 1 | 7 | 0 |
 | Rolling upgrade | 53 | 8 | 23 | 37 | 66 | 6 | 0 |
 
 **In the afternoon of 1 January** 61 lines that had needed a hand or had a finding were played again with the application stopped, with 788737a (M7.40-AC-01 to AC-07). Eleven became right by nothing but the answers to the `todo`s, among them the two naming lines that lost every row in the morning. None became worse. The count above is made by `tests/field/first-hour/count-year.py`.
@@ -263,14 +263,14 @@ What the developer wrote is in `tests/field/first-hour/year/<name>/change.json`,
 | Two fields of one type get other names<br>`pair-two-fields-renamed` | 2 parts, 2 `todo` | right, 3,444 values | right, 10,572 values |
 | A field gets another name and an index<br>`pair-renamed-and-index` | 2 parts, 1 `todo` | right, 2,583 values | right, 7,749 values |
 | A field gets another name, and a new field of the same type takes the old one<br>`pair-renamed-and-name-used-again` | 1 part | finding: [[2027-01-01-old-name-used-again-puts-the-values-under-the-wrong-field]] | finding: [[2027-01-01-old-name-used-again-puts-the-values-under-the-wrong-field]]; two releases |
-| A field with an enum gets another name, and the enum a constant<br>`pair-enum-renamed-and-constant-added` | 3 parts, 1 `todo` | finding: [[2027-01-01-changed-check-comes-before-the-rename-of-its-column]] | finding: [[2027-01-01-what-stands-beside-a-rename-is-refused-in-a-rolling-upgrade]] |
+| A field with an enum gets another name, and the enum a constant<br>`pair-enum-renamed-and-constant-added` | 3 parts, 1 `todo` | right, 2,583 values | finding: [[2027-01-01-what-stands-beside-a-rename-is-refused-in-a-rolling-upgrade]] |
 | A reference gets another name and becomes mandatory<br>`pair-reference-renamed-and-mandatory` | 4 parts, 2 `todo` | right, 5,143 values | finding: [[2026-12-31-renamed-reference-stops-at-the-name-of-its-key]] |
 | A field gets a longer type and becomes mandatory<br>`pair-longer-and-mandatory` | 3 parts, 1 `todo` | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | An entity gets another name and a new field<br>`pair-entity-renamed-and-field-added` | 4 parts, 2 `todo` | right, 2,663 values | no way: [[2027-01-01-rename-that-leaves-a-view-is-refused]], no way for a renamed table |
 | An entity gets another name and loses a field<br>`pair-entity-renamed-and-field-removed` | 4 parts, 2 `todo` | right, 2,583 values | no way: [[2027-01-01-rename-that-leaves-a-view-is-refused]], no way for a renamed table |
 | Two entities, one of which refers to the other, get other names<br>`pair-two-entities-renamed` | 8 parts, 5 `todo` | right, 5,143 values | no way: [[2027-01-01-rename-that-leaves-a-view-is-refused]], no way for a renamed table |
 
-What else can be new on a column that gets another name in the same commit: 27 kinds, `tests/field/make/on-renamed.mjs`. With the application stopped three were in the wrong order, all three [a check that changes](2027-01-01-changed-check-comes-before-the-rename-of-its-column.md), and one failed at a made-up row of the baseline. In a rolling upgrade [five have to be written differently](2027-01-01-what-stands-beside-a-rename-is-refused-in-a-rolling-upgrade.md).
+What else can be new on a column that gets another name in the same commit: 27 kinds, `tests/field/make/on-renamed.mjs`. With the application stopped 26 are proven as `mig make` writes them, and one fails at a made-up row of the baseline; [a check that changes](2027-01-01-changed-check-comes-before-the-rename-of-its-column.md) came before the rename until ca5d9bf. In a rolling upgrade [five have to be written differently](2027-01-01-what-stands-beside-a-rename-is-refused-in-a-rolling-upgrade.md).
 
 ## Two changes of one column in two releases, taken in one upgrade
 

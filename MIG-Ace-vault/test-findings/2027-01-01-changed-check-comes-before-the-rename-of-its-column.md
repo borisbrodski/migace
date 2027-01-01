@@ -47,3 +47,5 @@ For a check that changes, the new one is added before the old one goes, so that 
 ## The scenario as data
 
 `MIG=<mig.mjs> node tests/field/make/on-renamed.mjs "another text"`, and with Hibernate `WAY=plain node tests/field/first-hour/year.mjs pair-enum-renamed-and-constant-added`.
+
+**Tried again on ca5d9bf, 2027-01-01:** right with the application stopped. All three kinds stand behind the rename now and are proven, and `pair-enum-renamed-and-constant-added` has its 2,583 values without a line by hand. Of the 27 things beside a rename, 26 are proven as `mig make` writes them; the one that is left fails at a made-up row of the baseline and not at the order. A rolling upgrade still needs another form: [[2027-01-01-what-stands-beside-a-rename-is-refused-in-a-rolling-upgrade]].

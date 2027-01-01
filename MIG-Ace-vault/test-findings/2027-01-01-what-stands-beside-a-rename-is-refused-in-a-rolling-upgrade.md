@@ -25,7 +25,7 @@ Either a snippet that is proven, or a message that says what to write. Each of t
 | The new column gets a default | `orders-rename-column-status carries the values of this column to orders.state, and the upgrade drops the column` | the default in the `add column` of `new-column`, or `phase: finish` for the part that sets it |
 | Two columns get other names, and one check has both | `constraint "mig_n_4a8a08f0_c" for relation "orders" already exists`; the check stands in `new-column` of both renames | the check in neither, added with `phase: finish` |
 | The check goes | `schema/ does not fit the database after the phase start` | its drop as the first part, and the check not in `new-column`. The drop with `phase: finish` is refused too |
-| The check gets another text | [the new check comes before the rename](2027-01-01-changed-check-comes-before-the-rename-of-its-column.md) | the old one dropped as the first part, the new one added with `phase: finish` |
+| The check gets another text, such as an enum with a constant more | on 22c694d: `column "state" does not exist`. On ca5d9bf, where [the order is repaired](2027-01-01-changed-check-comes-before-the-rename-of-its-column.md): `an application of the release 1.0.0 no longer works after this part`; and with `phase: finish` at the new check: `The table orders still has the check constraint mig_n_403d84fc_orders_status_check, which schema/ does not have` | the old one dropped as the first part, the new one added with `phase: finish` |
 
 The first and the third name a constraint `mig_n_…` that nobody wrote. I needed twelve tries for the five forms, and I know the tool.
 

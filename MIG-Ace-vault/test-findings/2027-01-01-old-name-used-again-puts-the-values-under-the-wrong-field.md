@@ -47,3 +47,5 @@ Every time. The same holds for two fields of one type that change their names wi
 ## The scenario as data
 
 `WAY=plain node tests/field/first-hour/year.mjs pair-renamed-and-name-used-again`; by hand `node tests/field/stories/old-name-again.mjs`
+
+**Read again on ca5d9bf, 2027-01-01:** right. *Generated snippets* says it, with both ways. The rename by hand is proven and right with the application stopped; I have not played the two releases.
