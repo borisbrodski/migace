@@ -1,0 +1,23 @@
+{
+    "command": "cd migql && npx vitest run test/plan/schema-folder.test.ts",
+    "breaks": [
+        {
+            "name": "pg_dump: a schema file is read with its lines restrict and unrestrict",
+            "file": "migql/generators/postgresql/schema-folder.ts",
+            "text": "        statements = parsed(withoutRestrict(text));",
+            "replacement": "        statements = parsed(text);"
+        },
+        {
+            "name": "pg_dump: every line that starts with a backslash is left out",
+            "file": "core/src/text-file.ts",
+            "text": "    return text.replace(/^\\\\(?:un)?restrict \\S+[ \\t]*$/gm, '');",
+            "replacement": "    return text.replace(/^\\\\.*$/gm, '');"
+        },
+        {
+            "name": "pg_dump: the two lines are taken out with their line ends, and the lines behind them move up",
+            "file": "core/src/text-file.ts",
+            "text": "    return text.replace(/^\\\\(?:un)?restrict \\S+[ \\t]*$/gm, '');",
+            "replacement": "    return text.replace(/^\\\\(?:un)?restrict \\S+[ \\t]*\\n/gm, '');"
+        }
+    ]
+}

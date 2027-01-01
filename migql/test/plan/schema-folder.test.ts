@@ -34,6 +34,21 @@ describe('The files of schema/', () => {
         ]);
     });
 
+    // Found by the tester on 1 January 2027: every pg_dump since August 2025 writes the two lines, and a schema that a project took
+    // from pg_dump stopped at the first with a syntax error at a backslash.
+    test('a file that pg_dump wrote is read without its lines restrict and unrestrict, which are commands of psql, and every statement keeps its line', () => {
+        const folder = folderWith({ '101-schema.sql': ['--', '-- PostgreSQL database dump', '--', '', '\\restrict GwDgeOnE3xYz', '', 'SET statement_timeout = 0;', 'CREATE TABLE public.book (id bigint NOT NULL);', '', '\\unrestrict GwDgeOnE3xYz', ''].join('\n') });
+
+        const read = readSchemaFolder(folder);
+
+        expect(read.problems).toEqual([]);
+        expect(read.install.map(statement => [statement.line, statement.sql.split(' ')[0]])).toEqual([[7, 'SET'], [8, 'CREATE']]);
+    });
+
+    test('another command of psql in a schema file is still a problem, which names the line', () => {
+        expect(readSchemaFolder(folderWith({ '10.sql': 'create table book (id bigint);\n\\connect other\n' })).problems).toHaveLength(1);
+    });
+
     test('are read in the order of their names, whatever order the file system gives', () => {
         const names = Array.from({ length: 30 }, (_, index) => `${String(30 - index).padStart(2, '0')}-tables.sql`);
         const folder = folderWith(Object.fromEntries(names.map(name => [name, `create table t${name.slice(0, 2)} (id bigint);\n`])));

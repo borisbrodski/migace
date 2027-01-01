@@ -76,3 +76,10 @@ Two other findings of the evening are question 189.
 # A file that is not UTF-8
 
 The finding of the night of 1 January, a file in Latin-1 whose letters reached the rows of a customer as the sign for "not readable", and the byte order mark at the start of a schema file, were repaired at once and became M7.40-AC-01 while the repair was written; see the [journal of M7.40](2027-01-01-m7-40-values-that-go-without-a-word.md). The other findings of that night are question 193.
+
+# Two findings of T14
+
+- **A schema that `pg_dump` wrote** ([finding](../test-findings/2027-01-01-schema-file-of-pg-dump-stops-at-restrict.md)): every `pg_dump` since August 2025 writes the lines `\restrict` and `\unrestrict`, commands of `psql`, and a schema file with them stopped at a syntax error at a backslash. A schema file is read without those two lines, as a baseline always was (`withoutRestrict`, now in `core/src/text-file.ts`); they become empty lines, so every statement keeps its line. Another command of `psql` in a schema file is a problem as before.
+- **The message on an unknown function** ([finding](../test-findings/2027-01-01-message-sends-to-a-file-that-nobody-has.md)) sent the reader to `migql/functions.md`, a note of the vault that no package has. It names the page *Statements* of the manual now, under "Values and expressions". Naming the function to write in place of `left` is not built: the message has no list of such pairs.
+
+Breaks: `tools/break-series/breaks/t14-a-schema-of-pg-dump.json`, three, all noticed. The copy of a break series has no vault, so the test file of the message, which reads a note of the vault, cannot run there; the changed test was seen to fail before the message was changed.

@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: ac82f09
 spec: T14, the sample of JHipster
 severity: rough
-status: new
+status: corrected
 ---
 
 # The message on an unknown function sends the reader to `migql/functions.md`, a file of the repository of MIG-Ace

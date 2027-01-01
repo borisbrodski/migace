@@ -1,4 +1,4 @@
-import { readText } from '@openbrod/migace-core';
+import { readText, withoutRestrict } from '@openbrod/migace-core';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -68,7 +68,8 @@ export function readSchemaText(result: SchemaFolder, file: string, text: string)
     let order = result.install.length + result.objects.length + result.objects.reduce((sum, object) => sum + object.extras.length, 0) + result.extensions.length;
     let statements: Array<{ line: number, sql: string, stmt: Node }>;
     try {
-        statements = parsed(text);
+        // A schema that pg_dump wrote is a schema file but for the two commands of psql around it.
+        statements = parsed(withoutRestrict(text));
     } catch (error) {
         result.problems.push(`${file}:${(error as Error).message.replace(/^(\d+): /, '$1: PostgreSQL cannot read this file: ')}`);
         return;

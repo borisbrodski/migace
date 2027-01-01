@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: ac82f09
 spec: T14, the sample of JHipster
 severity: rough
-status: new
+status: corrected
 ---
 
 # A schema that `pg_dump` wrote is taken as it is, but for the two lines `\restrict` that every `pg_dump` of today writes

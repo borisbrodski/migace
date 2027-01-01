@@ -32,8 +32,8 @@ describe('Validation: functions', () => {
         const list = 'coalesce, count, days, length, lower, max, min, substring, sum, trim, upper';
         // M7.5-AC-10: the message names the main functions; the aliases are in the note.
         expect(parsed).toHaveDocumentIssues([
-            error(`Unknown function "now". A snippet may call: ${list}. They are described in the MigQL notes, migql/functions.md. Anything else belongs in a native part.`, 0),
-            error(`Unknown function "md5". A snippet may call: ${list}. They are described in the MigQL notes, migql/functions.md. Anything else belongs in a native part.`, 1),
+            error(`Unknown function "now". A snippet may call: ${list}. They are described on the page Statements of the manual, under Values and expressions. Anything else belongs in a native part.`, 0),
+            error(`Unknown function "md5". A snippet may call: ${list}. They are described on the page Statements of the manual, under Values and expressions. Anything else belongs in a native part.`, 1),
         ]);
     });
 

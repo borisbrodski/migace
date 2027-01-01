@@ -65,13 +65,7 @@ export function copyLine(text: string): number | undefined {
     return index < 0 ? undefined : index + 1;
 }
 
-/**
- * A dump without the lines `\\restrict` and `\\unrestrict` that pg_dump writes since PostgreSQL 17.6 and 18.0: commands of psql
- * that protect the dump while psql reads it. They become empty lines, so that every other line keeps its number.
- */
-export function withoutRestrict(text: string): string {
-    return text.replace(/^\\(?:un)?restrict \S+[ \t]*$/gm, '');
-}
+export { withoutRestrict } from '@openbrod/migace-core';
 
 /** The first command of psql in a dump, with its line: a line that starts with a backslash. */
 export function psqlCommand(text: string): { line: number, command: string } | undefined {

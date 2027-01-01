@@ -409,7 +409,7 @@ export class MigqlValidator {
         }
         if (mainFunction(call.name) === undefined) {
             accept('error', `Unknown function "${call.name}". A snippet may call: ${Object.keys(FUNCTIONS).sort().join(', ')}. ` +
-                'They are described in the MigQL notes, migql/functions.md. Anything else belongs in a native part.',
+                'They are described on the page Statements of the manual, under Values and expressions. Anything else belongs in a native part.',
             { node: call, property: 'name' });
         }
     }

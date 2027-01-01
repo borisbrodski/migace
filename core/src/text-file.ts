@@ -52,6 +52,15 @@ export function textOf(bytes: Uint8Array, file: string): string {
     return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf8').replace(/^\uFEFF/, '');
 }
 
+/**
+ * A text without the lines `\\restrict` and `\\unrestrict` that pg_dump writes since August 2025, in every version that
+ * is supported: commands of psql that protect the dump while psql reads it. They become empty lines, so that every
+ * other line keeps its number.
+ */
+export function withoutRestrict(text: string): string {
+    return text.replace(/^\\(?:un)?restrict \S+[ \t]*$/gm, '');
+}
+
 /** The text of a file. `name` is how a message names it; without it, its path. */
 export function readText(file: string, name = file): string {
     return textOf(fs.readFileSync(file), name);
