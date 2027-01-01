@@ -43,6 +43,8 @@ export function actionForStatement(statement: Statement | undefined): ActionForS
         const parameters = [
             ['name', name ?? ''], ['table', table], ['columns', list(columns)], ['references', written(rule, 'table')],
             ...(referenced.length > 0 ? [['referenced-columns', list(referenced)]] : []),
+            // What a delete of the referenced row does is a part of the key: without it the action would add another one.
+            ...(rule.onDelete ? [['on-delete', (rule.onDelete.$cstNode?.text ?? '').replace(/\s+/g, ' ').toLowerCase()]] : []),
         ];
         const onOneLine = columns.length === 1 && referenced.length <= 1;
         return {

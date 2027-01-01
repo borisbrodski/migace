@@ -59,3 +59,10 @@ Breaks: `tools/break-series/breaks/t12-parameters-and-the-first-release.json`, f
 # The Windows job once more: two tests at their limit
 
 The run of `53c4908` was red on Windows alone: `hard-cases.test.ts` and `objects-on-server.test.ts` each end a run after every statement of the bookshop's script in turn, with a new database for each, and both reached their limit of ten minutes. In the last green run the first had taken 357 seconds on Windows and 55 on Linux. The script has a few statements more since M7.39, and each is one more database. On Windows these two tests take every third statement now (`EVERY_STATEMENT` in `migql/test/server/support.ts`); Linux and macOS take each, so every statement is still cut somewhere in every run of the workflow.
+
+# Two of T13 and of the time zone, in the evening
+
+- **A time zone that the proof knows and no server** ([finding](../test-findings/2027-01-01-time-zone-that-the-server-does-not-know-is-proven.md)), about the setting `postgresql.time-zone` that was built the same day. PGlite knows 598 names, and the official images of PostgreSQL lack 113 of them, the old names that Debian keeps in a package of its own: `US/Eastern` was proven and failed at the first run. The setting refuses a second name of a zone now and says the name of today (`nameOfToday` in `cli/src/time-zone-names.ts`, 150 names from the links of the time zone database 2026f, written by a script from `tzdata.zi`; `UTC` is the one link that is taken). Not covered: a name that is new in the database and that an old server does not have yet, of which the tester found one.
+- **The quick fix for a foreign key dropped `on delete`** ([finding](../test-findings/2027-01-01-quick-fix-of-a-foreign-key-forgets-on-delete.md)). The action that the fix writes has the parameter `on-delete` now (`migql/src/actions/from-statement.ts`), and the table of the page *Actions* names the parameter, which it did not.
+
+Breaks: `tools/break-series/breaks/t13-a-zone-and-a-quick-fix.json`, three, all noticed. The two other findings are question 187.

@@ -143,6 +143,7 @@ Two statements: the constraint is added for new and changed rows, then the rows 
 | `columns` | One column, or a list: `[book_id, currency]` |
 | `references` | The table that is pointed to |
 | `referenced-columns` | Optional. Without it, the primary key of that table |
+| `on-delete` | Optional. What happens to a row when the row it points to is deleted: `cascade`, `set null`, `restrict` or `no action`. Without it, `no action` |
 
 Two statements, as for a check constraint.
 

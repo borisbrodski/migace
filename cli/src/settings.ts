@@ -1,3 +1,4 @@
+import { nameOfToday } from './time-zone-names.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Node as YamlNode } from 'yaml';
@@ -139,6 +140,11 @@ export const DEFINITIONS: Definition[] = [
         check: value => {
             if (typeof value !== 'string' || !/^[A-Za-z0-9_+/-]+$/.test(value)) {
                 throw new WrongValue(`${TIME_ZONE} takes the name of a time zone, such as UTC or Europe/Berlin.`);
+            }
+            // The database of the proof knows every second name of a zone, and many servers do not: such a project would be proven and fail at its first run.
+            const today = nameOfToday(value);
+            if (today !== undefined) {
+                throw new WrongValue(`${TIME_ZONE} takes the name that a time zone has today: ${value} is a second name of ${today}, and many servers do not have such names. Write ${today}.`);
             }
             return value;
         },

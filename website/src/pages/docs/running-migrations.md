@@ -223,6 +223,8 @@ postgresql:
   time-zone: Europe/Berlin
 ```
 
+Write the name that the zone has today, such as `America/New_York`. An old name such as `US/Eastern` is refused: the databases of `mig test` know it, and many servers do not.
+
 The script sets the zone for its session and gives the session its own zone back at its end. A run says once when the session came with another zone. The proof of `mig test` runs the same script, so it proves what a run does. If the times of a column were written in another zone than the run has, say so in the statement, such as `at time zone 'Europe/Berlin'`.
 
 ## Limits

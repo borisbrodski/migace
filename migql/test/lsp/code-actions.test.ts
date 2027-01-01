@@ -89,6 +89,11 @@ describe('Quick fix: replace a do by its action', () => {
             ['constraint-add-foreign-key: { name: fk_review_book, table: review, columns: book_id, references: book }']],
         [['do: |', '  alter table review', '  add constraint fk_review_book foreign key (book_id) references book (id)'],
             ['constraint-add-foreign-key: { name: fk_review_book, table: review, columns: book_id, references: book, referenced-columns: id }']],
+        // Found by the tester on 1 January 2027: the fix left the rule of a delete out, and called the action "the same result".
+        [['do: alter table orders add constraint orders_book_fk foreign key (book_id) references book (id) on delete cascade'],
+            ['constraint-add-foreign-key: { name: orders_book_fk, table: orders, columns: book_id, references: book, referenced-columns: id, on-delete: cascade }']],
+        [['do: alter table orders add constraint orders_book_fk foreign key (book_id) references book on delete set null'],
+            ['constraint-add-foreign-key: { name: orders_book_fk, table: orders, columns: book_id, references: book, on-delete: set null }']],
         [['do: alter table book_price add constraint fk foreign key (book_id, currency) references book_edition (book_id, currency)'],
             ['constraint-add-foreign-key:', '  name: fk', '  table: book_price', '  columns: [book_id, currency]', '  references: book_edition', '  referenced-columns: [book_id, currency]']],
         [['do: alter table book add constraint ck_book_price check (price_cents >= 0)'],

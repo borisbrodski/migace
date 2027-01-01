@@ -205,6 +205,11 @@ describe('A value of the wrong kind', () => {
         // M7.21-AC-22
         ['postgresql:\n  native-sql:\n    standard-conforming-strings: sometimes', 'migace.yaml:3: postgresql.native-sql.standard-conforming-strings takes on or off.'],
         ['postgresql:\n  native-sql: off', 'migace.yaml:2: postgresql.native-sql takes the settings below it: postgresql.native-sql.standard-conforming-strings.'],
+        // Found by the tester on 1 January 2027: the database of the proof knows every old name, and the official images of PostgreSQL do not.
+        ['postgresql:\n  time-zone: US/Eastern', 'migace.yaml:2: postgresql.time-zone takes the name that a time zone has today: US/Eastern is a second name of America/New_York, and many servers do not have such names. Write America/New_York.'],
+        ['postgresql:\n  time-zone: Asia/Calcutta', 'migace.yaml:2: postgresql.time-zone takes the name that a time zone has today: Asia/Calcutta is a second name of Asia/Kolkata, and many servers do not have such names. Write Asia/Kolkata.'],
+        ['postgresql:\n  time-zone: GMT', 'migace.yaml:2: postgresql.time-zone takes the name that a time zone has today: GMT is a second name of Etc/GMT, and many servers do not have such names. Write Etc/GMT.'],
+        ['postgresql:\n  time-zone: Berlin time', 'migace.yaml:2: postgresql.time-zone takes the name of a time zone, such as UTC or Europe/Berlin.'],
         ['schema:', 'migace.yaml:1: schema takes a folder, relative to the project folder.'],
         ['schema: { path: db }', 'migace.yaml:1: schema takes a folder, relative to the project folder.'],
         ['postgresql:\n  version: "16"', 'migace.yaml:2: postgresql.version takes a whole number, the major version of PostgreSQL in production, such as 16.'],

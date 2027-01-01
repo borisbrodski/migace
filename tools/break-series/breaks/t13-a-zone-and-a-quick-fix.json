@@ -1,0 +1,23 @@
+{
+    "command": "cd cli && npx vitest run test/settings.test.ts && cd ../migql && npx vitest run test/lsp/code-actions.test.ts",
+    "breaks": [
+        {
+            "name": "zone: a second name of a time zone is taken",
+            "file": "cli/src/settings.ts",
+            "text": "            if (today !== undefined) {\n                throw new WrongValue(`${TIME_ZONE} takes the name that a time zone has today",
+            "replacement": "            if (false) {\n                throw new WrongValue(`${TIME_ZONE} takes the name that a time zone has today"
+        },
+        {
+            "name": "zone: the message names the second name as the name of today",
+            "file": "cli/src/settings.ts",
+            "text": "and many servers do not have such names. Write ${today}.`);",
+            "replacement": "and many servers do not have such names. Write ${value}.`);"
+        },
+        {
+            "name": "quick fix: the action of a foreign key leaves the rule of a delete out",
+            "file": "migql/src/actions/from-statement.ts",
+            "text": "            ...(rule.onDelete ? [['on-delete', (rule.onDelete.$cstNode?.text ?? '').replace(/\\s+/g, ' ').toLowerCase()]] : []),\n",
+            "replacement": ""
+        }
+    ]
+}
