@@ -2,12 +2,12 @@
 
 Can a Hibernate team use this? **With the application stopped: yes, if it reads what `mig make` wrote, and one kind of change has to be watched. With rolling upgrades: for new fields, new sequences and most removals; not for a changed type, and not for a renamed table.**
 
-184 changes of entity classes, each played twice from the two sets of classes to the running application: Hibernate 7.4.18 writes both schemas, `mig make`, the answers of a developer, `mig test`, `mig release`, a database on PostgreSQL 18 with a year of rows, the upgrade, and both versions of the application that save, load, change and delete. Every value that an application wrote is compared with what each version reads afterwards, and the schema with a fresh install. All of it was played on 1 January 2027, on builds from 1be5f25 to a3dfa99. A change that broke was played again with a better answer of mine or a newer build, and the table has the last result.
+193 changes of entity classes, each played twice from the two sets of classes to the running application: Hibernate 7.4.18 writes both schemas, `mig make`, the answers of a developer, `mig test`, `mig release`, a database on PostgreSQL 18 with a year of rows, the upgrade, and both versions of the application that save, load, change and delete. Every value that an application wrote is compared with what each version reads afterwards, and the schema with a fresh install. All of it was played on 1 January 2027, on builds from 1be5f25 to a3dfa99. A change that broke was played again with a better answer of mine or a newer build, and the table has the last result.
 
 | | right | right by hand | by the change itself | finding | no way | not judged | open |
 |---|---|---|---|---|---|---|---|
-| Application stopped | 125 | 29 | 15 | 7 | 1 | 7 | 0 |
-| Rolling upgrade | 51 | 8 | 23 | 34 | 62 | 6 | 0 |
+| Application stopped | 132 | 29 | 15 | 9 | 1 | 7 | 0 |
+| Rolling upgrade | 53 | 8 | 23 | 37 | 66 | 6 | 0 |
 
 **In the afternoon of 1 January** 61 lines that had needed a hand or had a finding were played again with the application stopped, with 788737a (M7.40-AC-01 to AC-07). Eleven became right by nothing but the answers to the `todo`s, among them the two naming lines that lost every row in the morning. None became worse. The count above is made by `tests/field/first-hour/count-year.py`.
 
@@ -23,7 +23,7 @@ The table is kept current: on 1 January at one o'clock six plays went from *find
 
 1. **Repaired with the application stopped, M7.40; a rolling upgrade still cannot rename a table. What it was:** **rows are lost without a word when a name and something else change together.** A naming strategy, which is one line in the settings, drops each table with two words in its name and creates it anew, empty. No `todo`, and "Proven". The same for a renamed field that also gets longer. This is the worst of T10: [[2027-01-01-rename-with-one-more-change-is-a-drop-without-a-todo]]. A `@ManyToOne` that becomes a `@ManyToMany` loses its links in the same way: [[2027-01-01-links-are-lost-when-a-reference-becomes-many]].
 2. **Each new sequence starts at 1**, beside rows that are there already: with another name, one for each entity, from an identity, from a table of numbers. The application then fails at its first saves. All are right with one line more, and it is the same line each time: [[2026-12-31-new-sequence-starts-at-one-for-old-rows]], which has the form for rolling upgrades now.
-3. **No type can change in a rolling upgrade**, 51 of the 62 in the column *no way*, not even `varchar(50)` to `varchar(100)`. That is known and planned (M7.36). Until then it is the first thing that a team with rolling upgrades runs into: 51 of the 184 changes are changes of a type.
+3. **No type can change in a rolling upgrade**, 52 of the 66 in the column *no way*, not even `varchar(50)` to `varchar(100)`. That is known and planned (M7.36). Until then it is the first thing that a team with rolling upgrades runs into: 51 of the 184 changes are changes of a type.
 4. **A table cannot get another name in a rolling upgrade**, and the view that would bridge it is refused: [[2027-01-01-rename-that-leaves-a-view-is-refused]]. No page says it.
 5. **A new table or a removed one stops deletes of the other version** between the phases, as long as its foreign key has no `on delete`: [[2026-12-31-new-table-stops-the-deletes-of-the-old-version]], [[2027-01-01-removed-table-stops-the-deletes-of-the-new-version]]. Few rows, but an error that a user sees.
 6. **From Hibernate 6 to 7** nothing is in the way. **From 5 to 7** named sequences are fine, identities need the line of point 2, and with enums the proof stops at a row that MIG-Ace made up itself: [[2027-01-01-new-enum-check-fails-at-a-made-up-row-of-the-baseline]].
@@ -260,3 +260,25 @@ What the developer wrote is in `tests/field/first-hour/year/<name>/change.json`,
 | A field gets another name and becomes mandatory<br>`pair-renamed-and-mandatory` | 3 parts, 2 `todo` | right, 2,583 values | finding: [[2026-12-31-new-version-reads-empty-values-between-the-phases]] |
 | A field gets another name and becomes unique<br>`pair-renamed-and-unique` | 2 parts, 1 `todo` | right, 2,583 values | right, 7,824 values |
 | Fields go to a new entity and become mandatory there<br>`pair-split-and-mandatory` | 4 parts, 1 `todo` | finding: [[2026-12-31-proposed-copy-leaves-out-the-key-of-the-new-table]] | finding: [[2026-12-31-proposed-copy-leaves-out-the-key-of-the-new-table]] |
+| Two fields of one type get other names<br>`pair-two-fields-renamed` | 2 parts, 2 `todo` | right, 3,444 values | right, 10,572 values |
+| A field gets another name and an index<br>`pair-renamed-and-index` | 2 parts, 1 `todo` | right, 2,583 values | right, 7,749 values |
+| A field gets another name, and a new field of the same type takes the old one<br>`pair-renamed-and-name-used-again` | 1 part | finding: [[2027-01-01-old-name-used-again-puts-the-values-under-the-wrong-field]] | finding: [[2027-01-01-old-name-used-again-puts-the-values-under-the-wrong-field]]; two releases |
+| A field with an enum gets another name, and the enum a constant<br>`pair-enum-renamed-and-constant-added` | 3 parts, 1 `todo` | finding: [[2027-01-01-changed-check-comes-before-the-rename-of-its-column]] | finding: [[2027-01-01-what-stands-beside-a-rename-is-refused-in-a-rolling-upgrade]] |
+| A reference gets another name and becomes mandatory<br>`pair-reference-renamed-and-mandatory` | 4 parts, 2 `todo` | right, 5,143 values | finding: [[2026-12-31-renamed-reference-stops-at-the-name-of-its-key]] |
+| A field gets a longer type and becomes mandatory<br>`pair-longer-and-mandatory` | 3 parts, 1 `todo` | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
+| An entity gets another name and a new field<br>`pair-entity-renamed-and-field-added` | 4 parts, 2 `todo` | right, 2,663 values | no way: [[2027-01-01-rename-that-leaves-a-view-is-refused]], no way for a renamed table |
+| An entity gets another name and loses a field<br>`pair-entity-renamed-and-field-removed` | 4 parts, 2 `todo` | right, 2,583 values | no way: [[2027-01-01-rename-that-leaves-a-view-is-refused]], no way for a renamed table |
+| Two entities, one of which refers to the other, get other names<br>`pair-two-entities-renamed` | 8 parts, 5 `todo` | right, 5,143 values | no way: [[2027-01-01-rename-that-leaves-a-view-is-refused]], no way for a renamed table |
+
+What else can be new on a column that gets another name in the same commit: 27 kinds, `tests/field/make/on-renamed.mjs`. With the application stopped three were in the wrong order, all three [a check that changes](2027-01-01-changed-check-comes-before-the-rename-of-its-column.md), and one failed at a made-up row of the baseline. In a rolling upgrade [five have to be written differently](2027-01-01-what-stands-beside-a-rename-is-refused-in-a-rolling-upgrade.md).
+
+## Two changes of one column in two releases, taken in one upgrade
+
+Every pair of 13 changes, from a bare column and from one with a default, a check and a unique constraint: 146 chains, `tests/field/stories/chains.mjs`, PostgreSQL 18. 1.0.0 goes to 1.2.0 at once.
+
+| | Right | Refused by the build | Red in the proof | Proven, and wrong |
+|---|---|---|---|---|
+| Application stopped | 146 | 0 | 0 | **0** |
+| Rolling upgrade | 87 | 4 | 55 | **0** |
+
+With the application stopped the jump left the same rows and the same schema as the two steps, each time. In a rolling upgrade both versions wrote between the phases. Of the 55 that were red, 32 have a longer type, and the others meet [the order of a jump](2027-01-01-jump-over-two-releases-has-an-order-that-no-page-tells.md) or drop a mandatory column. I played the 55 on a server all the same: 46 came out right there, 9 wrong, so for these 9 the proof was the only warning.

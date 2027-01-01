@@ -36,12 +36,14 @@ No value is lost. They are all in `note`, which the new version takes for the te
 
 ## How often
 
-Every time. The same holds for two fields of one type that change their names with each other: the schema is the same then, and `mig make` finds nothing at all. I did not play that one; it follows from there being no difference.
+Every time. The same holds for two fields of one type that change their names with each other: the schema is the same then, so `mig make` has nothing to find. I did not play that with Hibernate.
+
+**Written by hand it is right with the application stopped,** played with the runner on PostgreSQL 18: `column-rename` from `note` to `internal_note` and then the new column `note`; and for two exchanged names three renames over a third name. In a rolling upgrade `mig test` and the build refuse both, with a message: `column "note" of relation "customer" already exists`, because the old column stays until `finish`.
 
 ## What I think the cause is
 
-`mig make` compares two schemas, and the meaning of a column is not in them. So this is a limit and no mistake. *Generated snippets* lists what is asked about, and a reader may take from it that every renamed field is. One sentence would do: where a new field takes the old name in the same release, write the rename by hand, or do it in two releases.
+`mig make` compares two schemas, and the meaning of a column is not in them. So this is a limit and no mistake. *Generated snippets* lists what is asked about, and a reader may take from it that every renamed field is. One sentence would do: where a new field takes the old name in the same release, write the rename by hand.
 
 ## The scenario as data
 
-`WAY=plain node tests/field/first-hour/year.mjs pair-renamed-and-name-used-again`
+`WAY=plain node tests/field/first-hour/year.mjs pair-renamed-and-name-used-again`; by hand `node tests/field/stories/old-name-again.mjs`
