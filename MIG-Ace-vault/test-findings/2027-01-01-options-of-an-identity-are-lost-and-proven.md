@@ -41,3 +41,9 @@ Every time.
 ## The scenario as data
 
 `node tests/field/odd/odd.mjs 'small: a new table with an identity' 'an identity that is always'`
+
+**Tried again on e51fd6d, 2027-01-01:** right. `tests/field/make/identity-options.mjs`, 18 plays on PostgreSQL 15 and 18, each with an upgraded database beside a new one: start, increment, both bounds, a sequence that counts downwards, `cycle` and `cache`, on a new table, on a new column of a table with rows, on a key that becomes an identity, changed, and taken away. All options are equal in `pg_sequences`, and the next three numbers are those of the new database, or go on behind the rows. An increment that changes from 1 to 50 goes on at 53, 103, 153.
+
+The old rows under a new column with `start with 100 increment by 5` have 100, 105, 110 now. In a project with rolling upgrades the same, and the identity that goes is refused there, rightly: the running application needs it.
+
+The name of the sequence is left out still: [[2027-01-01-name-of-the-sequence-of-an-identity-is-lost-and-proven]].

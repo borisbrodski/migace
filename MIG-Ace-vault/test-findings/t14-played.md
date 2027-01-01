@@ -75,9 +75,9 @@ To play it again: `sh tests/field/ports/jhipster/build.sh <folder>`, then `state
 
 ## Keycloak
 
-The first of the middle size: Keycloak 20.0.5 (March 2023) to 26.8.4 (source 25276df), ten official images, MIG-Ace eab04e0. 90 tables at the start, 99 at the end. The server makes its schema with Liquibase, 18 files of changes in this stretch, and a good part of the moves of data is Java code in them. `states.mjs` lets each image build an empty database and takes `pg_dump --schema-only`; 22.0.5 has the schema of 21.1.2, so there are nine releases and eight steps.
+The first of the middle size: Keycloak 20.0.5 (March 2023) to 26.8.4 (source 25276df), ten official images, MIG-Ace eab04e0. 90 tables at the start, 99 at the end. The server makes its schema with Liquibase, 17 files of changes in this stretch, and a good part of the moves of data is Java code in them. `states.mjs` lets each image build an empty database and takes `pg_dump --schema-only`; 22.0.5 has the schema of 21.1.2, so there are nine releases and eight steps.
 
-**The baseline has the rows of the application.** `fill.mjs` starts 20.0.5 on an empty database and makes a realm through the admin API: 120 users, clients with OpenID Connect and SAML, roles, groups, a provider, rules, 396 admin events. That are 2,558 rows in 50 tables, and `real-baseline.mjs` makes the baseline of them. It was needed at the first step: three columns go from text to `smallint`, Keycloak writes `'0'` and `'1'` there, and a made-up text is no number.
+**The baseline has the rows of the application.** `fill.mjs` starts 20.0.5 on an empty database and makes a realm through the admin API: 120 users, clients with OpenID Connect and SAML, roles, groups, a provider, rules, 396 admin events. That are 2,558 rows in 51 tables, and `real-baseline.mjs` makes the baseline of them. It was needed at the first step: three columns go from text to `smallint`, Keycloak writes `'0'` and `'1'` there, and a made-up text is no number.
 
 **The history:** 173 parts from `mig make`, 9 to 14 seconds for a `mig test` at the end.
 
