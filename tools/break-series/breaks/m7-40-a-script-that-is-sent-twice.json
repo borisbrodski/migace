@@ -1,0 +1,17 @@
+{
+    "command": "cd migql && npx vitest run test/script/behaviour.test.ts test/script/archive.test.ts",
+    "breaks": [
+        {
+            "name": "twice: a snippet is skipped only where this run left a part out",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "and r.state = 'skipped' and (r.run_id = v_run\n            or not exists (",
+            "replacement": "and r.state = 'skipped' and (r.run_id = v_run\n            or false and not exists ("
+        },
+        {
+            "name": "twice: a part that ran after it was left out still makes its snippet skipped",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            or not exists (select 1 from ${t('part_run')} later where later.snippet_uid = r.snippet_uid and later.part = r.part and later.id > r.id))) then 'skipped'",
+            "replacement": "            or true)) then 'skipped'"
+        }
+    ]
+}

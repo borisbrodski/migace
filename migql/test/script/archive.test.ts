@@ -49,6 +49,21 @@ describe('A script of a project with archived snippets', () => {
         expect(await rows("select event, message from mig_log where event in ('failed', 'refused')")).toEqual([{ event: 'refused', message: error }]);
     });
 
+    // M7.40-AC-10: the tester's story of 1 January 2027. A part of the old snippet is left out by its condition; the script of that
+    // release is sent twice, as psql does without asking; then the snippet is archived, and the next release found the database too old.
+    test('runs on a database that got the script of the release before twice, where a part of the archived snippet was left out by its condition', async () => {
+        await bookshop();
+        const before = writeScript(await planOf(projectWith({ '20250301-0900-old': [...OLD['20250301-0900-old'],
+            '  - odd-names:', "      when: exists (select 1 from customer where name = 'odd')", "      do: update customer set name = 'even' where name = 'odd'"] })));
+        await run(before);
+        await run(before);
+        expect(await rows("select state from mig_snippet where uid = 'UID1'")).toEqual([{ state: 'skipped' }]);
+
+        await run(writeScript({ ...await planOf(projectWith(NEW)), archived: [{ uid: 'UID1', name: '20250301-0900-old' }] }));
+
+        expect(await columns()).toEqual(['a', 'b']);
+    });
+
     // M7.32-AC-01: the refusal wrote "failed" under the key run, and the installed application could not start any more.
     test('a refusal because the database is too old leaves the meta table as it was, and the run has the outcome refused, not failed', async () => {
         await bookshop();

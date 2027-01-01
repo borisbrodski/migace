@@ -813,6 +813,73 @@ describe('Conditions', () => {
         expect(await rows("select outcome from mig_run order by id desc limit 1")).toEqual([{ outcome: 'nothing to do' }]);
     });
 
+    // M7.40-AC-10: found by the tester on 1 January 2027. The second run took back that the snippet was complete, and after the next
+    // archive the database was too old for every later release.
+    test('a second run of the same script leaves the snippet as the first decision left it: skipped, not pending', async () => {
+        const script = await scriptWith({ '20260302-0900-a': COPY });
+        await bookshop(CUSTOMERS);
+        await run(script);
+        expect(await rows('select state from mig_snippet')).toEqual([{ state: 'skipped' }]);
+
+        await run(script);
+
+        expect(await rows('select state from mig_snippet')).toEqual([{ state: 'skipped' }]);
+    });
+
+    test('a part that ran after it had been left out no longer makes its snippet skipped: with a part that is still to run, the snippet is pending', async () => {
+        await bookshop(CUSTOMERS);
+        const before = await scriptWith({ '20260301-0900-r': ['parts:', '  - p:', '      do: alter table customer add column r integer'] }, { ha: true });
+        await run(before);
+        const script = await scriptWith({ '20260301-0900-r': ['parts:', '  - p:', '      do: alter table customer add column r integer'],
+            '20260302-0900-a': [...COPY, '  - later:', '      do: alter table customer drop column r', '      phase: finish'] }, { ha: true, compatible: [fingerprintOf(before)!] });
+        const state = async () => (await rows("select state from mig_snippet where name = '20260302-0900-a'"))[0].state;
+        await run(script, { schema: schema(), phase: 'start' });
+        expect(await state()).toBe('skipped');
+        await exec("alter table customer add column legacy_mail varchar(255) default 'old@example.org'");
+
+        await run(script, { schema: schema(), phase: 'start', decide_again: 'yes' });
+
+        expect(await states()).toContain('copy 1/1 done');
+        expect(await state()).toBe('pending');
+    });
+
+    describe('A second run of the same script changes no state of a snippet', () => {
+        const RETIRED = ['retired: The column was a bad idea.', 'parts:', '  - p:', '      do: alter table customer add column r integer'];
+        const FAILS = ['parts:', '  - p:', '      do: alter table customer add column a integer', '  - again:', '      do: alter table customer add column a integer'];
+        const snippets = () => rows('select name, state from mig_snippet order by name');
+        const SNIPPETS: Array<[state: string, snippet: string[], parameters?: Record<string, string>]> = [
+            ['done', ['parts:', '  - p:', '      do: alter table customer add column a integer']],
+            ['skipped', COPY],
+            ['retired', RETIRED],
+            ['failed', FAILS],
+        ];
+        const KINDS: Array<[kind: string, parameters: Record<string, string>]> = [['the same script again', {}], ['with decide_again', { decide_again: 'yes' }], ['a dry run', { dry_run: 'yes' }]];
+
+        for (const [state, snippet] of SNIPPETS) {
+            test.each(KINDS)(`a snippet that is ${state}: %s`, async (_, parameters) => {
+                const script = await scriptWith({ '20260302-0900-a': snippet });
+                await bookshop(CUSTOMERS);
+                await (state === 'failed' ? runFailing(script) : run(script));
+                expect(await snippets()).toEqual([{ name: '20260302-0900-a', state }]);
+
+                await (state === 'failed' && parameters.dry_run === undefined ? runFailing(script, { schema: schema(), ...parameters }) : run(script, { schema: schema(), ...parameters }));
+
+                expect(await snippets()).toEqual([{ name: '20260302-0900-a', state }]);
+            });
+        }
+
+        test.each(KINDS)('a snippet that came with the install: %s', async (_, parameters) => {
+            const script = await scriptWith({ '20260302-0900-a': COPY });
+            await bare();
+            await run(script);
+            expect(await snippets()).toEqual([{ name: '20260302-0900-a', state: 'included' }]);
+
+            await run(script, { schema: schema(), ...parameters });
+
+            expect(await snippets()).toEqual([{ name: '20260302-0900-a', state: 'included' }]);
+        });
+    });
+
     // M7.28-AC-08
     test('a script with another fingerprint decides the condition again, and runs the part when the condition has become true', async () => {
         await leftOutAndNowTrue(await scriptWith({ '20260302-0900-a': COPY }));

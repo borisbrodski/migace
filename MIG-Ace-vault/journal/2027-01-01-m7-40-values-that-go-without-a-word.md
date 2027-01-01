@@ -112,3 +112,19 @@ Breaks: `tools/break-series/breaks/m7-40-a-copy-while-the-application-deletes.js
 **A baseline that exists** has the number 1 in its `oid` columns, as `mig baseline` wrote it before. The conversion stops there with "large object 1 does not exist", which the `todo` names; such a baseline is made again or gets a row of its own.
 
 Page: *Generated snippets* has the row of the `todo`. Breaks: `tools/break-series/breaks/m7-40-a-large-object.json`, eight, all noticed.
+
+## Part four: a script that is sent twice (AC-10, in work)
+
+[Finding](../test-findings/2027-01-01-script-sent-twice-locks-out-of-the-release-after-an-archive.md): a snippet has a part that its condition leaves out. The script runs, and then once more, which `psql` does without asking: the second run took back that the snippet was complete, from `skipped` to `pending`. After the next `mig archive` the database was "too old" for every later release.
+
+**The cause** is as the tester thought. At the end of a snippet the script called it `skipped` where *this run* had left a part out (`migace_snippet` in `databases/postgresql/src/script.ts`). A part whose condition was decided by an earlier run of the same script records nothing in a later one (M7.28, part four), so the second run found no such row and wrote `pending`.
+
+**The repair:** a snippet is `skipped` where this run left a part out, or where the newest row of one of its parts says `skipped`, whoever wrote it. A part that ran after it had been left out no longer counts: with another part still to run, the snippet is `pending`, which a test holds with a rolling upgrade.
+
+**The tests** (`migql/test/script/behaviour.test.ts`): for a snippet that is done, skipped, retired, failed and one that came with the install, a second run of the same script, one with `decide_again` and a dry run change no state of a snippet. And the tester's story in `archive.test.ts`: the script of the release before twice, then the release that has the snippet archived, which runs.
+
+**The text of the script changed,** so the expected files of the bookshop, its release files, those of the sample and the fingerprint in `tools/fingerprint/` are written again.
+
+**Still to do of AC-10:** the story as a scenario of `tests/mistakes/`, whose form has no archive and no second run of a script yet, and the second run by `psql` in `migql/test/server/psql.test.ts`. AC-11 is not begun.
+
+Breaks: `tools/break-series/breaks/m7-40-a-script-that-is-sent-twice.json`.

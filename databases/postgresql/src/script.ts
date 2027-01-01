@@ -2130,7 +2130,10 @@ begin
         when p_retired is not null then 'retired'
         when exists (select 1 from ${t('part_run')} r where r.run_id = v_run and r.snippet_uid = p_uid and r.state = 'failed') then 'failed'
         when not exists (select 1 from unnest(p_parts) as part where not pg_temp.migace_ran(p_uid, string_to_array(part, ' '))) then 'done'
-        when exists (select 1 from ${t('part_run')} r where r.run_id = v_run and r.snippet_uid = p_uid and r.state = 'skipped') then 'skipped'
+        -- Left out in this run, or left out by the run that decided it: a part whose condition was decided before records
+        -- nothing in a later run of the same script, and the snippet stays what that decision made it.
+        when exists (select 1 from ${t('part_run')} r where r.snippet_uid = p_uid and r.state = 'skipped' and (r.run_id = v_run
+            or not exists (select 1 from ${t('part_run')} later where later.snippet_uid = r.snippet_uid and later.part = r.part and later.id > r.id))) then 'skipped'
         else 'pending'
     end;
     insert into ${t('snippet')} (uid, name, state, updated_at) values (p_uid, p_name, v_state, clock_timestamp())

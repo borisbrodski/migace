@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:962fb7f91a87d0bff7df1cee868d9252a0507624a275b0bf54d1f1348468b650
+-- @migace fingerprint s1:cc3f76d40586e58f7a158f17526d151c844ea5fbddd8172d78898f58a8a220dc
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -1338,7 +1338,10 @@ begin
         when p_retired is not null then 'retired'
         when exists (select 1 from @migace_schema@.mig_part_run r where r.run_id = v_run and r.snippet_uid = p_uid and r.state = 'failed') then 'failed'
         when not exists (select 1 from unnest(p_parts) as part where not pg_temp.migace_ran(p_uid, string_to_array(part, ' '))) then 'done'
-        when exists (select 1 from @migace_schema@.mig_part_run r where r.run_id = v_run and r.snippet_uid = p_uid and r.state = 'skipped') then 'skipped'
+        -- Left out in this run, or left out by the run that decided it: a part whose condition was decided before records
+        -- nothing in a later run of the same script, and the snippet stays what that decision made it.
+        when exists (select 1 from @migace_schema@.mig_part_run r where r.snippet_uid = p_uid and r.state = 'skipped' and (r.run_id = v_run
+            or not exists (select 1 from @migace_schema@.mig_part_run later where later.snippet_uid = r.snippet_uid and later.part = r.part and later.id > r.id))) then 'skipped'
         else 'pending'
     end;
     insert into @migace_schema@.mig_snippet (uid, name, state, updated_at) values (p_uid, p_name, v_state, clock_timestamp())
