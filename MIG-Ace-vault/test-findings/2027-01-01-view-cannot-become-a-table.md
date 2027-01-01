@@ -55,3 +55,5 @@ create table customer (id bigint primary key, name varchar(50) not null);
 ```
 
 The other direction works: a table that goes, with a view of its name that comes, is proven. But see [[2027-01-01-rename-that-leaves-a-view-is-refused]].
+
+**Tried again on 42e6958, 2027-01-01:** right in the scenario, in one release and in two, and for a customer who goes from 1.0.0 to 1.2.0 at once. Right too: another view over it that goes or stays, a trigger on it with its function, a materialized view, a view that gets another name while the table takes the old one, and a part that copies the rows of the view into the table. `tests/field/make/view-to-table.mjs`, ten plays, two not right, each with a cause of its own: a function that returns the rows of the view, [[2027-01-01-function-that-returns-a-view-blocks-every-change-of-it]], and the table that becomes a view again, see the last lines of [[2027-01-01-rename-that-leaves-a-view-is-refused]].

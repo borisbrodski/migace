@@ -39,3 +39,5 @@ The checksum that decides whether a view is replaced is made from `create view` 
 ## The scenario as data
 
 `node tests/field/odd/odd.mjs 'small: a comment of a view'`
+
+**Tried again on 42e6958, 2027-01-01:** right. A new, a changed and a removed comment reaches an old view, and so does one of a trigger; new and changed ones reach a function and a procedure. An upgraded customer has the comments of a new one each time. What is left is a comment that is taken away from a function: [[2027-01-01-comment-taken-from-a-function-stays]].

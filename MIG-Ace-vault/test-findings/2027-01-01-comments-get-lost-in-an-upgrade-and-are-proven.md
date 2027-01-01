@@ -59,3 +59,4 @@ Red, and so not silent: a view, a function, a procedure, a trigger that are ther
 | `comment on constraint ck_isbn on domain isbn13` | the upgraded database keeps what it had, "Proven"; with a new domain too |
 | `comment on schema public` | the same |
 
+**Played again on 42e6958, 2027-01-01:** the comments of view columns, triggers, functions and procedures are right now, but for one that is taken away from a function, [[2027-01-01-comment-taken-from-a-function-stays]]. Still proven and different: the comment of a constraint of a domain, new, changed and taken away.

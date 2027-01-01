@@ -52,3 +52,5 @@ The check looks a name up among the views of the new `schema/` and does not ask 
 ## The scenario as data
 
 The three statements above. The rolling upgrade: `tests/field/first-hour/year/entity-renamed/`.
+
+**Played again on 42e6958, 2027-01-01, in another shape:** the same check refuses a snippet that is released already. 1.1.0 creates the table `customer`, in 1.2.0 it becomes a view. `mig make` stops at the snippet of 1.1.0, `create table customer`, with "uses the view customer of schema/", and a released snippet is not to be changed. A table that stands in the baseline can become a view, that is proven.
