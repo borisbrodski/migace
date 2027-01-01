@@ -1,5 +1,10 @@
 export * from './schema/model.js';
 export { canonicalForm, fingerprint } from './schema/canonical.js';
+export {
+    DESCRIBED_KINDS, DESCRIPTION_FORMAT, describeSchema, descriptionText, oneSpaceOutsideTexts,
+    type DescribedCheck, type DescribedColumn, type DescribedDomain, type DescribedExpression, type DescribedForeignKey, type DescribedIndex, type DescribedIndexColumn, type DescribedKey, type DescribedSequence,
+    type DescribedTable, type SchemaDescription,
+} from './schema/description.js';
 export { compare, differencesText, namesThatDifferOnlyInCase, type Difference, type NamesInAnotherCase } from './schema/compare.js';
 export { checksToAsk, stillWorks, type CheckToAsk, type Incompatibility, type Side, type StillWorksOptions } from './schema/still-works.js';
 export { closeNames, type SchemaNames, type SchemaObjects } from './schema/names.js';

@@ -1490,6 +1490,13 @@ describe('Former names in the ledger', () => {
             ]);
         });
 
+        test('only a part that ran is named: one that its condition left out under another name is not', async () => {
+            await bookshop();
+            await run(await scriptWith({ '20260302-0900-a': ['parts:', '  - link-staus:', '      when: column customer.no_such exists', '      do: alter table customer add column a integer'] }));
+
+            expect(await run(await scriptWith({ '20260302-0900-a': ['parts:', ...NEW_NAME] }))).toEqual(['20260302-0900-a, part link-status: done', 'Done: 1 step ran.']);
+        });
+
         test('a dry run says the same: the line, and that the part would run', async () => {
             await bookshop();
             await run(await scriptWith(OLD));

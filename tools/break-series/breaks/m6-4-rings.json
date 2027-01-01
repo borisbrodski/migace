@@ -243,11 +243,11 @@
       "command": "cd cli && npx vitest run test/baseline-command"
     },
     {
-      "name": "baseline-command 2: (error.row ?? current)?.table",
-      "file": "cli/src/baseline-command.ts",
-      "text": "(error.row ?? current)?.table",
-      "replacement": "current?.table",
-      "command": "cd cli && npx vitest run test/baseline-command"
+      "name": "baseline rows: a reference that could not be set names no table",
+      "file": "cli/src/baseline-rows.ts",
+      "text": "note(error.row?.table ?? 'a ring of tables',",
+      "replacement": "note('a ring of tables',",
+      "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/baseline-command"
     },
     {
       "name": "make-command 1: if ('ring' in order && order.ring.tables",

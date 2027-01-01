@@ -1,8 +1,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { type Database, type DatabaseProvider, ringText, type Table } from '@openbrod/migace-core';
-import { computedColumns, readModel, rowWriter, RowRefused, type RowRequest, type RowWriter, runOn, writeScript } from '@openbrod/migace-postgresql';
+import { computedColumns, readModel, rowWriter, RowRefused, type RowWriter, runOn, writeScript } from '@openbrod/migace-postgresql';
 import { type Command, EXIT, type Invocation } from './command.js';
+import { insertGeneratedRows, notMadeText, RowsFileRefused, rowsOfFile } from './baseline-rows.js';
 import { generatedRows } from './generated-rows.js';
 import { count, expectedSchema, failureText, planOf, slashes, writeFile } from './compile-command.js';
 import { UsageError } from './errors.js';
@@ -32,6 +33,7 @@ export function baselineCommand(databases: DatabaseProvider): Command {
             { name: 'replace', description: 'Makes a baseline again whose name exists already.' },
             { name: 'no-llm', description: 'Makes the baseline without an LLM, also when llm.endpoint is set.' },
             { name: 'llm-rows', value: 'number', description: 'The number of rows per table that the LLM writes; default 5, at most 100.' },
+            { name: 'rows', value: 'file', description: 'A file of rows for the tables whose rows cannot be generated: the key testdata with entries as a snippet has them.' },
             { name: 'release', value: 'release', description: 'Moves the baseline to a release: migrates the baseline that exists with the snippets as the release files have them, and saves the dump with the views and functions of the release.' },
             { name: 'at', value: 'revision', description: 'Moves the baseline: migrates the baseline that exists with the project as it was at this git revision, proves it, and saves the dump.' },
             { name: 'from', value: 'baseline', description: 'With --release or --at: the baseline to start from, where the project has several.' },
@@ -65,6 +67,10 @@ export function baselineCommand(databases: DatabaseProvider): Command {
                 throw new UsageError(`--keep, --from and --${ACCEPT_UNSETTLED.name} belong to --release <release> or --at <revision>, which move the baseline.`);
             }
             const llm = languageModel(project, invocation);
+            const rowsFile = invocation.options.get('rows') as string | undefined;
+            if (rowsFile !== undefined && !fs.existsSync(path.resolve(invocation.environment.cwd, rowsFile))) {
+                throw new UsageError(`the file of rows ${rowsFile} does not exist.`);
+            }
             const plan = await planOf(project, invocation, paint);
             if (!plan) {
                 return EXIT.problem;
@@ -97,12 +103,22 @@ export function baselineCommand(databases: DatabaseProvider): Command {
                 const writer = rowWriter(database, schema);
                 const computed = await computedColumns(database, schema);
                 const summary: string[] = [];
-                let rows = generated.rows.length;
                 let llmFailure: string | undefined;
                 const context = contextBuilder(project.settings.get<number>('llm.context-length'), text => invocation.environment.stderr.write(`warning: ${text}.\n`));
-                let current: RowRequest | undefined;
+                // The rows of the author first: a generated row can refer to them.
+                let given;
                 try {
-                    for (const row of generated.rows) {
+                    given = rowsFile === undefined ? [] : await rowsOfFile(path.resolve(invocation.environment.cwd, rowsFile), rowsFile);
+                } catch (error) {
+                    if (!(error instanceof RowsFileRefused)) {
+                        throw error;
+                    }
+                    invocation.environment.stderr.write(`${error.lines.join('\n')}\n`);
+                    return EXIT.problem;
+                }
+                let current = given[0];
+                try {
+                    for (const row of given) {
                         current = row;
                         await writer.insert(row);
                     }
@@ -111,8 +127,15 @@ export function baselineCommand(databases: DatabaseProvider): Command {
                     if (!(error instanceof RowRefused)) {
                         throw error;
                     }
-                    invocation.environment.stderr.write(`mig baseline: a row of ${(error.row ?? current)?.table} cannot be inserted: ${error.message}\n${error.hint ? `${error.hint}\n` : ''}`);
+                    const row = given.find(each => each === error.row) ?? current;
+                    invocation.environment.stderr.write(`${row.file}:${row.line}: the row of ${row.table} cannot be inserted: ${error.message}\n`);
                     return EXIT.problem;
+                }
+                const made = await insertGeneratedRows(generated.rows, model, writer);
+                let rows = given.length + made.inserted;
+                const notMade = made.notMade.filter(each => !given.some(row => row.table === each.table));
+                if (given.length > 0) {
+                    summary.push(`  ${count(given.length, 'row')} of ${rowsFile}`);
                 }
                 for (const table of generated.tables) {
                     if (llm && !llmFailure && plainColumns(table, computed).length > 0) {
@@ -134,6 +157,7 @@ export function baselineCommand(databases: DatabaseProvider): Command {
                 fs.rmSync(folder, { recursive: true, force: true });
                 writeFile(file, await database.dump());
                 const names = generated.tables.map(table => table.name).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+                invocation.environment.stderr.write(notMadeText(notMade, name).map(line => `${line}\n`).join(''));
                 invocation.environment.stdout.write([
                     `wrote ${slashes(path.relative(project.settings.folder, file))}`,
                     `  ${count(names.length, 'table')}, ${count(rows, 'row')}: ${names.join(', ')}`,

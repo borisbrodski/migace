@@ -101,6 +101,31 @@ baselines/1.0.0/1.0.0.sql
 
 The first baseline of a project is made by `mig baseline <name>`: an install of the schema of now, with rows. Add a real, anonymised dump where the shape of real data matters.
 
+### Rows that `mig baseline` cannot make
+
+`mig baseline` gives every table a row with a value in every column, and a second one with the optional columns empty. A generated value has to pass the checks of the table. MIG-Ace reads the simple ones, as [`mig make`](/docs/test-data/) does for a test row: a list of values, as Hibernate writes it for an enum (`check (place in ('HALL','CELLAR'))`), a range (`check (stars between 1 and 5)`), a comparison with a constant (`check (price_cents >= 0)`).
+
+A check that compares two columns, or that calls a function, is beyond that. The command does not stop there. It writes the baseline with the rows that it could make and names the others, each with its table and its reason:
+
+```text
+mig baseline: rows could not be made for 2 tables. The baseline is written with the other rows.
+  room: the check room_code_check, ((code)::text = upper((code)::text)), refuses a generated value of code
+  seat: the table room has no row for the column room_id
+Give these rows in a file, in the form of the entries of testdata, and make the baseline again: mig baseline 1.0.0 --replace --rows <file>
+```
+
+The file has the key `testdata` with entries as a [snippet](/docs/test-data/) has them:
+
+```yaml
+testdata:
+  - table: room
+    as: hall
+    fill: all
+    row: { code: 'HALL' }
+```
+
+Its rows are inserted first, so a generated row of another table can refer to them: here `seat` gets its row once `room` has one. A row of the file that the database refuses ends the command, with the line of the entry.
+
 ### The newest release is a start too
 
 A baseline is old on purpose, so it can be older than a view or a procedure that every database of today has. The proof from the baseline never meets such an object. A procedure of release 1.2.1 that uses a column, and a new snippet that changes the type of that column, would meet for the first time at a customer.

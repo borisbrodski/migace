@@ -93,6 +93,7 @@ Makes a [baseline](/docs/proof-loop/#baselines-where-the-migration-starts): a du
 | `--accept-unsettled` | With `--release` or `--at`: writes the baseline although it is [not at a settled state](/docs/proof-loop/#a-baseline-is-a-settled-state). |
 | `--replace` | Makes a baseline again whose name exists already. |
 | `--no-llm`, `--llm-rows <n>` | For a first baseline: whether an [LLM](/docs/configuration/) adds realistic rows, and how many per table. |
+| `--rows <file>` | For a first baseline: a file of rows for the tables whose rows cannot be generated, with the key `testdata` and entries as a snippet has them. See [Rows that `mig baseline` cannot make](/docs/proof-loop/#rows-that-mig-baseline-cannot-make). |
 
 ## `mig compile`
 

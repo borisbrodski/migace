@@ -51,7 +51,10 @@ bookshop/
     102-indexes.sql      written by hand
   migrations/          one file per change
   releases/            one file per release
+  baselines/           the databases that the proof starts from
 ```
+
+A project that starts with MIG-Ace today makes its first [baseline](/docs/proof-loop/#baselines-where-the-migration-starts) once, with `mig baseline 1.0.0`: an install of `schema/` as it is, with rows in every table. The rows pass the checks that MIG-Ace can read, such as the list of values that Hibernate writes for an enum. Where a check asks for more, the command says which rows it could not make and takes them from a file of yours, with `--rows`; see [Rows that `mig baseline` cannot make](/docs/proof-loop/#rows-that-mig-baseline-cannot-make).
 
 ## Step 1: change the entity
 

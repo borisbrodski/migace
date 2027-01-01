@@ -253,6 +253,11 @@ describe('The parts of constraints and indexes', () => {
             { native: 'alter table review add constraint ck_owner check (owner = CURRENT_USER)' }]]);
         expect(await body({ kind: 'add-check', table: 'review', check: { name: 'ck_state', expression: "((state)::text = ANY ((ARRAY['NEW'::character varying, 'OLD'::character varying])::text[]))" } }))
             .toEqual([['review-add-ck-state', { action: 'constraint-add-check', parameters: [['name', 'ck_state'], ['table', 'review'], ['check', "(state IN ('NEW', 'OLD'))"]] }]]);
+        // M7.34-AC-03: the same list as the reader gives it, in the form that it has after a dump and a load, each value with the cast.
+        expect(await body({ kind: 'add-check', table: 'review', check: { name: 'ck_state', expression: "((state)::text = ANY (ARRAY[('NEW'::character varying)::text, ('it''s'::character varying)::text]))" } }))
+            .toEqual([['review-add-ck-state', { action: 'constraint-add-check', parameters: [['name', 'ck_state'], ['table', 'review'], ['check', "(state IN ('NEW', 'it''s'))"]] }]]);
+        expect(await body({ kind: 'add-check', table: 'review', check: { name: 'ck_state', expression: "((state)::text <> ALL (ARRAY[('OLD'::character varying)::text]))" } }))
+            .toEqual([['review-add-ck-state', { action: 'constraint-add-check', parameters: [['name', 'ck_state'], ['table', 'review'], ['check', "(state NOT IN ('OLD'))"]] }]]);
         expect(await body({ kind: 'add-check', table: 'review', check: { name: 'ck_state', expression: "(((state)::text = ANY ((ARRAY['NEW'::character varying])::text[])) OR (lower((state)::text) = 'x'::text))" } }))
             .toEqual([['review-add-ck-state', { native: "alter table review add constraint ck_state check ((state IN ('NEW'::character varying)) OR (lower((state)::text) = 'x'::text))" }]]);
         expect(await body({ kind: 'add-foreign-key', table: 'review', foreignKey: { ...REVIEW.foreignKeys[0], targetColumns: ['isbn'], onDelete: 'no action' } })).toEqual([['review-add-fk-review-book',

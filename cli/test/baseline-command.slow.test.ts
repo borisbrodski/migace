@@ -130,14 +130,16 @@ describe('The rows of a baseline', () => {
         expect(keysOf('customer')).toEqual(expect.arrayContaining(keysOf('customer_profile')));
     });
 
-    test('a row that a check constraint refuses ends the command with exit code 1 and the hint', async () => {
-        const folder = folderWith({ 'migace.yaml': '', 'migrations/x.txt': '', 'schema/10-tables.sql': 'create table review (id bigint primary key, stars integer not null check (stars > 3));\n' });
+    // M7.34-AC-01: mig baseline reads a simple check as mig make does.
+    test('a row passes a check that compares a column with a constant, a range and a list of values', async () => {
+        const folder = folderWith({ 'migace.yaml': '', 'migrations/x.txt': '',
+            'schema/10-tables.sql': "create table review (id bigint primary key, stars integer not null check (stars > 3), weight integer not null check (weight between 10 and 20), kind varchar(10) not null check (kind in ('SHORT', 'LONG')));\n" });
 
-        const { code, stderr } = await mig(['baseline', 'b'], { cwd: folder });
+        const { code, stderr, stdout } = await mig(['baseline', 'b'], { cwd: folder });
 
-        expect(code).toBe(1);
-        expect(stderr).toContain('mig baseline: a row of review cannot be inserted: new row for relation "review" violates check constraint "review_stars_check"\n' +
-            'The check constraint review_stars_check refused the generated value of stars: give this column a value in the entry.\n');
+        expect([code, stderr]).toEqual([0, '']);
+        expect(stdout).toMatch(/^ {2}1 table, 1 row: review$/m);
+        expect(fs.readFileSync(path.join(folder, 'baselines/b/b.sql'), 'utf8')).toMatch(/^INSERT INTO public\.review VALUES \(\d+, 4, 10, 'SHORT'\);$/m);
     });
 
     test('a project with a problem, or with a file of schema/ that fails, ends with exit code 1 and writes nothing', async () => {
@@ -173,14 +175,18 @@ describe('The rows of a baseline', () => {
         expect(steps((await mig(['test'], { cwd: folder })).stdout).at(-1)).toBe('Proven with 1 baseline.');
     });
 
-    test('that cannot get its reference, because a check refuses it, ends the command with exit code 1', async () => {
+    // M7.34-AC-02: a row that cannot be made is named, and the baseline is written with the others.
+    test('that cannot get its reference, because a check refuses it, is left out and named', async () => {
         const folder = folderWith({ 'migace.yaml': '', 'migrations/x.txt': '',
             'schema/10-tables.sql': 'create table category (id bigint primary key, parent_id bigint references category, constraint ck_top check (parent_id is null)); create table wishlist (id bigint primary key);\n' });
 
         const { code, stderr } = await mig(['baseline', 'b'], { cwd: folder });
 
-        expect(code).toBe(1);
-        expect(stderr).toContain('mig baseline: a row of category cannot be inserted: new row for relation "category" violates check constraint "ck_top"\n');
+        expect(code).toBe(0);
+        expect(stderr.split('\n').slice(0, 2)).toEqual(['mig baseline: rows could not be made for 1 table. The baseline is written with the other rows.',
+            '  category: a reference that waited for its row could not be set: new row for relation "category" violates check constraint "ck_top"']);
+        // The row is there, with its reference empty, and so is the row that has none.
+        expect(fs.readFileSync(path.join(folder, 'baselines/b/b.sql'), 'utf8').split('\n').filter(line => /^INSERT INTO public\.category VALUES \(\d+, NULL\);$/.test(line))).toHaveLength(2);
     });
 
     // M6.4-AC-18

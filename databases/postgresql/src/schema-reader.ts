@@ -1,3 +1,4 @@
+import { arrayCastsAsReloaded } from './array-casts.js';
 import type {
     CheckConstraint, Column, Domain, EnumType, ForeignKey, Index, MaterializedView, MaterializedViewColumn, Routine, SchemaModel, SchemaReader, Sequence,
     Table, Trigger, View,
@@ -102,7 +103,7 @@ export class PostgresqlSchemaReader implements SchemaReader {
                     ...(keys('p').length > 0 ? { primaryKey: keys('p')[0] } : {}),
                     uniques: keys('u'),
                     foreignKeys: own.filter(each => each.kind === 'f').map(foreignKey),
-                    checks: own.filter(each => each.kind === 'c').map(each => ({ name: text(each.name), expression: text(each.expression), columns: list(each.columns) })),
+                    checks: own.filter(each => each.kind === 'c').map(each => ({ name: text(each.name), expression: arrayCastsAsReloaded(text(each.expression)), columns: list(each.columns) })),
                     indexes: of(indexes, row.name).map(index),
                     triggers: of(triggers, row.name).map(trigger),
                 };
@@ -236,7 +237,7 @@ function domain(row: Row): Domain {
         type: text(row.type),
         nullable: row.nullable === true,
         ...optional('default', textOrNothing(row.default)),
-        checks: checks.map((check): CheckConstraint => ({ name: check.name, expression: check.definition.replace(/^CHECK \((.*)\)$/s, '$1') })),
+        checks: checks.map((check): CheckConstraint => ({ name: check.name, expression: arrayCastsAsReloaded(check.definition.replace(/^CHECK \((.*)\)$/s, '$1')) })),
     };
 }
 

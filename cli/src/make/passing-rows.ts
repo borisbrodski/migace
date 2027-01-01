@@ -60,7 +60,7 @@ async function completed(writer: RowWriter): Promise<void> {
  * Inserts the row, with other values for the columns of a check as long as a check refuses it. `given` are the values
  * of an LLM; `fixed` are values that stay, such as an empty foreign key.
  */
-async function passing(row: { table: string, fill: 'all' | 'required', name?: string }, given: Array<[string, string]>, fixed: RowRequest['values'], table: Table | undefined, writer: RowWriter, ask: CheckQuestion): Promise<Passed> {
+export async function passing(row: { table: string, fill: 'all' | 'required', name?: string }, given: Array<[string, string]>, fixed: RowRequest['values'], table: Table | undefined, writer: RowWriter, ask: CheckQuestion): Promise<Passed> {
     const values = new Map(given);
     const fromLlm = new Set(values.keys());
     const read = new Set<string>();

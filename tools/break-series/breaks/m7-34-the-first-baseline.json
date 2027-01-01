@@ -1,0 +1,167 @@
+{
+    "command": "cd databases/postgresql && npx vitest run test/array-casts.test.ts && cd ../../cli && npx vitest run test/make/parts.test.ts && npx vitest run --config vitest.slow.config.ts test/first-baseline.slow.test.ts test/baseline-command.slow.test.ts",
+    "breaks": [
+        {
+            "name": "rows: a check is not read",
+            "file": "cli/src/baseline-rows.ts",
+            "text": "const passed = await passing(row, [], row.values, model.tables.find(table => table.name === row.table), writer, async () => undefined);",
+            "replacement": "const passed = await passing(row, [], row.values, undefined, writer, async () => undefined);"
+        },
+        {
+            "name": "rows: a row that was refused counts as made",
+            "file": "cli/src/baseline-rows.ts",
+            "text": "            if (passed.refused === undefined) {\n                inserted += 1;\n            } else {",
+            "replacement": "            inserted += 1;\n            if (passed.refused !== undefined) {"
+        },
+        {
+            "name": "rows: a table is named once for each of its rows",
+            "file": "cli/src/baseline-rows.ts",
+            "text": "        if (!notMade.some(each => each.table === table && each.reason === reason)) {",
+            "replacement": "        if (true) {"
+        },
+        {
+            "name": "rows: the reference that is missing is said in the words of the writer",
+            "file": "cli/src/baseline-rows.ts",
+            "text": "note(row.table, reference ? `the table ${reference[1]} has no row for the column ${reference[2]}` : passed.refused.replace(/\\.$/, ''));",
+            "replacement": "note(row.table, passed.refused.replace(/\\.$/, ''));"
+        },
+        {
+            "name": "rows: one column is called the values",
+            "file": "cli/src/baseline-rows.ts",
+            "text": "${error.columns.length === 1 ? 'a generated value of' : 'the generated values of'}",
+            "replacement": "the generated values of"
+        },
+        {
+            "name": "rows: the tables are named in the order of the rows",
+            "file": "cli/src/baseline-rows.ts",
+            "text": "notMade: notMade.sort((a, b) => (a.table < b.table ? -1 : a.table > b.table ? 1 : 0)) };",
+            "replacement": "notMade };"
+        },
+        {
+            "name": "rows: a reference that could not be set is not named",
+            "file": "cli/src/baseline-rows.ts",
+            "text": "        note(error.row?.table ?? 'a ring of tables', `a reference that waited for its row could not be set: ${error.message.replace(/\\.$/, '')}`);\n",
+            "replacement": ""
+        },
+        {
+            "name": "rows: nothing is said about the rows that are missing",
+            "file": "cli/src/baseline-rows.ts",
+            "text": "    return notMade.length === 0 ? [] : [",
+            "replacement": "    return true ? [] : ["
+        },
+        {
+            "name": "rows: the message does not say how to add them",
+            "file": "cli/src/baseline-rows.ts",
+            "text": "        `Give these rows in a file, in the form of the entries of testdata, and make the baseline again: mig baseline ${name} --replace --rows <file>`,\n",
+            "replacement": ""
+        },
+        {
+            "name": "rows: the tables are counted by their reasons",
+            "file": "cli/src/baseline-rows.ts",
+            "text": "const tables = new Set(notMade.map(each => each.table)).size;",
+            "replacement": "const tables = notMade.length + 1;"
+        },
+        {
+            "name": "file: the line of a row is its line behind the lines before it",
+            "file": "cli/src/baseline-rows.ts",
+            "text": "return (plan.snippets[0].testData ?? []).map(row => ({ ...row, file: shown, line: inFile(row.line) }));",
+            "replacement": "return (plan.snippets[0].testData ?? []).map(row => ({ ...row, file: shown }));"
+        },
+        {
+            "name": "file: the place of a finding is not moved",
+            "file": "cli/src/baseline-rows.ts",
+            "text": "const inFile = (line: number) => Math.max(line - BEFORE.length, 1);",
+            "replacement": "const inFile = (line: number) => line;"
+        },
+        {
+            "name": "command: a file that is not there is read",
+            "file": "cli/src/baseline-command.ts",
+            "text": "            if (rowsFile !== undefined && !fs.existsSync(path.resolve(invocation.environment.cwd, rowsFile))) {",
+            "replacement": "            if (false) {"
+        },
+        {
+            "name": "command: the rows of the file are left out",
+            "file": "cli/src/baseline-command.ts",
+            "text": "given = rowsFile === undefined ? [] : await rowsOfFile(path.resolve(invocation.environment.cwd, rowsFile), rowsFile);",
+            "replacement": "given = [];"
+        },
+        {
+            "name": "command: a table with a row of the file is named as missing",
+            "file": "cli/src/baseline-command.ts",
+            "text": "const notMade = made.notMade.filter(each => !given.some(row => row.table === each.table));",
+            "replacement": "const notMade = made.notMade;"
+        },
+        {
+            "name": "command: the rows of the file are not counted",
+            "file": "cli/src/baseline-command.ts",
+            "text": "let rows = given.length + made.inserted;",
+            "replacement": "let rows = made.inserted;"
+        },
+        {
+            "name": "command: the file is not named in the summary",
+            "file": "cli/src/baseline-command.ts",
+            "text": "                if (given.length > 0) {\n",
+            "replacement": "                if (false) {\n"
+        },
+        {
+            "name": "command: the rows that are missing are not said",
+            "file": "cli/src/baseline-command.ts",
+            "text": "                invocation.environment.stderr.write(notMadeText(notMade, name).map(line => `${line}\\n`).join(''));\n",
+            "replacement": ""
+        },
+        {
+            "name": "generator: a large object has no value",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "        case 'oid': return typed(String(unique ? 4_000_000_000 - count : 1));\n",
+            "replacement": ""
+        },
+        {
+            "name": "reader: a check is read as the database writes it",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "expression: arrayCastsAsReloaded(text(each.expression)), columns: list(each.columns)",
+            "replacement": "expression: text(each.expression), columns: list(each.columns)"
+        },
+        {
+            "name": "casts: a quote inside a value ends the value",
+            "file": "databases/postgresql/src/array-casts.ts",
+            "text": "        if (character === \"'\" || character === '\"') {\n            index = behindQuoted(text, index) - 1;\n        } else if (character === '(' || character === '[') {",
+            "replacement": "        if (character === '(' || character === '[') {"
+        },
+        {
+            "name": "casts: a comma inside brackets separates values",
+            "file": "databases/postgresql/src/array-casts.ts",
+            "text": "        } else if (character === ',' && depth === 0) {",
+            "replacement": "        } else if (character === ',') {"
+        },
+        {
+            "name": "casts: a list inside a list is left",
+            "file": "databases/postgresql/src/array-casts.ts",
+            "text": "list.values.map(value => `(${arrayCastsAsReloaded(value)})::${type[1]}`)",
+            "replacement": "list.values.map(value => `(${value})::${type[1]}`)"
+        },
+        {
+            "name": "casts: a text that looks like a list is rewritten",
+            "file": "databases/postgresql/src/array-casts.ts",
+            "text": "        if (character === \"'\" || character === '\"') {\n            const behind = behindQuoted(expression, index);\n            result += expression.slice(index, behind);\n            index = behind;\n            continue;\n        }\n",
+            "replacement": ""
+        },
+        {
+            "name": "casts: a type of two words is not taken",
+            "file": "databases/postgresql/src/array-casts.ts",
+            "text": "[A-Za-z_][A-Za-z0-9_]*(?: [A-Za-z_][A-Za-z0-9_]*)*)",
+            "replacement": "[A-Za-z_][A-Za-z0-9_]*)"
+        },
+        {
+            "name": "casts: a type with a length is not taken",
+            "file": "databases/postgresql/src/array-casts.ts",
+            "text": "(?:\\(\\d+(?:, ?\\d+)?\\))?)\\[\\]/;",
+            "replacement": ")\\[\\]/;"
+        },
+        {
+            "name": "make: a list in the form of a load is not read",
+            "file": "cli/src/make/parts.ts",
+            "text": "    const expression = stored.replace(/\\(ARRAY\\[((?:\\('(?:[^']|'')*'::character varying\\)::text(?:, )?)+)\\]\\)/g,\n        (_all, list: string) => `((ARRAY[${list.replace(/\\(('(?:[^']|'')*'::character varying)\\)::text/g, '$1')}])::text[])`);",
+            "replacement": "    const expression = stored;"
+        }
+    ]
+}

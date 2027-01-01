@@ -369,7 +369,11 @@ function columnForms(column: Column): { migql?: string, native: string } {
  * varchar column is stored as `(c)::text = ANY ((ARRAY['a'::character varying])::text[])`, and only `c IN ('a')` gives
  * that text back. In MigQL the values of the list stand without their type.
  */
-function checkForms(expression: string, spellings: Spellings): { migql?: string, native: string } {
+function checkForms(stored: string, spellings: Spellings): { migql?: string, native: string } {
+    // After a dump and a load PostgreSQL stores the list with a cast at each value, and the reader gives every list so:
+    // `ANY (ARRAY[('a'::character varying)::text])`. It is read here as the list of an install.
+    const expression = stored.replace(/\(ARRAY\[((?:\('(?:[^']|'')*'::character varying\)::text(?:, )?)+)\]\)/g,
+        (_all, list: string) => `((ARRAY[${list.replace(/\(('(?:[^']|'')*'::character varying)\)::text/g, '$1')}])::text[])`);
     const written = (values: (list: string) => string) => expression.replace(/\(([^()]+)\)::text (= ANY|<> ALL) \(\(ARRAY\[(.*?)\]\)::text\[\]\)/g,
         (_all, column: string, operator: string, list: string) => `${column} ${operator === '= ANY' ? 'IN' : 'NOT IN'} (${values(list)})`);
     return { native: written(list => list), ...(hasSqlValueWord(expression) ? {} : { migql: inSpelling(written(list => list.replace(/('(?:[^']|'')*')::character varying/g, '$1')), spellings) }) };

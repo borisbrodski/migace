@@ -393,6 +393,8 @@ function plainValue(column: ColumnFacts, table: string, fill: 'all' | 'required'
         case 'json':
         case 'jsonb': return typed('{}');
         case 'bytea': return typed('\\x00');
+        // A large object, as Hibernate maps a @Lob: the column holds its number, and nothing checks that the object exists.
+        case 'oid': return typed(String(unique ? 4_000_000_000 - count : 1));
         default:
             throw new RowRefused(`The column ${column.name} of ${table} has the type ${column.type}, for which no value is generated. Give a value in the entry.`);
     }
