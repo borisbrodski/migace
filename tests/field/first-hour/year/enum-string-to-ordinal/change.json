@@ -1,3 +1,9 @@
 {
-  "doc": "From a text to a number."
+  "doc": "From a text to a number.",
+  "edits": [
+    [
+      "      do: alter table customer alter column mood type .*$",
+      "      native:\n        postgresql: alter table customer alter column mood type smallint using array_position(array['GLAD','SAD','CALM'], mood::text) - 1"
+    ]
+  ]
 }

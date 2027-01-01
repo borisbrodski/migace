@@ -1,3 +1,9 @@
 {
-  "doc": "boolean becomes an int."
+  "doc": "boolean becomes an int.",
+  "edits": [
+    [
+      "      do: alter table customer alter column amount type .*$",
+      "      native:\n        postgresql: alter table customer alter column amount type integer using amount::int"
+    ]
+  ]
 }

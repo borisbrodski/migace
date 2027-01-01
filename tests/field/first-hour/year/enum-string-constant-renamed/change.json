@@ -5,5 +5,11 @@
   },
   "back": {
     "Customer.mood": "v === \"QUIET\" ? \"CALM\" : v"
-  }
+  },
+  "editsPlain": [
+    [
+      "(  - customer-add-customer-mood-check:)",
+      "  - turn-the-old-values:\n      doc: The constant has another name.\n      do: update customer set mood = 'QUIET' where mood = 'CALM'\n\n$1"
+    ]
+  ]
 }

@@ -1,3 +1,9 @@
 {
-  "doc": "An array becomes JSON."
+  "doc": "An array becomes JSON.",
+  "edits": [
+    [
+      "      do: alter table customer alter column amount type .*$",
+      "      native:\n        postgresql: alter table customer alter column amount type jsonb using to_jsonb(amount)"
+    ]
+  ]
 }

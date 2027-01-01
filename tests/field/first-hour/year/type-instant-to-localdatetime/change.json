@@ -1,3 +1,9 @@
 {
-  "doc": "Instant becomes LocalDateTime."
+  "doc": "Instant becomes LocalDateTime.",
+  "edits": [
+    [
+      "      do: alter table customer alter column amount type .*$",
+      "      native:\n        postgresql: alter table customer alter column amount type timestamp(6) using amount at time zone 'Europe/Berlin'"
+    ]
+  ]
 }

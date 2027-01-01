@@ -4,6 +4,6 @@
     "customer.amount": "'-'"
   },
   "expect": {
-    "Customer.amount": "v ?? \"-\""
+    "Customer.amount": "v"
   }
 }

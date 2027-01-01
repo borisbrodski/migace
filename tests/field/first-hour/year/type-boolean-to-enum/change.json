@@ -1,3 +1,12 @@
 {
-  "doc": "boolean becomes an enum."
+  "doc": "boolean becomes an enum.",
+  "edits": [
+    [
+      "      do: alter table customer alter column amount type .*$",
+      "      native:\n        postgresql: alter table customer alter column amount type varchar(255) using case when amount then 'GLAD' else 'SAD' end"
+    ]
+  ],
+  "expect": {
+    "Customer.amount": "v === 'true' ? 'GLAD' : 'SAD'"
+  }
 }

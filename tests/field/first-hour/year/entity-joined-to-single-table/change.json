@@ -1,3 +1,6 @@
 {
-  "doc": "Another strategy of inheritance."
+  "doc": "Another strategy of inheritance.",
+  "values": {
+    "payment.dtype": "case when exists (select 1 from card where card.id = payment.id) then 'Card' else 'Cash' end"
+  }
 }

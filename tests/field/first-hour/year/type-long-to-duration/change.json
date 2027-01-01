@@ -1,4 +1,13 @@
 {
   "doc": "long becomes Duration.",
-  "noedge": true
+  "noedge": true,
+  "edits": [
+    [
+      "      do: alter table customer alter column amount type .*$",
+      "      native:\n        postgresql: alter table customer alter column amount type numeric(21,0) using amount::numeric * 1000000000"
+    ]
+  ],
+  "expect": {
+    "Customer.amount": "(() => { const s = +v, h = Math.trunc(s / 3600), m = Math.trunc(s % 3600 / 60), r = s % 60; return 'PT' + (h ? h + 'H' : '') + (m ? m + 'M' : '') + (r || !h && !m ? r + 'S' : ''); })()"
+  }
 }

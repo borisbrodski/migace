@@ -1,4 +1,7 @@
 {
   "doc": "Fewer digits behind the point.",
-  "noedge": true
+  "noedge": true,
+  "expect": {
+    "Customer.amount": "String(Math.round(Number(v) * 10) / 10)"
+  }
 }

@@ -18,7 +18,7 @@ import * as path from 'node:path';
 import { MORE } from '../odd/catalog-more.mjs';
 import { Server, catalog, run } from '../search/play.mjs';
 
-const HERE = import.meta.dirname, MIG = path.resolve(HERE, '../../../cli/bin/mig.mjs'), YEAR = path.join(HERE, 'year');
+const HERE = import.meta.dirname, MIG = process.env.MIG ?? path.resolve(HERE, '../../../cli/bin/mig.mjs'), YEAR = path.join(HERE, 'year');
 const FOLDER = process.env.KEEP ?? fs.mkdtempSync(path.join(os.tmpdir(), 'year-'));
 const wanted = process.argv.slice(2), changes = fs.readdirSync(YEAR).filter(name => fs.existsSync(path.join(YEAR, name, 'Before.java')) && (wanted.length === 0 || wanted.some(word => name.includes(word)))).sort();
 const ways = process.env.WAY ? [process.env.WAY] : ['plain', 'rolling'], server = new Server(Number(process.env.POSTGRESQL ?? 18), `year-${process.pid}`);
@@ -48,6 +48,27 @@ class Application {
     end() { if (this.child.exitCode === null) { this.child.kill(); } }
 }
 
+/** The copy that the todo of mig make proposes, where it says: in a part before this one; with rolling upgrades once more in the phase finish. */
+function copied(text, change, rolling, count) {
+    const [, head, body, tail] = /^([\s\S]*?\nparts:\n)([\s\S]*?)(\ntestdata:[\s\S]*|$)/.exec(text) ?? []; if (body === undefined || change.copies === 'none') { return text; }
+    const parts = []; let n = 0;
+    for (const part of body.split(/\n(?=  - )/).map(one => one.trimEnd())) {
+        const todo = /^ *todo: (Copy the rows first.*)$/m.exec(part)?.[1];
+        if (todo === undefined) { parts.push(part); continue; }
+        const slug = /^  - ([\w-]+):/.exec(part)[1], own = change.copies?.[slug] ?? change.copies?.[`${slug} ${rolling ? 'rolling' : 'plain'}`];
+        const said = own ?? [...todo.matchAll(/"((?:insert|update) [^"]*)"/g)].map(each => each[1]), block = (name, sql, phase) => `  - ${name}:\n${phase}      doc: Copies the values before they go.\n      native:\n        postgresql: |\n          ${sql}`;
+        for (const sql of said) { count(); parts.push(block(`copy-${++n}`, sql, '')); }
+        if (rolling && !change.onceOnly) {
+            for (const sql of said) {
+                const into = /^insert into (\S+) \(([^)]*)\)/.exec(sql), names = into?.[2].split(',').map(one => one.trim());
+                parts.push(block(`copy-${++n}-again`, into === null || /on conflict/.test(sql) ? sql : `${sql} on conflict (${names[0]}) do ${names.length > 1 ? `update set ${names.slice(1).map(one => `${one} = excluded.${one}`).join(', ')}` : 'nothing'}`, '      phase: finish\n'));
+            }
+            parts.push(part.replace(/^(  - [\w-]+:)/, '$1\n      phase: finish'));
+        } else { parts.push(part); }
+    }
+    const last = parts.filter(one => /^      phase: finish$/m.test(one)); return `${head}${[...parts.filter(one => !last.includes(one)), ...last].join('\n\n')}\n${tail}`;
+}
+
 /** What the developer does with the snippets of mig make. Gives the number of places that were touched by hand. */
 function answer(files, change, rolling) {
     let touched = 0;
@@ -56,6 +77,7 @@ function answer(files, change, rolling) {
         for (const [from, to] of [...change.edits ?? [], ...(rolling ? change.editsRolling ?? [] : change.editsPlain ?? [])]) { const next = text.replace(new RegExp(from, 'gm'), to); if (next !== text) { touched++; text = next; } }
         // update t set c = ? where c is null
         text = text.replace(/update ("?[\w ]+"?) set ("?[\w ]+"?) = \?/g, (all, table, column) => { const value = change.values?.[`${table}.${column}`.replaceAll('"', '')]; if (value === undefined) { return all; } touched++; return `update ${table} set ${column} = ${value}`; });
+        text = copied(text, change, rolling, () => touched++);
         if (rolling) {
             // The first table of "Zero-downtime changes": a new mandatory column comes with a default, which goes in the phase finish; an old
             // column becomes mandatory in the phase finish, after the rows that the version before has written meanwhile are filled.

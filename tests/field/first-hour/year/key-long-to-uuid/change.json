@@ -1,3 +1,9 @@
 {
-  "doc": "The key becomes a UUID."
+  "doc": "The key becomes a UUID.",
+  "edits": [
+    [
+      "      do: alter table customer alter column id type .*$",
+      "      native:\n        postgresql: alter table customer alter column id type uuid using gen_random_uuid()"
+    ]
+  ]
 }

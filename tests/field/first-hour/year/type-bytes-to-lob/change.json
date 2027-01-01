@@ -1,3 +1,9 @@
 {
-  "doc": "byte[] becomes a @Lob."
+  "doc": "byte[] becomes a @Lob.",
+  "edits": [
+    [
+      "      do: alter table customer alter column amount type .*$",
+      "      native:\n        postgresql: alter table customer alter column amount type oid using lo_from_bytea(0, amount)"
+    ]
+  ]
 }

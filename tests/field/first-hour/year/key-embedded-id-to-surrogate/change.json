@@ -1,4 +1,10 @@
 {
   "doc": "A composite key becomes a surrogate.",
-  "noedge": true
+  "noedge": true,
+  "edits": [
+    [
+      "      do: update order_line set id = \\? where id is null",
+      "      native:\\n        postgresql: update order_line set id = nextval('order_line_seq') where id is null"
+    ]
+  ]
 }

@@ -2,5 +2,8 @@
   "doc": "A field gets another name and a wider type.",
   "same": {
     "Customer.points": "Customer.score"
+  },
+  "values": {
+    "customer.score": "points"
   }
 }

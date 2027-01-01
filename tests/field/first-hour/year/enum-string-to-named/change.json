@@ -1,3 +1,9 @@
 {
-  "doc": "From a text to a type of the database."
+  "doc": "From a text to a type of the database.",
+  "edits": [
+    [
+      "      do: alter table customer alter column mood type .*$",
+      "      native:\n        postgresql: alter table customer alter column mood type mood using mood::mood"
+    ]
+  ]
 }

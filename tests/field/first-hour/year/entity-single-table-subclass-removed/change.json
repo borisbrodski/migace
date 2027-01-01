@@ -1,3 +1,9 @@
 {
-  "doc": "A subclass goes, with its rows."
+  "doc": "A subclass goes, with its rows.",
+  "editsPlain": [
+    [
+      "(  - payment-drop-column-code:)",
+      "  - payments-by-voucher-go:\\n      doc: The kind is gone, and its rows with it.\\n      do: delete from payment where dtype = 'Voucher'\\n\\n$1"
+    ]
+  ]
 }

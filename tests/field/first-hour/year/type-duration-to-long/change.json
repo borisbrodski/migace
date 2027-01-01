@@ -1,3 +1,12 @@
 {
-  "doc": "Duration becomes long."
+  "doc": "Duration becomes long.",
+  "edits": [
+    [
+      "      do: alter table customer alter column amount type .*$",
+      "      native:\n        postgresql: alter table customer alter column amount type bigint using amount::bigint"
+    ]
+  ],
+  "expect": {
+    "Customer.amount": "(() => { const m = /^PT(?:(-?\\d+)H)?(?:(-?\\d+)M)?(?:(-?[\\d.]+)S)?$/.exec(v); return String(Math.round((+(m[1] ?? 0) * 3600 + +(m[2] ?? 0) * 60 + +(m[3] ?? 0)) * 1e9)); })()"
+  }
 }

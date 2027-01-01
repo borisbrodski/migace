@@ -1,3 +1,9 @@
 {
-  "doc": "A column that the database computes."
+  "doc": "A column that the database computes.",
+  "edits": [
+    [
+      "generated always as (upper\\(.*\\)) stored",
+      "generated always as ($1) stored"
+    ]
+  ]
 }

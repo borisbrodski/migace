@@ -1,3 +1,9 @@
 {
-  "doc": "A @Lob String becomes a plain one."
+  "doc": "A @Lob String becomes a plain one.",
+  "editsPlain": [
+    [
+      "  - customer-change-type-amount:[\\s\\S]*?\\n\\n?(?=testdata:)",
+      "  - add-the-content:\n      doc: A column for the content.\n      do: alter table customer add column content varchar(4000)\n\n  - read-the-content:\n      doc: Reads the large objects.\n      native:\n        postgresql: update customer set content = convert_from(lo_get(amount), 'UTF8') where amount in (select oid from pg_largeobject_metadata)\n\n  - drop-the-numbers:\n      doc: The numbers go.\n      do: alter table customer drop column amount\n\n  - take-its-place:\n      doc: The content takes the place.\n      native:\n        postgresql: alter table customer rename column content to amount\n\n"
+    ]
+  ]
 }

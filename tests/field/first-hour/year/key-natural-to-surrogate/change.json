@@ -1,4 +1,10 @@
 {
   "doc": "A natural key becomes a surrogate.",
-  "noedge": true
+  "noedge": true,
+  "edits": [
+    [
+      "      do: update country set id = \\? where id is null",
+      "      native:\\n        postgresql: update country set id = nextval('country_seq') where id is null"
+    ]
+  ]
 }

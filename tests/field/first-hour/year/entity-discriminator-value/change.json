@@ -1,3 +1,9 @@
 {
-  "doc": "The discriminator gets another value."
+  "doc": "The discriminator gets another value.",
+  "editsPlain": [
+    [
+      "(  - payment-add-payment-dtype-check:)",
+      "  - turn-the-old-values:\n      doc: The constant has another name.\n      do: update payment set dtype = 'COIN' where dtype = 'Cash'\n\n$1"
+    ]
+  ]
 }

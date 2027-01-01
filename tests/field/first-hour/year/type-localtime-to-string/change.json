@@ -1,3 +1,9 @@
 {
-  "doc": "LocalTime becomes a String."
+  "doc": "LocalTime becomes a String.",
+  "edits": [
+    [
+      "      do: alter table customer alter column amount type .*$",
+      "      native:\n        postgresql: alter table customer alter column amount type varchar(255) using case when extract(second from amount) = 0 then to_char(amount, 'HH24:MI') else amount::text end"
+    ]
+  ]
 }

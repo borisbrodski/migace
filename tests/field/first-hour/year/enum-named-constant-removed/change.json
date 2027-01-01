@@ -2,5 +2,11 @@
   "doc": "A constant goes, stored as a type of the database.",
   "expect": {
     "Customer.mood": "v === \"CALM\" ? \"SAD\" : v"
-  }
+  },
+  "edits": [
+    [
+      "postgresql: \\|\\n\\s+\\?\\s*$",
+      "postgresql: create type mood_new as enum ('GLAD','SAD')\n\n  - column-takes-the-new-type:\n      doc: Converts the values.\n      native:\n        postgresql: alter table customer alter column mood type mood_new using (case mood::text when 'CALM' then 'SAD' else mood::text end)::mood_new\n\n  - cast-one-goes:\n      doc: A cast of Hibernate.\n      native:\n        postgresql: drop cast (varchar as mood)\n\n  - cast-two-goes:\n      doc: A cast of Hibernate.\n      native:\n        postgresql: drop cast (mood as varchar)\n\n  - old-type-goes:\n      doc: The old type goes.\n      native:\n        postgresql: drop type mood\n\n  - new-type-takes-the-name:\n      doc: The name stays.\n      native:\n        postgresql: alter type mood_new rename to mood"
+    ]
+  ]
 }

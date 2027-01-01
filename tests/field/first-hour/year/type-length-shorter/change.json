@@ -1,4 +1,13 @@
 {
   "doc": "A shorter String.",
-  "noedge": true
+  "noedge": true,
+  "edits": [
+    [
+      "      do: alter table customer alter column amount type .*$",
+      "      native:\n        postgresql: alter table customer alter column amount type varchar(40) using left(amount, 40)"
+    ]
+  ],
+  "expect": {
+    "Customer.amount": "[...v].slice(0, 40).join(\"\")"
+  }
 }
