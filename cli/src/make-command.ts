@@ -1,3 +1,4 @@
+import { namesMigqlCannotRead } from './make/names-migql-cannot-read.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { compare, type DatabaseProvider, differencesText, insertOrder, type Plan, referringTables, ringsOf, ringText, type SchemaModel } from '@openbrod/migace-core';
@@ -128,6 +129,12 @@ class Make {
         }
         const expected = await this.proof.expected();
         if (!expected) {
+            return EXIT.problem;
+        }
+        // A name that no snippet can say stops the command here, before a file is written.
+        const unreadable = namesMigqlCannotRead(expected.model);
+        if (unreadable.length > 0) {
+            unreadable.forEach(each => stderr.write(`mig make: ${each}\n`));
             return EXIT.problem;
         }
         const reached = await this.proof.reached(baseline, writeScript(plan));

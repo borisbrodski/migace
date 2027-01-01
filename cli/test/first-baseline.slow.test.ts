@@ -35,6 +35,27 @@ describe('The first baseline of a Hibernate project', () => {
         expect(proven.stdout).toMatch(/^Proven with 1 baseline\.$/m);
     }, 300_000);
 
+    // M7.41-AC-13: found by the tester on 1 January 2027. mig make wrote files for such a name and ended well, and mig test found up to thirty errors in them.
+    test('a name with a double quote stops mig baseline and mig make before they write, with the sentence that MigQL has for such a name', async () => {
+        const folder = project('create table "a""b" (id bigint not null, primary key (id));\n');
+
+        const first = await run(['baseline', '1.0.0'], folder);
+
+        // The key that PostgreSQL names after the table is named too.
+        expect(first.stderr.split('\n')[0]).toBe('mig baseline: the table a"b has a double quote in its name. A double quote inside a name is not supported. Choose a name without it.');
+        expect(first.code).toBe(1);
+        expect(fs.existsSync(path.join(folder, 'baselines'))).toBe(false);
+
+        const plain = project(SHELF);
+        await run(['baseline', '1.0.0'], plain);
+        fs.writeFileSync(path.join(plain, 'schema/101-generated.sql'), `${SHELF}create table "a""b" (id bigint not null, primary key (id));\n`);
+        const made = await run(['make', '--batch'], plain);
+
+        expect(made.stderr).toContain('mig make: the table a"b has a double quote in its name. A double quote inside a name is not supported. Choose a name without it.\n');
+        expect(made.code).toBe(1);
+        expect(fs.readdirSync(path.join(plain, 'migrations')).filter(name => name.endsWith('.migql.yaml'))).toEqual([]);
+    }, 300_000);
+
     // M7.35-AC-19: enums in three mappings, @Embedded, @ElementCollection, inheritance in its three forms, @Version, a mandatory @Lob,
     // a composite key, @ManyToMany, sequences and an identity, a name that needs quotes. The schema is committed as text.
     test('is made from the schema that Hibernate writes for the entities of a first hour: every table gets its rows, a mandatory @Lob among them', async () => {

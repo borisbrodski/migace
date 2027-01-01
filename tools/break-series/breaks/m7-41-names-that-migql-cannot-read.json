@@ -1,0 +1,35 @@
+{
+    "command": "cd cli && npx vitest run test/make/compiles.test.ts test/make/names-migql-cannot-read.test.ts && npx vitest run --config vitest.slow.config.ts test/first-baseline.slow.test.ts -t \"double quote\"",
+    "breaks": [
+        {
+            "name": "names: a name in quotes with a sign of YAML stands on the line of its key",
+            "file": "cli/src/make/files.ts",
+            "text": "const QUOTED_NAME = '\"(?:[^\"{}\\\\[\\\\],#:]|\"\")*\"';",
+            "replacement": "const QUOTED_NAME = '\"(?:[^\"]|\"\")*\"';"
+        },
+        {
+            "name": "names: the table of a test row stands on its line whatever its name",
+            "file": "cli/src/make/files.ts",
+            "text": "        ...entry('    ', 'table', name(testEntry.table)).map((line, index) => (index === 0 ? `  - ${line.trimStart()}` : line)),\n",
+            "replacement": "        `  - table: ${name(testEntry.table)}`,\n"
+        },
+        {
+            "name": "names: a name with a double quote is no name that MigQL cannot read",
+            "file": "cli/src/make/names-migql-cannot-read.ts",
+            "text": "    return named.filter(([, name]) => name.includes('\"'))",
+            "replacement": "    return named.filter(() => false)"
+        },
+        {
+            "name": "names: mig make writes its files for such a name",
+            "file": "cli/src/make-command.ts",
+            "text": "        if (unreadable.length > 0) {\n            unreadable.forEach(each => stderr.write(`mig make: ${each}\\n`));\n            return EXIT.problem;\n        }\n",
+            "replacement": ""
+        },
+        {
+            "name": "names: mig baseline writes a baseline for such a name",
+            "file": "cli/src/baseline-command.ts",
+            "text": "                if (unreadable.length > 0) {",
+            "replacement": "                if (false) {"
+        }
+    ]
+}

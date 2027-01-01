@@ -113,11 +113,14 @@ function misreadByYaml(rest: string, value: string, kind: ValueKind | undefined)
 }
 
 /** Says what a name in double quotes has that MigQL does not support. */
+/** What MigQL says of a name with a double quote in it. */
+export const DOUBLE_QUOTE_IN_A_NAME = 'A double quote inside a name is not supported. Choose a name without it.';
+
 function unsupportedName(image: string): string | undefined {
     if (image === '""') {
         return 'A name cannot be empty. Write the name between the double quotes.';
     }
-    return image.slice(1, -1).includes('"') ? 'A double quote inside a name is not supported. Choose a name without it.' : undefined;
+    return image.slice(1, -1).includes('"') ? DOUBLE_QUOTE_IN_A_NAME : undefined;
 }
 
 /**

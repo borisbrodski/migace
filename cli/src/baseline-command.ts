@@ -1,3 +1,4 @@
+import { namesMigqlCannotRead } from './make/names-migql-cannot-read.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { type Database, type DatabaseProvider, ringText, type Table } from '@openbrod/migace-core';
@@ -95,6 +96,12 @@ export function baselineCommand(databases: DatabaseProvider): Command {
                 }
                 await fixedTimes(database, schema, prefix);
                 const model = await readModel(database, schema, prefix);
+                // A name that no snippet can say: the project would stop at its first mig make, so it stops here.
+                const unreadable = namesMigqlCannotRead(model);
+                if (unreadable.length > 0) {
+                    unreadable.forEach(each => invocation.environment.stderr.write(`mig baseline: ${each}\n`));
+                    return EXIT.problem;
+                }
                 const generated = generatedRows(model);
                 if ('ring' in generated) {
                     invocation.environment.stderr.write(`mig baseline: ${ringText(generated.ring)}.\n`);

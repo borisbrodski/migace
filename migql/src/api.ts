@@ -10,6 +10,7 @@ export { ADMINISTRATOR_TEXTS } from './constructs/administrator-texts.js';
 export { GENERATED_INSTEAD, GENERATED_INSTEAD_PAGE, generatedInsteadText } from './constructs/generated-instead.js';
 export { expressionProblem, statementProblem } from './expression-check.js';
 export { writtenName } from './written-name.js';
+export { DOUBLE_QUOTE_IN_A_NAME } from './lexer/migql-lexer.js';
 export { NotUtf8, readText } from '@openbrod/migace-core';
 export { guard, type GuardFinding, type GuardSnippet, messageOf, type ReleasedRecord, ReleaseSet, toRelease } from './releases/guard.js';
 export { CHANGED_WITHOUT_EFFECT, guardSnippets, RELEASED_PART, withoutChanged } from './releases/project-guard.js';

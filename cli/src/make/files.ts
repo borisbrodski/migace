@@ -54,8 +54,11 @@ function item(written: string): string[] {
     return fitsOnLine(written) ? [`        - ${written}`] : ['        - |', ...written.split('\n').map(line => `          ${line}`)];
 }
 
-/** What a flow map takes: a name, also in quotes, or a literal. A list and an expression need the block form. */
-const QUOTED_NAME = '"(?:[^"]|"")*"';
+/**
+ * What a flow map takes: a name, also in quotes, or a literal. A list and an expression need the block form, and so
+ * does a name in quotes with a sign in it that YAML reads on a line: a brace, a bracket, a comma, a number sign, a colon.
+ */
+const QUOTED_NAME = '"(?:[^"{}\\[\\],#:]|"")*"';
 const NAME_OR_LIST = new RegExp(`^(${QUOTED_NAME}|\\[(?:\\w+|${QUOTED_NAME})(?:, (?:\\w+|${QUOTED_NAME}))*\\])$`);
 const FLOW_VALUE = new RegExp(`^([\\w.-]+|${QUOTED_NAME}|'(?:[^']|'')*')$`);
 
@@ -160,7 +163,7 @@ function entryLines(testEntry: TestEntry): string[] {
     // One line also when it is long: below each other, every text would need a block of its own. But YAML reads " #" as a comment also inside the quotes of a flow map.
     const inFlow = row.every(([, literal]) => !/\s#/.test(literal));
     return [
-        `  - table: ${name(testEntry.table)}`,
+        ...entry('    ', 'table', name(testEntry.table)).map((line, index) => (index === 0 ? `  - ${line.trimStart()}` : line)),
         ...(testEntry.as ? [`    as: ${testEntry.as}`] : []),
         `    fill: ${testEntry.fill}`,
         ...(row.length === 0 ? [] : inFlow ? [flow] : ['    row:', ...row.flatMap(([column, literal]) => entry('      ', name(column), literal))]),

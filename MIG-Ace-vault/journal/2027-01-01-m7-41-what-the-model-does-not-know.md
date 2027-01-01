@@ -121,3 +121,16 @@ The check that a snippet uses no view of `schema/` is an error of the build, mad
 The text of the script changed: the expected files and the fingerprints of the bookshop are written again.
 
 Breaks: `tools/break-series/breaks/m7-41-a-view-that-becomes-a-table.json`, six, all noticed.
+
+## AC-13: names that MigQL cannot read
+
+[Finding](../test-findings/2027-01-01-make-writes-names-that-migql-does-not-know.md): `mig make` wrote a snippet for a table with a double quote in its name and ended well, and `mig test` then found up to thirty errors in the files that led elsewhere. A name with a brace, a comma and a number sign, which MigQL takes, broke the snippet in the same way.
+
+- **A double quote** is the one thing that MigQL refuses in a name. `mig make` and `mig baseline` stop before they write, with the sentence that MigQL has for it, for a table, a column, a constraint, an index, a sequence and a type (`namesMigqlCannotRead` in `cli/src/make/names-migql-cannot-read.ts`; the sentence is one constant of the lexer now).
+- **The signs of YAML.** The writer of a snippet put a name in quotes on the line of its key, and into a flow map, whatever stood between the quotes. A brace, a bracket, a comma, a number sign or a colon there is read by YAML. Such a name stands in the block form now, which is what MigQL's own message tells an author to write; it is the one function that decides for every value (`fitsOnLine` and `QUOTED_NAME` in `cli/src/make/files.ts`), and the table of a test row goes through it too.
+
+A test writes one change of every kind for such names, in every place where a name stands, and the snippets load and compile.
+
+**Not done:** a column with such a name as the key of a test row; the generated rows name no column.
+
+Breaks: `tools/break-series/breaks/m7-41-names-that-migql-cannot-read.json`, five, all noticed.

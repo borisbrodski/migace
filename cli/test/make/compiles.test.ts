@@ -145,6 +145,34 @@ describe('The snippets that mig make writes', () => {
         ]);
     });
 
+    // M7.41-AC-13: found by the tester on 1 January 2027. A name with a brace, a comma and a number sign stood in a flow map of YAML
+    // as mig make wrote it, and the snippet had errors that led elsewhere. MigQL has no objection to such a name.
+    test('for names with the signs of YAML in them load and compile: a brace, a comma, a number sign, a colon and a bracket, in every place where a name stands', async () => {
+        const odd = table('{shelf, #1}', [{ ...ID, name: '[id]: #' }, column('a, b', 'bigint'), column('note: {x}', 'text')], {
+            primaryKey: { name: '{pk, #1}', columns: ['[id]: #'] },
+            uniques: [{ name: 'uq: {a, b}', columns: ['a, b', '[id]: #'] }],
+            foreignKeys: [{ name: '{fk_book, #1}', columns: ['a, b'], target: 'book', targetColumns: ['id'], onUpdate: 'no action', onDelete: 'cascade' }],
+            checks: [{ name: '#check', expression: '("a, b" > 0)' }],
+            indexes: [{ name: 'ix, #1', unique: false, method: 'btree', columns: ['"a, b"'] }],
+        });
+        const changes: Change[] = [
+            { kind: 'create-table', table: odd },
+            { kind: 'add-foreign-key', table: 'customer', foreignKey: { name: '{fk, #2}', columns: ['id'], target: '{shelf, #1}', targetColumns: ['[id]: #'], onUpdate: 'no action', onDelete: 'no action' } },
+            { kind: 'add-check', table: 'customer', check: { name: '{ck, #3}', expression: '(id > 0)' } },
+            { kind: 'add-unique', table: 'customer', constraint: { name: 'uq, #4', columns: ['id'] } },
+            { kind: 'add-index', table: 'customer', index: { name: '{ix: #5}', unique: false, method: 'btree', columns: ['id'] } },
+            { kind: 'rename-column', table: 'customer', from: 'mail', to: '{e, mail}: #', undecided: false },
+            { kind: 'drop-check', table: 'customer', constraint: '{old, #6}' },
+        ];
+
+        for (const single of [true, false]) {
+            const project = await written(ANSWERED, { single }, changes);
+
+            expect(project.problems.map(problem => `${problem.file}:${problem.line}: ${problem.message}`)).toEqual([]);
+            await expect(compileProject(project)).resolves.toBeDefined();
+        }
+    });
+
     test('with the questions unanswered, load without a problem and fail to compile only on their todo parts', async () => {
         const reordered: Change = { kind: 'change-enum', from: { name: 'pay_state', labels: ['a', 'b'] }, to: { name: 'pay_state', labels: ['b', 'a'] } };
         const project = await written(NOBODY, { single: true }, [...EVERY_KIND, reordered, ...UNDECIDED]);

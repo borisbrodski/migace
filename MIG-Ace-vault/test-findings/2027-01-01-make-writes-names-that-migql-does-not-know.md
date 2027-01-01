@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: a455563 (product as of a455563)
 spec: T5
 severity: rough
-status: in a spec
+status: corrected
 ---
 
 # `mig make` writes a snippet for a name with a double quote, which MigQL does not know
