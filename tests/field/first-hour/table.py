@@ -5,10 +5,13 @@ here = os.path.dirname(os.path.abspath(__file__)); verdicts = json.load(open(f'{
 for name in sys.argv[1:]:
     for line in open(name): one = json.loads(line); last[(one['change'], one['way'])] = one
 doc = lambda c: json.load(open(f'{here}/year/{c}/change.json'))['doc'].rstrip('.').replace('|', '/')
+def own(c, way):
+    # The player wrote more into the snippet than the answers to the todos: patterns of "edits", or a copy that no todo proposes.
+    change = json.load(open(f'{here}/year/{c}/change.json')); return any(change.get(k) for k in ('edits', 'editsPlain' if way == 'plain' else 'editsRolling')) or isinstance(change.get('copies'), dict)
 def verdict(change, way):
     one = last.get((change, way))
     if one is None: return 'open', 'not played'
-    if all(s['right'] for s in one['steps']): return 'right', f"{one['compared']:,} values"
+    if all(s['right'] for s in one['steps']): return ('hand' if own(change, way) else 'right'), f"{one['compared']:,} values"
     for pattern, kind, text in verdicts[way]:
         if re.fullmatch(pattern, change): return kind, text
     return 'open', 'OPEN: ' + next(s['what'] for s in one['steps'] if not s['right'])
@@ -23,7 +26,7 @@ for group, title in groups + [(None, 'Others')]:
     out.append(f'\n## {title}\n\n| The change | `mig make` | Application stopped | Rolling upgrade |\n|---|---|---|---|')
     for c in mine:
         one = last.get((c, 'plain')) or last[(c, 'rolling')]; todos = len(one['todos']) if isinstance(one['todos'], list) else one['todos']; parts = len(one['parts']) if isinstance(one['parts'], list) else one['parts']
-        cell = lambda w: (lambda k, t: f'{kinds[k]}' + (f': {t}' if k != 'right' else f', {t}'))(*verdict(c, w))
+        cell = lambda w: (lambda k, t: f'{kinds[k]}' + (f', {t}' if k in ('right', 'hand') else f': {t}'))(*verdict(c, w))
         out.append(f"| {doc(c)}<br>`{c}` | {parts} part{'s' * (parts != 1)}{f', {todos} `todo`' if todos else ''} | {cell('plain')} | {cell('rolling')} |")
 print('\n'.join(out)); left = [(c, w) for c in changes for w in ('plain', 'rolling') if verdict(c, w)[0] == 'open']
 if left: print('\n'.join(f'OPEN {c} {w}: {verdict(c, w)[1]}' for c, w in left), file=sys.stderr); sys.exit(1)

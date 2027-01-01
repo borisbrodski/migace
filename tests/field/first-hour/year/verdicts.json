@@ -1,6 +1,7 @@
 {
  "kinds": {
   "right": "right",
+  "hand": "right by hand",
   "nature": "by the change itself",
   "finding": "finding",
   "refused": "no way",
@@ -64,11 +65,6 @@
    "the database computes the value, and the comparison takes what the entity held in memory"
   ],
   [
-   "field-json-added",
-   "unjudged",
-   "no JSON library on the class path of the play"
-  ],
-  [
    "pair-split-and-mandatory",
    "finding",
    "[[2026-12-31-proposed-copy-leaves-out-the-key-of-the-new-table]]"
@@ -109,9 +105,19 @@
    "`true` is read as 1, which is right"
   ],
   [
-   "type-(instant-to-localdatetime|localdatetime-to-instant|utildate-to-instant|utildate-to-localdatetime|offsettime-to-localtime)",
+   "type-(instant-to-localdatetime|localdatetime-to-instant)",
+   "hand",
+   "the same moment, in the zone that the answer names"
+  ],
+  [
+   "type-(offsettime-to-localtime|utildate-to-localdatetime)",
+   "nature",
+   "no change of the schema; the same moment, read in the zone of the application"
+  ],
+  [
+   "type-utildate-to-instant",
    "finding",
-   "[[2026-12-31-converted-times-depend-on-who-runs-the-script]], the day or the hour moves"
+   "[[2026-12-31-converted-times-depend-on-who-runs-the-script]]; the hour that October has twice moves by one"
   ],
   [
    "type-temporal-date-to-timestamp",
@@ -244,11 +250,6 @@
    "field-generated-added|project-function-and-trigger",
    "unjudged",
    "the database computes the value, and the comparison takes what the entity held in memory"
-  ],
-  [
-   "field-json-added",
-   "unjudged",
-   "no JSON library on the class path of the play"
   ],
   [
    "key-allocation-size",
