@@ -1,9 +1,3 @@
 {
-  "doc": "A String becomes a @Lob.",
-  "edits": [
-    [
-      "      do: alter table customer alter column amount type .*$",
-      "      native:\n        postgresql: alter table customer alter column amount type oid using lo_from_bytea(0, convert_to(amount, 'UTF8'))"
-    ]
-  ]
+  "doc": "A String becomes a @Lob."
 }

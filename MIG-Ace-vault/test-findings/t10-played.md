@@ -6,7 +6,7 @@ Can a Hibernate team use this? **With the application stopped: yes, if it reads 
 
 | | right | right by hand | by the change itself | finding | no way | not judged | open |
 |---|---|---|---|---|---|---|---|
-| Application stopped | 121 | 33 | 15 | 7 | 1 | 7 | 0 |
+| Application stopped | 125 | 29 | 15 | 7 | 1 | 7 | 0 |
 | Rolling upgrade | 51 | 8 | 23 | 34 | 62 | 6 | 0 |
 
 **In the afternoon of 1 January** 61 lines that had needed a hand or had a finding were played again with the application stopped, with 788737a (M7.40-AC-01 to AC-07). Eleven became right by nothing but the answers to the `todo`s, among them the two naming lines that lost every row in the morning. None became worse. The count above is made by `tests/field/first-hour/count-year.py`.
@@ -73,7 +73,7 @@ What the developer wrote is in `tests/field/first-hour/year/<name>/change.json`,
 | boolean becomes an enum<br>`type-boolean-to-enum` | 3 parts, 1 `todo` | right by hand, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | boolean becomes an int<br>`type-boolean-to-int` | 1 part, 1 `todo` | by the change itself: `true` is read as 1, which is right | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | Boolean becomes a String<br>`type-boolean-to-string` | 1 part, 1 `todo` | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
-| byte[] becomes a @Lob<br>`type-bytes-to-lob` | 1 part, 1 `todo` | right by hand, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
+| byte[] becomes a @Lob<br>`type-bytes-to-lob` | 1 part, 1 `todo` | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | char becomes a String<br>`type-char-to-string` | 2 parts, 1 `todo` | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | LocalDate becomes LocalDateTime<br>`type-date-to-localdatetime` | 1 part, 1 `todo` | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | double becomes BigDecimal<br>`type-double-to-bigdecimal` | 2 parts, 1 `todo` | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
@@ -88,8 +88,8 @@ What the developer wrote is in `tests/field/first-hour/year/<name>/change.json`,
 | A longer String<br>`type-length-longer` | 1 part | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | A shorter String<br>`type-length-shorter` | 1 part, 1 `todo` | right by hand, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | An array becomes JSON<br>`type-list-to-json` | 1 part, 1 `todo` | right by hand, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
-| A @Lob becomes byte[]<br>`type-lob-to-bytes` | 1 part, 1 `todo` | right by hand, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
-| A @Lob String becomes a plain one<br>`type-lob-to-string` | 1 part, 1 `todo` | right by hand, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
+| A @Lob becomes byte[]<br>`type-lob-to-bytes` | 1 part, 1 `todo` | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
+| A @Lob String becomes a plain one<br>`type-lob-to-string` | 1 part, 1 `todo` | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | LocalDateTime becomes LocalDate<br>`type-localdatetime-to-date` | 1 part, 1 `todo` | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | LocalDateTime becomes Instant<br>`type-localdatetime-to-instant` | 1 part, 1 `todo` | right by hand, the same moment, in the zone that the answer names | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | LocalTime becomes a String<br>`type-localtime-to-string` | 1 part, 1 `todo` | right by hand, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
@@ -106,7 +106,7 @@ What the developer wrote is in `tests/field/first-hour/year/<name>/change.json`,
 | A String with digits becomes an int<br>`type-string-to-int` | 3 parts, 2 `todo` | by the change itself: an empty value becomes 0: the answer of the play | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | A String becomes JSON<br>`type-string-to-json` | 1 part, 1 `todo` | right by hand, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | A String becomes an array of them<br>`type-string-to-list` | 1 part, 1 `todo` | right by hand, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
-| A String becomes a @Lob<br>`type-string-to-lob` | 1 part, 1 `todo` | right by hand, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
+| A String becomes a @Lob<br>`type-string-to-lob` | 1 part, 1 `todo` | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | A String becomes a LONG32VARCHAR<br>`type-string-to-long32` | 1 part | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | A String becomes one without a limit<br>`type-string-to-text` | 1 part | right, 2,583 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | A String becomes a URL<br>`type-string-to-url` | 0 parts | by the change itself: no change of the schema; the old texts are no URLs | by the change itself: as with the application stopped |

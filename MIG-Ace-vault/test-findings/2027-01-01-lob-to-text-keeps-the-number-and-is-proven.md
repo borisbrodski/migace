@@ -56,3 +56,5 @@ create table customer (id bigint primary key, notes oid);
 -- next release
 create table customer (id bigint primary key, notes varchar(4000));
 ```
+
+**Tried again on 22c694d, 2027-01-01:** right with the application stopped. `mig make` now writes the conversion that reads or writes the content, and after the `todo` line is taken away the proof passes, without a line by hand. All four lines of T10, `type-lob-to-string`, `type-lob-to-bytes`, `type-string-to-lob` and `type-bytes-to-lob`, have each of their 2,583 values. That holds where one user migrates and runs the application. With two users it does not: [[2027-01-01-large-objects-belong-to-the-user-that-migrates]].
