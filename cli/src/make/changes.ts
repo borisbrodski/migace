@@ -30,6 +30,8 @@ export type Change =
     /** The expression of a generated column: new, another one, or none any more. */
     | { kind: 'change-generated', table: string, column: Column, from?: string }
     | { kind: 'set-comment', table: string, column?: string, comment?: string }
+    /** The comment of a constraint of a table, or of an index, a sequence, an enum type or a domain. Without `comment` it goes. */
+    | { kind: 'comment-on', what: 'constraint' | 'index' | 'sequence' | 'type' | 'domain', name: string, table?: string, comment?: string }
     | { kind: 'add-primary-key' | 'add-unique', table: string, constraint: KeyConstraint }
     | { kind: 'add-foreign-key', table: string, foreignKey: ForeignKey }
     | { kind: 'add-check', table: string, check: CheckConstraint }
@@ -102,7 +104,10 @@ const missing = <T extends { name: string }>(from: T[], other: T[]) => from.filt
  * the new name, as they do in the database. What is left to compare is what a rename does not do.
  * `phases`: the project has rolling upgrades, in which an older version runs while the changes are made.
  */
-export async function changesBetween(a: SchemaModel, b: SchemaModel, isRename: RenameQuestion = async () => undefined, phases = false): Promise<Change[]> {
+export async function changesBetween(wanted: SchemaModel, reached: SchemaModel, isRename: RenameQuestion = async () => undefined, phases = false): Promise<Change[]> {
+    // A comment of a constraint, an index, a sequence or a type is a change of its own: the object is compared without it,
+    // so that another comment does not drop and add the object.
+    const [a, b] = [withoutTheirComments(wanted), withoutTheirComments(reached)];
     const renames: Change[] = [];
     let renamed = b;
     // A partition is no candidate of a rename: whether a table is one says nothing of which rows it holds.
@@ -150,8 +155,42 @@ export async function changesBetween(a: SchemaModel, b: SchemaModel, isRename: R
         ...tableChanges(a.tables, renamed.tables),
         ...objects.filter(change => change.kind === 'create-materialized-view'),
         ...objects.filter(goesLast),
+        ...commentChanges(wanted, reached),
         ...leftToSchema(a, renamed),
     ], renamed, phases);
+}
+
+const uncommented = <T extends { comment?: string }>(each: T): T => Object.fromEntries(Object.entries(each).filter(([key]) => key !== 'comment')) as T;
+
+/** The model without the comments of its constraints, indexes, sequences, enum types and domains. */
+function withoutTheirComments(model: SchemaModel): SchemaModel {
+    return {
+        ...model,
+        tables: model.tables.map(table => ({
+            ...table, ...(table.primaryKey ? { primaryKey: uncommented(table.primaryKey) } : {}), uniques: table.uniques.map(uncommented), foreignKeys: table.foreignKeys.map(uncommented),
+            checks: table.checks.map(uncommented), indexes: table.indexes.map(uncommented),
+        })),
+        sequences: model.sequences.map(uncommented), enums: model.enums.map(uncommented), domains: model.domains.map(uncommented),
+    };
+}
+
+/** What has a comment of this kind in a model, each with its comment: the constraints and indexes of the tables, the sequences and the types. */
+function commented(model: SchemaModel): Array<Extract<Change, { kind: 'comment-on' }>> {
+    const one = (what: 'constraint' | 'index' | 'sequence' | 'type' | 'domain', each: { name: string, comment?: string }, table?: string) =>
+        ({ kind: 'comment-on' as const, what, ...(table === undefined ? {} : { table }), name: each.name, ...(each.comment === undefined ? {} : { comment: each.comment }) });
+    return [
+        ...model.tables.flatMap(table => [
+            ...[...(table.primaryKey ? [table.primaryKey] : []), ...table.uniques, ...table.foreignKeys, ...table.checks].map(each => one('constraint', each, table.name)),
+            ...table.indexes.map(each => one('index', each)),
+        ]),
+        ...model.sequences.map(each => one('sequence', each)), ...model.enums.map(each => one('type', each)), ...model.domains.map(each => one('domain', each)),
+    ];
+}
+
+/** The comments of A that the object of the same name in B does not have so, and those of B that A no longer has. An object that only B has goes with its comment. */
+function commentChanges(a: SchemaModel, b: SchemaModel): Change[] {
+    const before = commented(b);
+    return commented(a).filter(each => each.comment !== before.find(other => other.what === each.what && other.table === each.table && other.name === each.name)?.comment);
 }
 
 /**

@@ -74,3 +74,17 @@ Two cases of the round trip hold the tester's options: added to tables that exis
 **Not done:** the position of an identity by M7.40-AC-15. The check of sequences knows a sequence by the default of a column or by its name, and an identity has neither; it waits for the answer to question 197, which is about that check.
 
 Breaks: `tools/break-series/breaks/m7-41-the-options-of-an-identity.json`, nine, all noticed after one more case.
+
+## AC-08, most of it: the comment of every kind of object
+
+[Finding](../test-findings/2027-01-01-comments-get-lost-in-an-upgrade-and-are-proven.md): thirteen kinds of comment reached a fresh install and no upgrade, and that was proven. The model had the comment of a table, a column, a view, a materialized view and a routine.
+
+- **The model and the reader** have the comment of a primary key, a unique constraint, a foreign key, a check, an index, a trigger, a sequence, an enum type and a domain as well. **The comparison** has it as a property of each, so the proof sees a comment that an upgrade did not bring.
+- **`mig make`** writes it: a comment that differs is a change of its own, `comment-on`, and one native part, `comment on constraint ck_pages on book is '…'` or `comment on index …`, `sequence`, `type`, `domain`; a comment that goes is `is null`. The objects are compared without their comments, so that another comment does not drop and add a constraint. A comment of an object that the same run makes stands behind the part that makes it: the last part of a change says what the change has made (`made:<name>`), and the part of the comment needs that.
+- **A trigger** is an object of `schema/`, which a run brings with everything that `schema/` says about it; `mig make` writes nothing for it.
+
+**Not done of AC-08:** the comments of the columns of a view and of a materialized view, and of a composite type, which the model does not have; they are not yet named in the line of what is not compared. And AC-09, the checksum of a view or a function that covers its comments, is open.
+
+**A rename in two phases** builds the indexes and constraints of its new column under other names and gives them their names at `finish`. Their comments are not carried over, and the proof says so now where a project has such a comment.
+
+Breaks: `tools/break-series/breaks/m7-41-comments.json`, eighteen.

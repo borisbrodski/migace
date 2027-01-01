@@ -34,16 +34,17 @@ export function isNamedByLabel(object: SchemaObject): boolean {
 export function objectsOf(model: SchemaModel): SchemaObject[] {
     const objects: SchemaObject[] = [
         ...model.extensions.map(extension => object('extension', extension.name, {})),
-        ...model.enums.map(type => object('enum type', type.name, { labels: list(type.labels) })),
+        ...model.enums.map(type => object('enum type', type.name, { labels: list(type.labels), comment: type.comment })),
         ...model.domains.map(domain => object('domain', domain.name, {
             'type': domain.type,
             'nullable': yesNo(domain.nullable),
             'default': domain.default,
+            'comment': domain.comment,
             ...Object.fromEntries(domain.checks.map(check => [`check ${check.name}`, check.expression])),
         })),
         ...model.sequences.map(sequence => object('sequence', sequence.name, {
             type: sequence.type, start: sequence.start, increment: sequence.increment,
-            min: sequence.min, max: sequence.max, cache: sequence.cache, cycle: yesNo(sequence.cycle),
+            min: sequence.min, max: sequence.max, cache: sequence.cache, cycle: yesNo(sequence.cycle), comment: sequence.comment,
         })),
         ...model.tables.flatMap(objectsOfTable),
         ...model.views.map(view => object('view', view.name, { definition: view.definition, comment: view.comment })),
@@ -75,8 +76,8 @@ function objectsOfTable(table: Table): SchemaObject[] {
             'generated': column.generated,
             'comment': column.comment,
         })),
-        ...(table.primaryKey ? [inTable('primary key', table.primaryKey.name, { columns: list(table.primaryKey.columns), definition: table.primaryKey.definition })] : []),
-        ...table.uniques.map(unique => inTable('unique constraint', unique.name, { columns: list(unique.columns), definition: unique.definition })),
+        ...(table.primaryKey ? [inTable('primary key', table.primaryKey.name, { comment: table.primaryKey.comment, columns: list(table.primaryKey.columns), definition: table.primaryKey.definition })] : []),
+        ...table.uniques.map(unique => inTable('unique constraint', unique.name, { columns: list(unique.columns), definition: unique.definition, comment: unique.comment })),
         ...table.foreignKeys.map(key => inTable('foreign key', key.name, {
             'columns': list(key.columns),
             'references': `${key.target} (${list(key.targetColumns)})`,
@@ -84,12 +85,13 @@ function objectsOfTable(table: Table): SchemaObject[] {
             'on delete': key.onDelete,
             'deferrable': key.deferrable,
             'definition': key.definition,
+            'comment': key.comment,
         })),
-        ...table.checks.map(check => inTable('check constraint', check.name, { expression: check.expression, definition: check.definition })),
+        ...table.checks.map(check => inTable('check constraint', check.name, { comment: check.comment, expression: check.expression, definition: check.definition })),
         ...table.indexes.map(index => ({ ...indexObject(table.name, index), table: table.name })),
         ...table.triggers.map(trigger => inTable('trigger', trigger.name, {
             timing: trigger.timing, events: list(trigger.events), level: trigger.level,
-            function: trigger.function, condition: trigger.condition,
+            function: trigger.function, condition: trigger.condition, comment: trigger.comment,
         })),
     ];
 }
@@ -105,7 +107,7 @@ function objectsOfMaterializedView(view: MaterializedView): SchemaObject[] {
 
 function indexObject(owner: string, index: Index): SchemaObject {
     return object('index', `${owner}.${index.name}`, {
-        columns: list(index.columns), unique: yesNo(index.unique), method: index.method, condition: index.condition, definition: index.definition,
+        columns: list(index.columns), unique: yesNo(index.unique), method: index.method, condition: index.condition, definition: index.definition, comment: index.comment,
     });
 }
 

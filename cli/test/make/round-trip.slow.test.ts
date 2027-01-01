@@ -143,6 +143,21 @@ create table shelf (id bigint not null, place varchar(20), constraint shelf_pkey
         before: shop(['', '\ncreate table invoice (id bigint generated always as identity, note varchar(50), primary key (id));\n']),
         after: shop(['', '\ncreate table invoice (id bigint generated always as identity (increment by 10 maxvalue 999999), note varchar(50), primary key (id));\n']),
     },
+    // M7.41-AC-08: found by the tester on 1 January 2027. These comments reached a fresh install and no upgrade.
+    'comments on a constraint, an index and a key that are there, and on a new index': { after: shop(['', `
+comment on constraint ck_book_price on book is 'never below zero';
+comment on constraint fk_review_book on review is 'the book that is reviewed';
+comment on index ix_review_book is 'for the reviews of a book';
+create index ix_book_title on book (title);
+comment on index ix_book_title is 'for the search';
+`]) },
+    'a new table whose key, check and index have comments': { after: shop(['', `
+create table shelf (id bigint not null, place varchar(20), constraint shelf_pkey primary key (id), constraint ck_shelf check (place <> ''));
+create index ix_shelf_place on shelf (place);
+comment on constraint shelf_pkey on shelf is 'one shelf';
+comment on constraint ck_shelf on shelf is 'a shelf stands somewhere';
+comment on index ix_shelf_place is 'by place';
+`]) },
     'a column that is not a rename: one added, one removed': { after: shop([EMAIL, '  mail_address varchar(255),\n']), questions: NO },
     'a renamed table: its constraints and indexes follow': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']) },
     // M7.28-AC-06: not a rename, so the rows may still move: the removal is a todo that proposes the copy. Here the author takes it away.

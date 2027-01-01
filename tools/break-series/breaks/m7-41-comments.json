@@ -1,0 +1,113 @@
+{
+    "command": "cd core && npx vitest run test/compare.test.ts && cd ../databases/postgresql && npx vitest run test/reader.test.ts && cd ../../cli && npx vitest run test/make/changes.test.ts test/make/parts.test.ts && npx vitest run --config vitest.slow.config.ts test/make/round-trip.slow.test.ts -t \"comments on a constraint|key, check and index have comments\"",
+    "breaks": [
+        {
+            "name": "comments: a constraint is read without its comment",
+            "file": "databases/postgresql/src/catalog-queries.ts",
+            "text": "           obj_description(con.oid, 'pg_constraint') as comment,\n",
+            "replacement": "           null::text as comment,\n"
+        },
+        {
+            "name": "comments: an index is read without its comment",
+            "file": "databases/postgresql/src/catalog-queries.ts",
+            "text": "           obj_description(x.indexrelid, 'pg_class') as comment,\n",
+            "replacement": "           null::text as comment,\n"
+        },
+        {
+            "name": "comments: a trigger is read without its comment",
+            "file": "databases/postgresql/src/catalog-queries.ts",
+            "text": "           obj_description(t.oid, 'pg_trigger') as comment\n",
+            "replacement": "           null::text as comment\n"
+        },
+        {
+            "name": "comments: a sequence is read without its comment",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "cycle: row.cycle === true,\n        ...optional('comment', textOrNothing(row.comment)),\n",
+            "replacement": "cycle: row.cycle === true,\n"
+        },
+        {
+            "name": "comments: an enum type is read without its comment",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "labels: list(row.labels), ...optional('comment', textOrNothing(row.comment)) })),",
+            "replacement": "labels: list(row.labels) })),"
+        },
+        {
+            "name": "comments: a domain is read without its comment",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "        ...optional('comment', textOrNothing(row.comment)),\n        checks: checks.map(",
+            "replacement": "        checks: checks.map("
+        },
+        {
+            "name": "comments: the comparison leaves the comment of a primary key out",
+            "file": "core/src/schema/objects.ts",
+            "text": "{ comment: table.primaryKey.comment, columns:",
+            "replacement": "{ columns:"
+        },
+        {
+            "name": "comments: the comparison leaves the comment of a foreign key out",
+            "file": "core/src/schema/objects.ts",
+            "text": "            'comment': key.comment,\n",
+            "replacement": ""
+        },
+        {
+            "name": "comments: the comparison leaves the comment of a check out",
+            "file": "core/src/schema/objects.ts",
+            "text": "{ comment: check.comment, expression:",
+            "replacement": "{ expression:"
+        },
+        {
+            "name": "comments: the comparison leaves the comment of an index out",
+            "file": "core/src/schema/objects.ts",
+            "text": "definition: index.definition, comment: index.comment,",
+            "replacement": "definition: index.definition,"
+        },
+        {
+            "name": "comments: the comparison leaves the comment of a trigger out",
+            "file": "core/src/schema/objects.ts",
+            "text": "condition: trigger.condition, comment: trigger.comment,",
+            "replacement": "condition: trigger.condition,"
+        },
+        {
+            "name": "comments: the comparison leaves the comment of a sequence out",
+            "file": "core/src/schema/objects.ts",
+            "text": "cycle: yesNo(sequence.cycle), comment: sequence.comment,",
+            "replacement": "cycle: yesNo(sequence.cycle),"
+        },
+        {
+            "name": "comments: the comparison leaves the comment of an enum type out",
+            "file": "core/src/schema/objects.ts",
+            "text": "{ labels: list(type.labels), comment: type.comment }",
+            "replacement": "{ labels: list(type.labels) }"
+        },
+        {
+            "name": "comments: mig make drops and adds an object whose comment differs",
+            "file": "cli/src/make/changes.ts",
+            "text": "    const [a, b] = [withoutTheirComments(wanted), withoutTheirComments(reached)];",
+            "replacement": "    const [a, b] = [wanted, reached];"
+        },
+        {
+            "name": "comments: mig make writes no comment of a constraint or an index",
+            "file": "cli/src/make/changes.ts",
+            "text": "        ...commentChanges(wanted, reached),\n",
+            "replacement": ""
+        },
+        {
+            "name": "comments: a comment that stays is written again",
+            "file": "cli/src/make/changes.ts",
+            "text": "    return commented(a).filter(each => each.comment !== before.find(",
+            "replacement": "    return commented(a).filter(each => each.comment !== undefined || each.comment !== before.find("
+        },
+        {
+            "name": "comments: the comment of a new object does not wait for the object",
+            "file": "cli/src/make/parts.ts",
+            "text": "                requires: [KEY.made(change.name)],\n",
+            "replacement": ""
+        },
+        {
+            "name": "comments: a comment that goes is written as an empty text",
+            "file": "cli/src/make/parts.ts",
+            "text": "body: { native: `comment on ${change.what} ${target} is ${change.comment === undefined ? 'null' : literal(change.comment)}` },",
+            "replacement": "body: { native: `comment on ${change.what} ${target} is ${literal(change.comment ?? '')}` },"
+        }
+    ]
+}

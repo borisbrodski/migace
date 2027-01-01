@@ -49,6 +49,7 @@ export const CONSTRAINTS = `
            con.confupdtype as on_update, con.confdeltype as on_delete, con.condeferrable as "deferrable", con.condeferred as deferred,
            pg_get_expr(con.conbin, con.conrelid) as expression,
            pg_get_constraintdef(con.oid) as definition,
+           obj_description(con.oid, 'pg_constraint') as comment,
            -- Whether a unique constraint treats two empty values as equal. PostgreSQL knows that since version 15; read by
            -- its name from the row, so that an older server, which has no such column, is asked the same question.
            coalesce((select (to_jsonb(x) ->> 'indnullsnotdistinct')::boolean from pg_index x where x.indexrelid = con.conindid), false) as nulls_equal
@@ -63,6 +64,7 @@ export const CONSTRAINTS = `
 export const INDEXES = `
     select t.relname as "table", i.relname as name, x.indisunique as "unique", am.amname as method,
            pg_get_indexdef(x.indexrelid) as definition,
+           obj_description(x.indexrelid, 'pg_class') as comment,
            pg_get_expr(x.indpred, x.indrelid) as condition,
            coalesce((to_jsonb(x) ->> 'indnullsnotdistinct')::boolean, false) as nulls_equal
     from pg_index x
@@ -83,7 +85,8 @@ export const TRIGGERS = `
             from regexp_split_to_table(regexp_replace(encode(t.tgargs, 'hex'), '(..)', '\\1 ', 'g'), '00 ') with ordinality as each (hex, position)
             where each.hex <> '') as arguments,
            p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' as function,
-           pg_get_triggerdef(t.oid, true) as definition
+           pg_get_triggerdef(t.oid, true) as definition,
+           obj_description(t.oid, 'pg_trigger') as comment
     from pg_trigger t
     join pg_class c on c.oid = t.tgrelid
     join pg_namespace n on n.oid = c.relnamespace
@@ -95,7 +98,8 @@ export const TRIGGERS = `
 export const SEQUENCES = `
     select c.relname as name, format_type(s.seqtypid, null) as type,
            s.seqstart::text as start, s.seqincrement::text as increment,
-           s.seqmin::text as min, s.seqmax::text as max, s.seqcache::text as cache, s.seqcycle as cycle
+           s.seqmin::text as min, s.seqmax::text as max, s.seqcache::text as cache, s.seqcycle as cycle,
+           obj_description(c.oid, 'pg_class') as comment
     from pg_sequence s
     join pg_class c on c.oid = s.seqrelid
     join pg_namespace n on n.oid = c.relnamespace
@@ -130,7 +134,7 @@ export const ROUTINES = `
     order by p.proname, 3`;
 
 export const ENUMS = `
-    select t.typname as name,
+    select t.typname as name, obj_description(t.oid, 'pg_type') as comment,
            (select json_agg(e.enumlabel order by e.enumsortorder)::text from pg_enum e where e.enumtypid = t.oid) as labels
     from pg_type t join pg_namespace n on n.oid = t.typnamespace
     where ${IN_SCHEMA} and t.typtype = 'e' and ${notFromExtension('pg_type', 't.oid')}
@@ -138,7 +142,7 @@ export const ENUMS = `
 
 export const DOMAINS = `
     select t.typname as name, format_type(t.typbasetype, t.typtypmod) as type,
-           not t.typnotnull as nullable, t.typdefault as "default",
+           not t.typnotnull as nullable, t.typdefault as "default", obj_description(t.oid, 'pg_type') as comment,
            (select json_agg(json_build_object('name', con.conname, 'definition', pg_get_constraintdef(con.oid)) order by con.conname)::text
             from pg_constraint con where con.contypid = t.oid and con.contype = 'c') as checks
     from pg_type t join pg_namespace n on n.oid = t.typnamespace

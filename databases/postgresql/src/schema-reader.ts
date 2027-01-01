@@ -95,7 +95,7 @@ export class PostgresqlSchemaReader implements SchemaReader {
             tables: tableRows.map((row): Table => {
                 const own = of(constraints, row.name);
                 const keys = (kind: string) => own.filter(each => each.kind === kind)
-                    .map(each => ({ name: text(each.name), definition: text(each.definition), columns: list(each.columns), ...(each.nulls_equal === true ? { nullsNotDistinct: true as const } : {}) }));
+                    .map(each => ({ name: text(each.name), ...optional('comment', textOrNothing(each.comment)), definition: text(each.definition), columns: list(each.columns), ...(each.nulls_equal === true ? { nullsNotDistinct: true as const } : {}) }));
                 return {
                     name: text(row.name),
                     ...optional('comment', textOrNothing(row.comment)),
@@ -105,7 +105,7 @@ export class PostgresqlSchemaReader implements SchemaReader {
                     ...(keys('p').length > 0 ? { primaryKey: keys('p')[0] } : {}),
                     uniques: keys('u'),
                     foreignKeys: own.filter(each => each.kind === 'f').map(foreignKey),
-                    checks: own.filter(each => each.kind === 'c').map(each => ({ name: text(each.name), definition: besideTheExpression(text(each.definition)), expression: text(each.expression), columns: list(each.columns) })),
+                    checks: own.filter(each => each.kind === 'c').map(each => ({ name: text(each.name), definition: besideTheExpression(text(each.definition)), ...optional('comment', textOrNothing(each.comment)), expression: text(each.expression), columns: list(each.columns) })),
                     indexes: of(indexes, row.name).map(index),
                     triggers: of(triggers, row.name).map(trigger),
                 };
@@ -122,7 +122,7 @@ export class PostgresqlSchemaReader implements SchemaReader {
                 ...optional('comment', textOrNothing(row.comment)),
             })),
             routines: (await inSchema(catalog.ROUTINES)).filter(row => !ofMigAce(row)).map(routine),
-            enums: (await inSchema(catalog.ENUMS)).map((row): EnumType => ({ name: text(row.name), labels: list(row.labels) })),
+            enums: (await inSchema(catalog.ENUMS)).map((row): EnumType => ({ name: text(row.name), labels: list(row.labels), ...optional('comment', textOrNothing(row.comment)) })),
             domains: (await inSchema(catalog.DOMAINS)).map(domain),
             extensions: (await this.query(catalog.EXTENSIONS)).map(row => ({ name: text(row.name) })),
             ...(synced.length > 0 ? { synced } : {}),
@@ -158,6 +158,7 @@ function foreignKey(row: Row): ForeignKey {
         onUpdate: ACTIONS[text(row.on_update)],
         onDelete: ACTIONS[text(row.on_delete)],
         ...(row.deferrable === true ? { deferrable: row.deferred === true ? 'initially deferred' as const : 'initially immediate' as const } : {}),
+        ...optional('comment', textOrNothing(row.comment)),
         definition: text(row.definition),
     };
 }
@@ -171,6 +172,7 @@ function index(row: Row): Index {
         ...optional('condition', textOrNothing(row.condition)),
         ...(row.nulls_equal === true ? { nullsNotDistinct: true as const } : {}),
         definition: aroundTheColumns(text(row.definition), textOrNothing(row.condition)),
+        ...optional('comment', textOrNothing(row.comment)),
     };
 }
 
@@ -242,6 +244,7 @@ function trigger(row: Row): Trigger {
         level: type & ROW ? 'row' : 'statement',
         function: text(row.function),
         ...optional('condition', condition ? `(${condition[1]})` : undefined),
+        ...optional('comment', textOrNothing(row.comment)),
     };
 }
 
@@ -249,6 +252,7 @@ function sequence(row: Row): Sequence {
     return {
         name: text(row.name), type: text(row.type), start: text(row.start), increment: text(row.increment),
         min: text(row.min), max: text(row.max), cache: text(row.cache), cycle: row.cycle === true,
+        ...optional('comment', textOrNothing(row.comment)),
     };
 }
 
@@ -272,6 +276,7 @@ function domain(row: Row): Domain {
         type: text(row.type),
         nullable: row.nullable === true,
         ...optional('default', textOrNothing(row.default)),
+        ...optional('comment', textOrNothing(row.comment)),
         checks: checks.map((check): CheckConstraint => ({ name: check.name, expression: arrayCastsAsReloaded(check.definition.replace(/^CHECK \((.*)\)$/s, '$1')) })),
     };
 }

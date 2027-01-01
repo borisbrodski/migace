@@ -150,6 +150,14 @@ describe('Every single change is found, and it changes the fingerprint', () => {
             'different   check constraint orders.ck_orders_total: definition: expected nothing, actual CHECK (…) NO INHERIT\n'],
         ['an index that includes a column', model => { orders(model).indexes[0].definition = 'USING btree (…) INCLUDE (status)'; },
             'different   index orders.ix_orders_customer: definition: expected nothing, actual USING btree (…) INCLUDE (status)\n'],
+        // M7.41-AC-08: the comment of every kind of object is compared.
+        ['a comment on a primary key', model => { orders(model).primaryKey!.comment = 'the key'; }, 'different   primary key orders.orders_pkey: comment: expected nothing, actual the key\n'],
+        ['a comment on a foreign key', model => { orders(model).foreignKeys[0].comment = 'who bought'; }, 'different   foreign key orders.fk_orders_customer: comment: expected nothing, actual who bought\n'],
+        ['a comment on a check', model => { orders(model).checks[0].comment = 'never below zero'; }, 'different   check constraint orders.ck_orders_total: comment: expected nothing, actual never below zero\n'],
+        ['a comment on an index', model => { orders(model).indexes[0].comment = 'for the list of a customer'; }, 'different   index orders.ix_orders_customer: comment: expected nothing, actual for the list of a customer\n'],
+        ['a comment on a trigger', model => { orders(model).triggers[0].comment = 'keeps the total'; }, 'different   trigger orders.trg_orders_total: comment: expected nothing, actual keeps the total\n'],
+        ['a comment on a sequence', model => { model.sequences[0].comment = 'the numbers'; }, 'different   sequence bookshop_seq: comment: expected nothing, actual the numbers\n'],
+        ['a comment on an enum type', model => { model.enums[0].comment = 'the levels'; }, `different   enum type ${'loyalty_level'}: comment: expected nothing, actual the levels\n`],
         // M7.41-AC-06: the proof compares the increment and the bounds of an identity.
         ['an identity with another increment', model => { orders(model).columns[0].identityOptions = { start: '1', increment: '10', min: '1', max: '9223372036854775807', cache: '1', cycle: false }; },
             'different   column orders.id: identity increment: expected nothing, actual 10\n'],

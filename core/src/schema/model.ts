@@ -76,6 +76,7 @@ export interface KeyConstraint {
      * says of it can differ unseen, also what the model has no word for, and what a later version adds.
      */
     definition?: string;
+    comment?: string;
 }
 
 export interface ForeignKey {
@@ -92,6 +93,7 @@ export interface ForeignKey {
      * says of it can differ unseen, also what the model has no word for, and what a later version adds.
      */
     definition?: string;
+    comment?: string;
 }
 
 export interface CheckConstraint {
@@ -104,6 +106,7 @@ export interface CheckConstraint {
      * says of it can differ unseen, also what the model has no word for, and what a later version adds.
      */
     definition?: string;
+    comment?: string;
 }
 
 export interface Index {
@@ -120,6 +123,7 @@ export interface Index {
      * says of it can differ unseen, also what the model has no word for, and what a later version adds.
      */
     definition?: string;
+    comment?: string;
     /** Set for a unique index that treats two empty values as equal. */
     nullsNotDistinct?: true;
 }
@@ -131,10 +135,11 @@ export interface Trigger {
     level: 'row' | 'statement';
     function: string;
     condition?: string;
+    comment?: string;
 }
 
 /** What an identity column has of a sequence: everything but a name and a type, which are those of its column. */
-export type IdentityOptions = Omit<Sequence, 'name' | 'type'>;
+export type IdentityOptions = Omit<Sequence, 'name' | 'type' | 'comment'>;
 
 export interface Sequence {
     name: string;
@@ -145,6 +150,7 @@ export interface Sequence {
     max: string;
     cache: string;
     cycle: boolean;
+    comment?: string;
 }
 
 export interface View {
@@ -185,6 +191,7 @@ export interface EnumType {
     name: string;
     /** The order of the labels has a meaning. */
     labels: string[];
+    comment?: string;
 }
 
 export interface Domain {
@@ -193,6 +200,7 @@ export interface Domain {
     nullable: boolean;
     default?: string;
     checks: CheckConstraint[];
+    comment?: string;
 }
 
 export interface Extension {

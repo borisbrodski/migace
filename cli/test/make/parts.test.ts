@@ -38,6 +38,19 @@ const REVIEW = table('review', [ID, column('book_id', 'bigint', undefined, { nul
     indexes: [{ name: 'ix_review_book', unique: false, method: 'btree', columns: ['book_id'] }],
 });
 
+// M7.41-AC-08
+describe('The comment of a constraint, an index, a sequence and a type', () => {
+    test.each([
+        [{ what: 'constraint', table: 'book', name: 'ck_pages', comment: "it's at least a page" }, 'book-comment-ck-pages', "comment on constraint ck_pages on book is 'it''s at least a page'"],
+        [{ what: 'index', name: 'ix_pages', comment: 'by size' }, 'ix-pages-comment', "comment on index ix_pages is 'by size'"],
+        [{ what: 'sequence', name: 'book_seq' }, 'book-seq-comment', 'comment on sequence book_seq is null'],
+        [{ what: 'type', name: 'cover', comment: 'how it is bound' }, 'cover-comment', "comment on type cover is 'how it is bound'"],
+        [{ what: 'domain', name: 'isbn', comment: 'the number' }, 'isbn-comment', "comment on domain isbn is 'the number'"],
+    ] as const)('%o is one native part', async (change, partName, sql) => {
+        expect(await body({ kind: 'comment-on', ...change })).toEqual([[partName, { native: sql }]]);
+    });
+});
+
 // M7.41-AC-06
 describe('An identity with options', () => {
     const OPTIONS = { start: '1000', increment: '10', min: '1', max: '9223372036854775807', cache: '1', cycle: false };
@@ -902,7 +915,17 @@ describe('The remaining kinds of parts', () => {
 });
 
 describe('What a part gives and needs, for the order', () => {
-    const needs = async (change: Change, questions = answers()) => (await partsOf([change], questions, SCHEMA)).map(part => [part.name, part.provides, part.requires]);
+    // Without what a part says that it has made for a comment (M7.41-AC-08), which has a test of its own below.
+    const needs = async (change: Change, questions = answers()) => (await partsOf([change], questions, SCHEMA)).map(part => [part.name, part.provides.filter(key => !key.startsWith('made:')), part.requires]);
+
+    test('the last part of a change says which constraints, indexes, sequences and types the change has made, and the part of a comment needs the one that it is about', async () => {
+        const made = async (change: Change) => (await partsOf([change], answers(), SCHEMA)).map(part => part.provides.filter(key => key.startsWith('made:')));
+
+        expect(await made({ kind: 'add-index', table: 'book', index: { name: 'ix_isbn', unique: false, method: 'btree', columns: ['isbn'] } })).toEqual([['made:ix_isbn']]);
+        expect(await made({ kind: 'add-check', table: 'book', check: { name: 'ck_isbn', expression: '(id > 0)' } })).toEqual([['made:ck_isbn']]);
+        expect((await partsOf([{ kind: 'comment-on', what: 'index', name: 'ix_isbn', comment: 'by number' }], answers(), SCHEMA))[0].requires).toContain('made:ix_isbn');
+    });
+
 
     test('a new table gives itself, its columns and its keys; it needs its names free, and the types and sequences of its columns', async () => {
         const created = table('wishlist', [{ ...ID, default: "nextval('wish_seq'::regclass)" }, column('kinds', 'customer_kind[]')], { primaryKey: { name: 'wishlist_pkey', columns: ['id'] } });

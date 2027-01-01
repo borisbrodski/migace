@@ -97,6 +97,8 @@ const KEY = {
     free: (taken: string) => `free:${taken}`,
     /** The removals of the table whose columns move to other tables are written: the copies stand before them. */
     copied: (table: string) => `copied:${table}`,
+    /** A constraint, an index, a sequence or a type of this name is made: its comment comes behind. */
+    made: (made: string) => `made:${made}`,
     /** The foreign keys that pointed to the table and go are gone. */
     unreferenced: (table: string) => `unreferenced:${table}`,
     /** The constraints and indexes of the table that go are gone: a column takes those that use it with it. */
@@ -130,7 +132,10 @@ export async function partsOf(changes: Change[], questions: Questions, schema: S
     reached: SchemaModel = schema): Promise<GeneratedPart[]> {
     const drafts: Draft[] = [];
     for (const change of changes) {
-        drafts.push(...(await draftsOf(change, questions, schema, spellings)).map(draft => copiedFirst(change, changes, behindItsRename(change, changes, inPhase(change, draft)), schema, reached)));
+        const written = (await draftsOf(change, questions, schema, spellings)).map(draft => copiedFirst(change, changes, behindItsRename(change, changes, inPhase(change, draft)), schema, reached));
+        // The last part of a change has made everything that the change names: a comment on one of those waits for it.
+        const made = namesMadeBy(change).map(KEY.made);
+        drafts.push(...written.map((draft, index) => (index === written.length - 1 && made.length > 0 ? { ...draft, provides: [...draft.provides ?? [], ...made] } : draft)));
     }
     const used = new Map<string, number>();
     return drafts.map(({ sentence, provides, requires, ...draft }) => {
@@ -147,6 +152,21 @@ export async function partsOf(changes: Change[], questions: Questions, schema: S
             requires: requires ?? [],
         };
     });
+}
+
+/** The constraints, indexes, sequences and types that a change makes, by their names. */
+function namesMadeBy(change: Change): string[] {
+    switch (change.kind) {
+        case 'create-table': return [...(change.table.primaryKey ? [change.table.primaryKey] : []), ...change.table.uniques, ...change.table.foreignKeys, ...change.table.checks, ...change.table.indexes].map(each => each.name);
+        case 'add-primary-key': case 'add-unique': return [change.constraint.name];
+        case 'add-foreign-key': return [change.foreignKey.name];
+        case 'add-check': return [change.check.name];
+        case 'add-index': return [change.index.name];
+        case 'create-sequence': return [change.sequence.name];
+        case 'create-enum': return [change.enum.name];
+        case 'create-domain': return [change.domain.name];
+        default: return [];
+    }
 }
 
 /**
@@ -289,6 +309,17 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
             requires: [KEY.column(change.table, change.column.name)],
         }];
         case 'set-comment': return [setComment(change.table, change.column, change.comment)];
+        case 'comment-on': {
+            const target = change.table === undefined ? name(change.name) : `${name(change.name)} on ${name(change.table)}`;
+            const on = `the ${change.what} ${change.name}`;
+            return [{
+                owner: change.table ?? change.name, ...(change.table === undefined ? named(change.name, 'comment') : named(change.table, 'comment', change.name)), sign: '~',
+                sentence: change.comment === undefined ? `Removes the comment on ${on}.` : `Sets the comment on ${on}.`,
+                body: { native: `comment on ${change.what} ${target} is ${change.comment === undefined ? 'null' : literal(change.comment)}` },
+                // Behind the part that makes the object, where this run makes it.
+                requires: [KEY.made(change.name)],
+            }];
+        }
         case 'add-primary-key': return [await addKey(change.table, change.constraint, 'primary key')];
         case 'add-unique': return [await addKey(change.table, change.constraint, 'unique')];
         case 'add-foreign-key': return [addForeignKey(change.table, change.foreignKey, schema)];

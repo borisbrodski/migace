@@ -4,8 +4,8 @@
         {
             "name": "definition: a key has none",
             "file": "databases/postgresql/src/schema-reader.ts",
-            "text": ".map(each => ({ name: text(each.name), definition: text(each.definition), columns: list(each.columns),",
-            "replacement": ".map(each => ({ name: text(each.name), columns: list(each.columns),"
+            "text": "...optional('comment', textOrNothing(each.comment)), definition: text(each.definition), columns: list(each.columns),",
+            "replacement": "...optional('comment', textOrNothing(each.comment)), columns: list(each.columns),"
         },
         {
             "name": "definition: a foreign key has none",
@@ -46,14 +46,14 @@
         {
             "name": "definition: the comparison leaves the definition of a primary key out",
             "file": "core/src/schema/objects.ts",
-            "text": "{ columns: list(table.primaryKey.columns), definition: table.primaryKey.definition }",
-            "replacement": "{ columns: list(table.primaryKey.columns) }"
+            "text": "columns: list(table.primaryKey.columns), definition: table.primaryKey.definition }",
+            "replacement": "columns: list(table.primaryKey.columns) }"
         },
         {
             "name": "definition: the comparison leaves the definition of a check out",
             "file": "core/src/schema/objects.ts",
-            "text": "{ expression: check.expression, definition: check.definition }",
-            "replacement": "{ expression: check.expression }"
+            "text": "expression: check.expression, definition: check.definition }",
+            "replacement": "expression: check.expression }"
         },
         {
             "name": "definition: the comparison leaves the definition of an index out",

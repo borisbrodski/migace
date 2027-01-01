@@ -100,6 +100,35 @@ describe('Reading tables and columns', () => {
 });
 
 // M7.12 choices 1 and 2: what MIG-Ace creates for the time between the two phases of a rolling upgrade
+// M7.41-AC-08: found by the tester on 1 January 2027. Thirteen kinds of comment reached a fresh install and no upgrade, and that was proven.
+describe('The comment of every kind of object that the model has', () => {
+    test('is read: of a key, a foreign key, a check, an index, a sequence, an enum type, a domain and a trigger', async () => {
+        const model = await wholeModelOf(
+            'create table author (id bigint primary key)',
+            `create table book (id bigint, author_id bigint, pages integer, constraint book_pkey primary key (id), constraint uq_book unique (id, pages),
+                constraint fk_book_author foreign key (author_id) references author, constraint ck_pages check (pages > 0))`,
+            'create index ix_book_pages on book (pages)', 'create sequence book_seq', "create type cover as enum ('HARD', 'SOFT')", 'create domain isbn as text',
+            "create function touch() returns trigger language plpgsql as 'begin return new; end'", 'create trigger trg_touch before insert on book for each row execute function touch()',
+            "comment on constraint book_pkey on book is 'the key'", "comment on constraint uq_book on book is 'one book, one size'",
+            "comment on constraint fk_book_author on book is 'who wrote it'", "comment on constraint ck_pages on book is 'at least a page'",
+            "comment on index ix_book_pages is 'for the search by size'", "comment on sequence book_seq is 'the numbers of the books'",
+            "comment on type cover is 'how it is bound'", "comment on domain isbn is 'the number of a book'", "comment on trigger trg_touch on book is 'marks the row'");
+        const book = model.tables.find(table => table.name === 'book')!;
+
+        expect([book.primaryKey?.comment, book.uniques[0].comment, book.foreignKeys[0].comment, book.checks[0].comment, book.indexes[0].comment, book.triggers[0].comment])
+            .toEqual(['the key', 'one book, one size', 'who wrote it', 'at least a page', 'for the search by size', 'marks the row']);
+        expect([model.sequences[0].comment, model.enums[0].comment, model.domains[0].comment]).toEqual(['the numbers of the books', 'how it is bound', 'the number of a book']);
+    });
+
+    test('is not in the model where there is none', async () => {
+        const model = await wholeModelOf('create table book (id bigint primary key, pages integer)', 'create index ix_book_pages on book (pages)', 'create sequence book_seq');
+
+        expect(Object.keys(model.tables[0].primaryKey!)).not.toContain('comment');
+        expect(Object.keys(model.tables[0].indexes[0])).not.toContain('comment');
+        expect(Object.keys(model.sequences[0])).not.toContain('comment');
+    });
+});
+
 // M7.41-AC-06: found by the tester on 1 January 2027. "generated … as identity (start with 1000 increment by 10)" became an identity
 // that starts at 1 in the upgraded database, and that was proven.
 describe('The options of an identity', () => {

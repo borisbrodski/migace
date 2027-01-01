@@ -359,6 +359,42 @@ describe('A column that goes and a column that comes', () => {
     });
 });
 
+// M7.41-AC-08: a comment that schema/ has on a constraint, an index, a sequence or a type reaches the database of an upgrade.
+describe('The comment of a constraint, an index, a sequence and a type', () => {
+    const book = (comments: { key?: string, check?: string, index?: string }) => table('book', [ID, column('pages', 'integer')], {
+        primaryKey: { name: 'book_pkey', columns: ['id'], ...(comments.key ? { comment: comments.key } : {}) },
+        checks: [{ name: 'ck_pages', expression: '(pages > 0)', ...(comments.check ? { comment: comments.check } : {}) }],
+        indexes: [{ name: 'ix_pages', unique: false, method: 'btree', columns: ['pages'], ...(comments.index ? { comment: comments.index } : {}) }],
+    });
+
+    test('that differs is one change for the comment, and the object stays: it is not dropped and added', async () => {
+        expect(await changes(model([book({ key: 'the key', check: 'at least a page', index: 'by size' })]), model([book({ check: 'a page' })]))).toEqual([
+            { kind: 'comment-on', what: 'constraint', table: 'book', name: 'book_pkey', comment: 'the key' },
+            { kind: 'comment-on', what: 'constraint', table: 'book', name: 'ck_pages', comment: 'at least a page' },
+            { kind: 'comment-on', what: 'index', name: 'ix_pages', comment: 'by size' },
+        ]);
+    });
+
+    test('that goes is a change without a comment, and one that stays is none', async () => {
+        expect(await changes(model([book({ key: 'the key' })]), model([book({ key: 'the key', index: 'by size' })]))).toEqual([{ kind: 'comment-on', what: 'index', name: 'ix_pages' }]);
+    });
+
+    test('of an object that is new comes behind the change that makes it', async () => {
+        const found = await changes(model([book({ index: 'by size' })]), model([{ ...book({}), indexes: [] }]));
+
+        expect(found.map(each => each.kind)).toEqual(['add-index', 'comment-on']);
+    });
+
+    test('of a sequence, an enum type and a domain', async () => {
+        const types = (comment?: string) => ({ ...model([]), sequences: [{ name: 'book_seq', type: 'bigint', start: '1', increment: '1', min: '1', max: '9', cache: '1', cycle: false, ...(comment ? { comment } : {}) }],
+            enums: [{ name: 'cover', labels: ['HARD'], ...(comment ? { comment } : {}) }], domains: [{ name: 'isbn', type: 'text', nullable: true, checks: [], ...(comment ? { comment } : {}) }] });
+
+        expect(await changes(types('said'), types())).toEqual([
+            { kind: 'comment-on', what: 'sequence', name: 'book_seq', comment: 'said' }, { kind: 'comment-on', what: 'type', name: 'cover', comment: 'said' }, { kind: 'comment-on', what: 'domain', name: 'isbn', comment: 'said' },
+        ]);
+    });
+});
+
 // M7.41-AC-03: the model has the whole definition of a constraint and of an index, and PostgreSQL prints the names of today there.
 describe('A rename, with the definitions that PostgreSQL prints', () => {
     const line = (name: string, book: string) => table('line', [ID, column(name, 'bigint'), column('note', 'text')], {
