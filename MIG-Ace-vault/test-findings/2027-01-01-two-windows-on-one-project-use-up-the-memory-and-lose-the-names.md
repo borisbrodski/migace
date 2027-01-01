@@ -21,12 +21,12 @@ Two language servers, `mig ls --stdio`, on one copy of the bookshop, as two wind
 
 | | Memory | Names |
 |---|---|---|
-| Two windows, work in both, three orders of work | one reached 2,058 to 2,064 MB after 2.2 to 2.8 minutes, in all three | **switched off in all three** |
-| Two windows, work in one, the other only open | 870 MB and 584 MB at most | fine |
-| One window, the same work | 1,039 MB at most, about 800 MB at the end | fine |
-| Two projects with one window each, at the same time | 793 MB at most | fine |
+| Two windows, work in both, three orders of work | one reached about 2,060 MB after 2.2 to 2.8 minutes, in all three | **switched off in all three** |
+| Two windows, work in one, the other only open | 1,043 MB and 599 MB at most | fine |
+| Two projects with one window each, the same work at the same time | 977 MB and 799 MB at most, about 750 MB most of the time | fine |
+| Two windows, work in both, typing and saving and no branch | 1,594 MB after 3.5 minutes | fine until then |
 
-About 110 to 170 steps of work in each play. The window says it once:
+About 110 to 170 steps of work in each play, 395 in the last one. The window says it once:
 
 ```text
 MIG-Ace does not check the names of tables and columns: the language server uses more than 2048 MB of memory,
@@ -46,7 +46,7 @@ Error: ENOENT: no such file or directory, stat '…/.migace/state/4d346c47b508f4
 
 ## How often
 
-Three of three with work in both windows, none of seven plays with one window. A limit of the JavaScript heap (`--max-old-space-size=900`) changes nothing: what grows is outside of it. How long it takes at the pace of a person I do not know; the number of steps counts, it seems, and not the minutes.
+Three of three with work in both windows, none of eight plays with one window. A limit of the JavaScript heap (`--max-old-space-size=900`) changes nothing: what grows is outside of it. How long it takes at the pace of a person I do not know; the number of steps counts, it seems, and not the minutes.
 
 ## What I think the cause is
 

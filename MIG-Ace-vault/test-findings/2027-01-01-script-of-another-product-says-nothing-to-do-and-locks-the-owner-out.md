@@ -44,3 +44,7 @@ Two things are known at that moment and not used. The fingerprint of the databas
 ## The scenario as data
 
 `MIG=… RUNNER=… tests/field/tree/wrong-database.sh`
+
+**Tried again on 8cfdb90, 2027-01-01:** right. The scripts of both releases of the bookshop and the dry run are refused on the database of the toy shop with the code 1, the message names both products, and the toy shop starts and migrates as before.
+
+But the check turns away two that are right: [[2027-01-01-hotfix-of-an-older-line-is-taken-for-another-product]] and [[2027-01-01-project-with-another-name-is-refused-by-all-its-databases]]. Right are, in the same play: three builds of the first week before any release, builds between two releases, a database that a build installed, a dump that was loaded elsewhere, a name that is new or goes.
