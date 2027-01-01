@@ -67,6 +67,8 @@ A column that goes and a column that comes in one table are asked about when the
 
 The rename comes first, and what else changed follows as parts of their own: the longer type, the mandatory rule, a new column of the renamed table. Without a terminal the rename is a `todo`, and the build does not pass until you have chosen.
 
+One rename `mig make` cannot see: a field gets another name, and a new field takes the old name in the same release. The old column is still there under its name, so nothing goes and nothing is asked, and the values would stay under the name that now means something else. Write that rename by hand, or make the two changes in two releases.
+
 **A test row that a check constraint refuses.** `mig make` tries every test row before it writes a file. Where a check refuses the generated value, it reads a value from the check: the first value of a list, a number at the bound of a range, a text of the needed length.
 
 ```yaml

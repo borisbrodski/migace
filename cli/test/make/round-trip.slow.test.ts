@@ -124,6 +124,8 @@ const CASES: Record<string, Case> = {
         ['  book_id     bigint  not null,', '  "bookId"     bigint  not null,'], ['  review_text varchar(2000),', '  "reviewText" varchar(2000),'], ['foreign key (book_id)', 'foreign key ("bookId")']) },
     'a renamed table with a new column': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)'], ['  review_text varchar(2000),', '  review_text varchar(2000),\n  helpful integer,']) },
     'a renamed table whose column has another name and another length': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)'], ['  review_text varchar(2000),', '  body varchar(4000),']) },
+    // Found by the tester on 1 January 2027: the new check was written before the rename of its column.
+    'a renamed column whose check gets another name and another text': { after: shop(['  price_cents integer      not null,', '  cents integer      not null,'], ['constraint ck_book_price check (price_cents >= 0)', 'constraint ck_book_cents check (cents >= 1)']) },
     'a column that is not a rename: one added, one removed': { after: shop([EMAIL, '  mail_address varchar(255),\n']), questions: NO },
     'a renamed table: its constraints and indexes follow': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']) },
     // M7.28-AC-06: not a rename, so the rows may still move: the removal is a todo that proposes the copy. Here the author takes it away.

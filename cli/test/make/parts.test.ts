@@ -38,6 +38,22 @@ const REVIEW = table('review', [ID, column('book_id', 'bigint', undefined, { nul
     indexes: [{ name: 'ix_review_book', unique: false, method: 'btree', columns: ['book_id'] }],
 });
 
+// Found by the tester on 1 January 2027: a field with an enum got another name and the enum one more constant, and the new
+// check was written before the rename of its column, which did not exist yet.
+describe('A new check', () => {
+    test('needs the columns that it names, so that it stands behind the rename that gives one of them its name', async () => {
+        const [part] = await partsFor([{ kind: 'add-check', table: 'orders', check: { name: 'orders_state_check', expression: "((state)::text = ANY (ARRAY['NEW'::text, 'PAID'::text]))", columns: ['state'] } }]);
+
+        expect(part.requires.filter(need => /^(table|column):/.test(need))).toEqual(['table:orders', 'column:orders.state']);
+    });
+
+    test('whose columns the reader did not say needs its table alone, as before', async () => {
+        const [part] = await partsFor([{ kind: 'add-check', table: 'orders', check: { name: 'orders_total_check', expression: '(total >= 0)' } }]);
+
+        expect(part.requires.filter(need => /^(table|column):/.test(need))).toEqual(['table:orders']);
+    });
+});
+
 // M7.40-AC-09
 describe('A column of the type oid whose type changes', () => {
     const lob = (to: ReturnType<typeof column>, from = column('notes', 'oid')): Change => ({ kind: 'change-type', table: 'customer', column: 'notes', from, to, wider: false });

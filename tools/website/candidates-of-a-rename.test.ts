@@ -14,6 +14,12 @@ describe('The candidates of a rename, on the page of generated snippets', () => 
         expect(section).toContain('The rename comes first, and what else changed follows as parts of their own');
     });
 
+    // Found by the tester on 1 January 2027: every value ended up under the wrong field, and that was proven. A limit, which the page names.
+    test('the page names the rename that mig make cannot see: a new field that takes the old name in the same release', () => {
+        expect(page()).toContain('One rename `mig make` cannot see: a field gets another name, and a new field takes the old name in the same release.');
+        expect(page()).toContain('Write that rename by hand, or make the two changes in two releases.');
+    });
+
     test('the rows of the two todos say the same', () => {
         expect(page()).toContain('| `Decide whether the table …` | One table is gone and another one is new, and their names or most of their columns fit: a rename, or a drop and a create. |');
         expect(page()).toContain('| `Decide whether …` | One column of a table is gone and another one with a type of the same family is new: a rename, or a drop and an add. |');

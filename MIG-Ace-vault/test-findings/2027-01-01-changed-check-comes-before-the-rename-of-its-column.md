@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 22c694d
 spec: T10, pairs of changes
 severity: stops a developer
-status: new
+status: corrected
 ---
 
 # A field with an enum gets another name and the enum a constant: the new check is written before the rename

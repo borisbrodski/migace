@@ -292,7 +292,8 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
                 body: check.migql !== undefined && await expressionProblem(check.migql) === undefined
                     ? { action: 'constraint-add-check', parameters: [['name', name(change.check.name)], ['table', name(change.table)], ['check', check.migql]] }
                     : { native: `alter table ${name(change.table)} add constraint ${name(change.check.name)} check ${check.native}` },
-                requires: [KEY.table(change.table)],
+                // The columns that the check names: one of them may get its name from a rename of the same run, which comes first then.
+                requires: [KEY.table(change.table), ...(change.check.columns ?? []).map(column => KEY.column(change.table, column))],
             }];
         }
         case 'drop-primary-key':

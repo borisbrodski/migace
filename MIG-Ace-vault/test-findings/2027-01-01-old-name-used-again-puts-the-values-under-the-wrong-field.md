@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 22c694d
 spec: T10, pairs of changes
 severity: misleads
-status: new
+status: corrected
 ---
 
 # A field gets another name and a new field takes the old one: every value ends up under the wrong field, and that is proven

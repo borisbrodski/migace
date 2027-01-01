@@ -150,3 +150,11 @@ Breaks: `tools/break-series/breaks/m7-40-a-dry-run-says-too-old.json`.
 The second run by `psql` is held on a server: the test of `migql/test/server/psql.test.ts` that sends the script a second time by `psql`, by the runner and by the Java runner asks the state of the snippet after each, and it stays `skipped`.
 
 The story as a scenario of `tests/mistakes/` is question 195: a scenario there is a release with a part that fails, and this story has none. Until the answer the criterion is held by the tests of the script and of the server.
+
+## Three findings of the afternoon on the candidates of a rename
+
+- **A new check before the rename of its column** ([finding](../test-findings/2027-01-01-changed-check-comes-before-the-rename-of-its-column.md)): a field with an enum got another name and the enum one more constant, and the part that adds the new check stood before the rename. A new check needs the columns that it names now, as a key and an index always did (`add-check` in `cli/src/make/parts.ts`), so it stands behind the rename that gives one of them its name. A case of the round trip holds it, also for a project with rolling upgrades.
+- **A new field that takes the old name** ([finding](../test-findings/2027-01-01-old-name-used-again-puts-the-values-under-the-wrong-field.md)): no schema shows that rename. The page *Generated snippets* names it as the one rename that `mig make` cannot see, and says to write it by hand or to make the two changes in two releases.
+- **A rename and one more change in a rolling upgrade** ([finding](../test-findings/2027-01-01-what-stands-beside-a-rename-is-refused-in-a-rolling-upgrade.md)): five forms that the proof refuses, each with a form that is proven. That is question 196.
+
+The tester played the copy with the lock again: no `start` failed in 42 plays, and a delete of a copied order waits up to 4.7 seconds at a million orders.

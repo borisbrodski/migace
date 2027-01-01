@@ -1,5 +1,5 @@
 {
-    "command": "cd cli && npx vitest run test/make/changes.test.ts",
+    "command": "cd cli && npx vitest run test/make/changes.test.ts test/make/parts.test.ts",
     "breaks": [
         {
             "name": "candidates: only a column that is equal in everything but the name",
@@ -66,6 +66,12 @@
             "file": "cli/src/make/changes.ts",
             "text": "    return (kept.length + candidates(others(from), others(to)).length) * 2",
             "replacement": "    return (kept.length) * 2"
+        },
+        {
+            "name": "candidates: a new check does not wait for the rename of its column",
+            "file": "cli/src/make/parts.ts",
+            "text": "requires: [KEY.table(change.table), ...(change.check.columns ?? []).map(column => KEY.column(change.table, column))],",
+            "replacement": "requires: [KEY.table(change.table)],"
         }
     ]
 }
