@@ -57,7 +57,8 @@ const HARMLESS: Files = {
         'migrations/20261101-0900-book-language.migql.yaml': [
             'migration: 20261101-0900-book-language', 'uid: 01JM0000000000000000000001', 'doc: A book says in which language it is written.', '',
             'parts:', '  - add-language:', '      do: alter table book add column language varchar(2)', '',
-            'testdata:', '  - table: book', '    fill: all', '',
+            // The book of the test data is in Latin, in words: a generated value has the number of its row and is on no list.
+            'testdata:', '  - table: book', '    fill: all', "    row: { language: 'la' }", '',
         ].join('\n'),
     },
     change: [{ file: 'schema/101-generated.sql', from: '  stock       integer       not null,\n', to: '  stock       integer       not null,\n  language    varchar(2),\n' }],

@@ -83,6 +83,8 @@ interface TableFacts {
     foreignKeys: ForeignKeyFacts[];
     /** Keys and unique constraints, each with its columns. */
     keys: string[][];
+    /** The columns that a check constraint of the table names. */
+    checked: Set<string>;
 }
 
 const quoted = (name: string) => `"${name.replace(/"/g, '""')}"`;
@@ -130,6 +132,7 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
                 .map(each => ({ name: String(each.name), columns: each.columns as string[], target: String(each.target), targetColumns: each.target_columns as string[] })),
             await tablesNow()),
             keys: constraints.filter(each => each.kind === 'p' || each.kind === 'u').map(each => each.columns as string[]),
+            checked: new Set(constraints.filter(each => each.kind === 'c').flatMap(each => each.columns as string[])),
         };
     };
 
@@ -281,6 +284,10 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
             const moment = row.moment === 'before' ? 'before the snippet runs' : 'after the snippet ran';
             const table = await facts(row.table, moment);
             const number = ++rows;
+            // The number of the row in its table, whoever wrote the rows before: a generated value carries it, so that the row of
+            // a baseline and the row of a later snippet are not equal in every column, and a later unique rule does not meet them.
+            const [{ there }] = await database.query(`select count(*)::integer as there from ${quoted(schema)}.${quoted(row.table)}`);
+            const nth = Number(there) + 1;
             const missing = Object.keys(row.values).find(name => !table.columns.some(column => column.name === name));
             if (missing) {
                 throw new RowRefused(`The table ${row.table} has no column ${missing} ${moment}.`);
@@ -296,7 +303,9 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
             const chosen = new Set<string>();
             const parameter = (value: unknown) => `$${parameters.push(value)}`;
             const plainOf = async (column: ColumnFacts) => {
-                const plain = (count: number) => plainValue(column, row.table, row.fill, number, count);
+                // A column that a check names keeps one value for every row: which values the check allows is not known here, and
+                // the value without a number is the one that the rows of a project have passed their checks with.
+                const plain = (count: number) => plainValue(column, row.table, row.fill, number, count, table.checked.has(column.name) ? undefined : nth);
                 return keyColumns.has(column.name) ? unique(row.table, column, plain) : plain(-1);
             };
             const late = new Map<ForeignKeyFacts, { nth: number, optional: boolean }>();
@@ -363,36 +372,38 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
 }
 
 /** The value of a column that the entry leaves to MIG-Ace. `count` is the place among the values of a key, or -1. */
-function plainValue(column: ColumnFacts, table: string, fill: 'all' | 'required', row: number, count: number): string {
+function plainValue(column: ColumnFacts, table: string, fill: 'all' | 'required', row: number, count: number, nth: number | undefined): string {
     const typed = (value: string) => `${literal(value)}::${column.type}`;
     const unique = count >= 0;
     if (column.category === 'A') {
         const element = { ...column, category: column.elementCategory!, kind: column.elementCategory === 'E' ? 'e' : column.kind, type: column.type.replace(/\[\]$/, '') };
-        return fill === 'all' ? `array[${plainValue(element, table, fill, row, -1)}]::${column.type}` : `'{}'::${column.type}`;
+        return fill === 'all' ? `array[${plainValue(element, table, fill, row, -1, nth)}]::${column.type}` : `'{}'::${column.type}`;
     }
     if (column.kind === 'e') {
         return typed(column.label!);
     }
     if (column.category === 'S') {
-        const number = unique ? String(count + 1) : '';
-        const length = fill === 'all' ? column.length ?? 30 : 1;
-        const room = Math.max(length - number.length, 1);
-        return typed(column.name.repeat(Math.ceil(room / column.name.length)).slice(0, room) + number);
+        // The place among the values of a key, or the number of the row: the text ends with it, within the length of the column.
+        const number = unique ? String(count + 1) : nth === undefined ? '' : String(nth);
+        const length = fill === 'all' ? column.length ?? 30 : Math.min(column.length ?? number.length + 1, number.length + 1);
+        const room = Math.max(length - number.length, unique || nth === undefined ? 1 : 0);
+        return typed((column.name.repeat(Math.ceil(room / column.name.length)).slice(0, room) + number).slice(-Math.max(length, 1)));
     }
     if (column.base in LARGEST) {
-        return typed(String(unique ? LARGEST[column.base] - BigInt(count) : 1n));
+        return typed(String(unique ? LARGEST[column.base] - BigInt(count) : BigInt(nth ?? 1) % LARGEST[column.base]));
     }
     switch (column.base) {
-        case 'numeric': return typed(unique ? String(10 ** Math.min((column.precision ?? 18) - (column.scale ?? 0), 15) - 1 - count) : '1');
+        case 'numeric': return typed(String(unique ? 10 ** Math.min((column.precision ?? 18) - (column.scale ?? 0), 15) - 1 - count
+            : (((nth ?? 1) - 1) % Math.max(10 ** Math.min((column.precision ?? 18) - (column.scale ?? 0), 15) - 1, 1)) + 1));
         case 'float4':
-        case 'float8': return typed(String(unique ? 1_000_000_000 - count : 1));
+        case 'float8': return typed(String(unique ? 1_000_000_000 - count : nth ?? 1));
         case 'bool': return typed(fill === 'all' ? 'true' : 'false');
-        case 'date': return `${typed('2000-01-01')} + ${Math.max(count, 0)}`;
-        case 'timestamp': return `${typed('2000-01-01 00:00:00')} + interval '${Math.max(count, 0)} seconds'`;
-        case 'timestamptz': return `${typed('2000-01-01 00:00:00+00')} + interval '${Math.max(count, 0)} seconds'`;
+        case 'date': return `${typed('2000-01-01')} + ${unique ? count : (nth ?? 1) - 1}`;
+        case 'timestamp': return `${typed('2000-01-01 00:00:00')} + interval '${unique ? count : (nth ?? 1) - 1} seconds'`;
+        case 'timestamptz': return `${typed('2000-01-01 00:00:00+00')} + interval '${unique ? count : (nth ?? 1) - 1} seconds'`;
         case 'time':
-        case 'timetz': return typed('00:00:00');
-        case 'uuid': return typed(`00000000-0000-4000-8000-${String(unique ? count + 1 : row).padStart(12, '0')}`);
+        case 'timetz': return `${typed('00:00:00')} + interval '${((nth ?? 1) - 1) % 86400} seconds'`;
+        case 'uuid': return typed(`00000000-0000-4000-8000-${String(unique ? count + 1 : nth ?? row).padStart(12, '0')}`);
         case 'json':
         case 'jsonb': return typed('{}');
         case 'bytea': return typed('\\x00');
@@ -437,7 +448,7 @@ const CONSTRAINTS = `
         array(select a.attname::text from unnest(c.conkey) with ordinality k(n, i) join pg_attribute a on a.attrelid = c.conrelid and a.attnum = k.n order by k.i) as columns,
         array(select a.attname::text from unnest(c.confkey) with ordinality k(n, i) join pg_attribute a on a.attrelid = c.confrelid and a.attnum = k.n order by k.i) as target_columns
     from pg_constraint c
-    where c.conrelid = $1 and c.contype in ('p', 'u', 'f')
+    where c.conrelid = $1 and c.contype in ('p', 'u', 'f', 'c')
     order by c.conname`;
 
 /** The columns that the database computes, as `table.column`. */

@@ -31,9 +31,9 @@ describe('A row with fill: all', () => {
         const inserted = await rowWriter(target, 'shop').insert(row('customer', 'all', { name: { sql: "'Maria'" } }));
 
         expect(inserted).toEqual({
-            id: 9223372036854775807n, name: 'Maria', mail: 'mailmailmailmailmail', loyalty: 'loyaltyloyaltyloyaltyloyaltylo', active: true,
+            id: 9223372036854775807n, name: 'Maria', mail: 'mailmailmailmailmai1', loyalty: 'loyaltyloyaltyloyaltyloyaltyl1', active: true,
             born: new Date('2000-01-01T00:00:00.000Z'), seen: new Date(2000, 0, 1), changed: new Date('2000-01-01T00:00:00.000Z'), at: '00:00:00',
-            ref: '00000000-0000-4000-8000-000000000001', data: {}, picture: new Uint8Array([0]), tags: ['tagstagstagstagstagstagstagsta'], score: '1.00', rate: 1,
+            ref: '00000000-0000-4000-8000-000000000001', data: {}, picture: new Uint8Array([0]), tags: ['tagstagstagstagstagstagstagst1'], score: '1.00', rate: 1,
         });
     });
 });
@@ -78,6 +78,63 @@ describe('A column of the type oid', () => {
     });
 });
 
+// M7.41-AC-16, the owner's answer to question 194: found by the tester on 1 January 2027. The generated row of a baseline and that
+// of a later snippet were equal in every column that is no key, and a unique constraint of a later release stopped at them.
+describe('A generated value differs from row to row', () => {
+    const NOTE = 'create table note (id bigint primary key, title varchar(12), body text, pages integer, price numeric(6, 2), weight real, written date, seen timestamp, at time, ref uuid)';
+
+    test('a text ends with the number of its row in its table, within the length of its column, and a number, a date and a time move by that number', async () => {
+        const target = await database(NOTE);
+        const writer = rowWriter(target, 'shop');
+
+        const rows = [await writer.insert(row('note', 'all')), await writer.insert(row('note', 'all')), await writer.insert(row('note', 'all'))];
+
+        expect(rows.map(each => each.title)).toEqual(['titletitlet1', 'titletitlet2', 'titletitlet3']);
+        expect(rows.map(each => each.body)).toEqual(['bodybodybodybodybodybodybodyb1', 'bodybodybodybodybodybodybodyb2', 'bodybodybodybodybodybodybodyb3']);
+        expect(rows.map(each => each.pages)).toEqual([1, 2, 3]);
+        expect(rows.map(each => each.price)).toEqual(['1.00', '2.00', '3.00']);
+        expect(rows.map(each => each.weight)).toEqual([1, 2, 3]);
+        expect(rows.map(each => (each.written as Date).toISOString().slice(0, 10))).toEqual(['2000-01-01', '2000-01-02', '2000-01-03']);
+        expect(rows.map(each => each.at)).toEqual(['00:00:00', '00:00:01', '00:00:02']);
+        expect(new Set(rows.map(each => each.ref)).size).toBe(3);
+    });
+
+    test('the number is that of the row in its table, whoever wrote the rows before: a second writer goes on where the table is, as a later snippet does after a baseline', async () => {
+        const target = await database(NOTE);
+        await rowWriter(target, 'shop').insert(row('note', 'all'));
+        await target.send("insert into shop.note (id, title) values (5, 'by hand')");
+
+        const later = await rowWriter(target, 'shop').insert(row('note', 'all'));
+
+        expect(later).toMatchObject({ title: 'titletitlet3', pages: 3, ref: '00000000-0000-4000-8000-000000000003' });
+    });
+
+    test('a column that a check of its table names keeps one value for every row: the sixth row of a table whose stars go from 1 to 5 is no 6', async () => {
+        const target = await database("create table review (id bigint primary key, stars integer not null check (stars between 1 and 5), code varchar(4) check (code ~ '^[a-z]+$'), pages integer)");
+        const writer = rowWriter(target, 'shop');
+
+        const rows = [];
+        for (let each = 0; each < 6; each++) {
+            rows.push(await writer.insert(row('review', 'all')));
+        }
+
+        expect(rows.map(each => each.stars)).toEqual([1, 1, 1, 1, 1, 1]);
+        expect(rows.map(each => each.code)).toEqual(Array(6).fill('code'));
+        expect(rows.map(each => each.pages)).toEqual([1, 2, 3, 4, 5, 6]);
+    });
+
+    test('a row with the mandatory columns alone has short values that differ too, and a value that the entry gives is never touched', async () => {
+        const target = await database('create table note (id bigint primary key, title varchar(12) not null, code varchar(2) not null, pages integer not null)');
+        const writer = rowWriter(target, 'shop');
+
+        const rows = [await writer.insert(row('note', 'required')), await writer.insert(row('note', 'required', { title: { sql: "'mine'" } }))];
+
+        expect(rows.map(each => each.title)).toEqual(['t1', 'mine']);
+        expect(rows.map(each => each.code)).toEqual(['c1', 'c2']);
+        expect(rows.map(each => each.pages)).toEqual([1, 2]);
+    });
+});
+
 describe('A column of a domain', () => {
     test('that does not allow empty values is mandatory: with fill: required it has a value too', async () => {
         const target = await database('create domain points as integer not null', 'create domain note as varchar(5)', 'create table customer (id bigint primary key, score points, remark note)');
@@ -88,13 +145,13 @@ describe('A column of a domain', () => {
 
 // M5.3-AC-15, M5.3-AC-16
 describe('A row with fill: required', () => {
-    test('has a value in the mandatory columns only, of one character; every other column is empty', async () => {
+    test('has a value in the mandatory columns only, short and with the number of its row; every other column is empty', async () => {
         const target = await database(CUSTOMER);
 
         const inserted = await rowWriter(target, 'shop').insert(row('customer', 'required'));
 
         expect(inserted).toEqual({
-            id: 9223372036854775807n, name: 'n', mail: null, loyalty: null, active: false, born: null, seen: null, changed: null, at: null,
+            id: 9223372036854775807n, name: 'n1', mail: null, loyalty: null, active: false, born: null, seen: null, changed: null, at: null,
             ref: null, data: null, picture: null, tags: null, score: null, rate: null,
         });
     });
@@ -195,14 +252,14 @@ describe('A key that the database does not give', () => {
         expect(lines.map(each => [Number(each.order_id), each.line])).toEqual([[7, 2147483647], [7, 2147483646]]);
     });
 
-    test('a key that does not begin with a foreign key is made different by its first column, as ever, and the others have plain values', async () => {
+    test('a key that does not begin with a foreign key is made different by its first column, as ever, and the others have the values of their row', async () => {
         const target = await database('create table orders (id bigint primary key)', 'insert into orders values (7)',
             'create table note (no integer not null, order_id bigint not null references orders, part integer not null, primary key (no, order_id, part))');
         const writer = rowWriter(target, 'shop');
 
         const notes = [await writer.insert(row('note', 'all')), await writer.insert(row('note', 'all'))];
 
-        expect(notes.map(each => [each.no, Number(each.order_id), each.part])).toEqual([[2147483647, 7, 1], [2147483646, 7, 1]]);
+        expect(notes.map(each => [each.no, Number(each.order_id), each.part])).toEqual([[2147483647, 7, 1], [2147483646, 7, 2]]);
     });
 
     test('are the same in two proofs of the same rows', async () => {
@@ -549,7 +606,7 @@ describe('A row of a walk, written with what schema/ wants', () => {
     test('a key of schema/ whose column or table the database does not have yet is left alone', async () => {
         const target = await database('create table book (id bigint primary key, title varchar(20) not null)');
 
-        expect(await rowWriter(target, 'shop', () => true, await wanted()).insert(row('book', 'all'))).toMatchObject({ title: 'titletitletitletitle' });
+        expect(await rowWriter(target, 'shop', () => true, await wanted()).insert(row('book', 'all'))).toMatchObject({ title: 'titletitletitletitl1' });
 
         // The column is there and the table that it will refer to is not: the value is a number, as for a column without a key.
         const withColumn = await database(BOOK);

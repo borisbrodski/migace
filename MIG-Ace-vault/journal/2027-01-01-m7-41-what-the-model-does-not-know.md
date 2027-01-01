@@ -134,3 +134,25 @@ A test writes one change of every kind for such names, in every place where a na
 **Not done:** a column with such a name as the key of a test row; the generated rows name no column.
 
 Breaks: `tools/break-series/breaks/m7-41-names-that-migql-cannot-read.json`, five, all noticed.
+
+## AC-16, first part: a generated value differs from row to row
+
+The owner's answer to question 194, way (a). [Finding](../test-findings/2027-01-01-unique-constraint-stops-at-the-rows-that-the-tool-wrote-before.md): the value of a generated row followed from the name and the length of its column alone, so the row of a baseline and the row of a later snippet were equal in every column that is no key, and a unique constraint of a later release stopped at rows that no customer has.
+
+A generated value carries the number of its row in its table now (`plainValue` in `databases/postgresql/src/test-rows.ts`). The number is asked of the database when the row is inserted, "how many rows has the table", so it goes on where the table is, whoever wrote the rows before: a baseline, an earlier snippet, a person. No committed file changes, and a row of a release file that exists is healed, because its values are made at that moment.
+
+- a text ends with the number, within the length of its column: `mailmailmailmailmai1`; in a row with the mandatory columns alone it is one letter and the number, `n1`;
+- a whole number, a number with a point and a floating number are the number itself;
+- a date moves by days, a time and a moment by seconds;
+- a `uuid` has the number in its last block, where it had the count of its writer, which began anew with every writer;
+- a value that an entry gives in `row:` is never touched, and the column that makes a key another one in each row counts as before.
+
+Six older expectations of the tests got the new values.
+
+**A column that a check names does not move.** The first version moved every column, and the slow stage showed why that is wrong: the sixth row of `review` got `stars = 6`, which the check `stars between 1 and 5` forbids. A column that a check constraint of its table names keeps the value of before now, the name of the column or 1 (`TableFacts.checked`). That is the value with which the rows of every project have passed their checks so far, so no project gets a refused row from this change. The criterion asks for more, values in turn for a list; that is the part still to do.
+
+**A scenario lived from a coincidence.** `foreign-key-language` of `tests/mistakes/` has a list of languages with `la`, Latin, and the generated value of `language varchar(2)` was `la` too, the first letters of the name of the column. With the number of the row it is `l3`, which is on no list, and the proof of the release with the mistake failed where the story says that it passed. The test row of the story says `language: 'la'` in words now (`tests/mistakes/project.ts`).
+
+A project whose later snippet relied on a generated value in the same way sees the same: its proof fails at a foreign key or a check of a later part, and the row needs its value in `row:`. The page *Test data* says how a value is made.
+
+**Still to do of AC-16:** a boolean and a column whose check allows a list of values, which take their values in turn; the row that cannot keep a unique rule for that reason; and the message of a part that fails at a unique constraint in the proof, with the rows, which of them are generated, and where each comes from.

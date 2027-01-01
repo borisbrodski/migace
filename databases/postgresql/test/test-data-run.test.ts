@@ -49,7 +49,7 @@ describe('The rows of a new snippet', () => {
         expect(await database.query('select id, status, note from orders order by id')).toEqual([
             { id: 1, status: 'PAID', note: null },
             { id: 9223372036854775805n, status: 'x', note: null },
-            { id: 9223372036854775806n, status: 'open ', note: 'notenotenotenotenotenotenoteno' },
+            { id: 9223372036854775806n, status: 'open ', note: 'notenotenotenotenotenotenoten3' },
             { id: 9223372036854775807n, status: 'SHIPPED', note: null },
         ]);
         expect(result.tables).toEqual(['orders']);
@@ -209,7 +209,7 @@ describe('The test rows of snippets, inserted without a run', () => {
         await insertTestRows(database, 'public', [later('20260302-0900-b', rowOf('after', 'orders', 'all', { status: { sql: "'all'" } }))], everything);
 
         expect(await database.query('select status, note, kind, old_code from orders where id <> 1 order by status')).toEqual([
-            { status: 'all', note: 'notenotenotenotenotenotenoteno', kind: 'plain', old_code: 'old_codeold_codeold_codeold_co' },
+            { status: 'all', note: 'notenotenotenotenotenotenoten3', kind: 'plain', old_code: 'old_codeold_codeold_codeold_c3' },
             { status: 'new', note: null, kind: 'plain', old_code: 'given' },
         ]);
     });

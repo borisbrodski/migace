@@ -1,0 +1,59 @@
+{
+    "command": "cd databases/postgresql && npx vitest run test/test-rows.test.ts",
+    "breaks": [
+        {
+            "name": "the number of a row is that of its writer, not of its table",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "            const nth = Number(there) + 1;\n",
+            "replacement": "            const nth = number;\n"
+        },
+        {
+            "name": "a column that a check names moves too",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "table.checked.has(column.name) ? undefined : nth);",
+            "replacement": "nth);"
+        },
+        {
+            "name": "a text has no number",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "        const number = unique ? String(count + 1) : nth === undefined ? '' : String(nth);",
+            "replacement": "        const number = unique ? String(count + 1) : '';"
+        },
+        {
+            "name": "a short text is one letter",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "Math.min(column.length ?? number.length + 1, number.length + 1);",
+            "replacement": "1;"
+        },
+        {
+            "name": "a whole number is 1",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": ": BigInt(nth ?? 1) % LARGEST[column.base]));",
+            "replacement": ": 1n));"
+        },
+        {
+            "name": "a floating number is 1",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "1_000_000_000 - count : nth ?? 1));",
+            "replacement": "1_000_000_000 - count : 1));"
+        },
+        {
+            "name": "a date does not move",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "typed('2000-01-01')} + ${unique ? count : (nth ?? 1) - 1}",
+            "replacement": "typed('2000-01-01')} + ${Math.max(count, 0)}"
+        },
+        {
+            "name": "a time does not move",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "interval '${((nth ?? 1) - 1) % 86400} seconds'",
+            "replacement": "interval '0 seconds'"
+        },
+        {
+            "name": "a uuid has the number of its writer",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "String(unique ? count + 1 : nth ?? row).padStart(12, '0')",
+            "replacement": "String(unique ? count + 1 : row).padStart(12, '0')"
+        }
+    ]
+}

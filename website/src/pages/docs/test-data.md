@@ -48,7 +48,7 @@ In the example above you chose the stars and the text. MIG-Ace supplies everythi
 
 Generated values respect the column type and its length. The same build always produces the same values, so a failure can be repeated.
 
-A generated value is plain: a text is the name of its column, repeated; a number is 1. A check constraint may refuse it. Then the entry needs a value from you. [`mig make`](/docs/generated-snippets/) writes that value for you: it reads it from the check, asks an LLM, or asks you.
+A generated value is plain, and it differs from row to row: a text is the name of its column, repeated, and ends with the number of its row in the table, such as `titletitletitletitl3`; a number is that number; a date moves by a day, a time by a second. So the row of a baseline and the row of a later snippet are never equal in every column, and a unique constraint of a later release does not stop at rows that no customer has. A column that a check constraint names keeps one value in every row, the name of the column or 1, because MIG-Ace does not know which values the check allows. A check constraint may refuse it. Then the entry needs a value from you. [`mig make`](/docs/generated-snippets/) writes that value for you: it reads it from the check, asks an LLM, or asks you.
 
 MIG-Ace never inserts rows on its own. A table gets test rows only where a snippet has a `testdata` entry.
 
