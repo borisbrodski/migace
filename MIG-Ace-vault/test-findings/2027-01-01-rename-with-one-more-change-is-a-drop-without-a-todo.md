@@ -49,6 +49,7 @@ Always. Where the recognition ends, each row a project of its own:
 | `line (booktitle, unitprice)` | `line (book_title, unit_price)` | two `todo`: renamed? |
 | `orderline (booktitle, unitprice)` | `order_line (book_title, unit_price)` | **nothing**, drop and create |
 | `orderline (booktitle, price)` | `order_line (book_title, price)` | `todo`: copy `price`. Not a word of `booktitle` |
+| `book_tags (book_id, tags)`, a renamed `@ElementCollection` | `book_labels (book_id, labels)` | `todo`: copy `book_id`. Not a word of `tags`, the content |
 | `client (name)` | `customer (name, mail)` | `todo`: copy `name`, no question for a rename |
 | `mail varchar(50)` | `email varchar(50) default '-'` | `todo`: renamed? |
 | `mail varchar(50)` | `email varchar(100)` | **nothing**, drop and add |

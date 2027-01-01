@@ -1,3 +1,9 @@
 {
-  "doc": "Another strategy of inheritance."
+  "doc": "Another strategy of inheritance.",
+  "copies": {
+    "card-add-fkjviadfge0as3911urnf12c2py": [
+      "insert into payment (id, cents) select id, cents from card",
+      "insert into payment (id, cents) select id, cents from cash"
+    ]
+  }
 }

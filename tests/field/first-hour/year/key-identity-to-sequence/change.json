@@ -1,3 +1,9 @@
 {
-  "doc": "From an identity to a sequence."
+  "doc": "From an identity to a sequence.",
+  "edits": [
+    [
+      "(postgresql: create sequence customer_seq .*)$",
+      "$1\n\n  - customer-seq-starts-behind-the-rows:\n      doc: The numbers go on where they were.\n      native:\n        postgresql: select setval('customer_seq', (select coalesce(max(id), 0) + 50 from customer))"
+    ]
+  ]
 }

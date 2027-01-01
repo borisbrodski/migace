@@ -1,3 +1,8 @@
 {
-  "doc": "An entity becomes an embedded value."
+  "doc": "An entity becomes an embedded value.",
+  "copies": {
+    "customer-drop-column-home-id": [
+      "update customer set street = (select o.street from address o where o.id = customer.home_id), zip = (select o.zip from address o where o.id = customer.home_id)"
+    ]
+  }
 }

@@ -53,10 +53,10 @@ function copied(text, change, rolling, count) {
     const [, head, body, tail] = /^([\s\S]*?\nparts:\n)([\s\S]*?)(\ntestdata:[\s\S]*|$)/.exec(text) ?? []; if (body === undefined || change.copies === 'none') { return text; }
     const parts = []; let n = 0;
     for (const part of body.split(/\n(?=  - )/).map(one => one.trimEnd())) {
-        const todo = /^ *todo: (Copy the rows first.*)$/m.exec(part)?.[1];
-        if (todo === undefined) { parts.push(part); continue; }
-        const slug = /^  - ([\w-]+):/.exec(part)[1], own = change.copies?.[slug] ?? change.copies?.[`${slug} ${rolling ? 'rolling' : 'plain'}`];
-        const said = own ?? [...todo.matchAll(/"((?:insert|update) [^"]*)"/g)].map(each => each[1]), block = (name, sql, phase) => `  - ${name}:\n${phase}      doc: Copies the values before they go.\n      native:\n        postgresql: |\n          ${sql}`;
+        const todo = /^ *todo: (Copy the rows first.*)$/m.exec(part)?.[1], slug = /^  - ([\w-]+):/.exec(part)?.[1], own = change.copies?.[slug];
+        if (own === undefined && (todo === undefined || change.copies !== undefined)) { parts.push(part); continue; }
+        // One statement for two columns stands in two todos; the developer writes it once.
+        const said = (own ?? [...todo.matchAll(/"((?:insert|update) [^"]*)"/g)].map(each => each[1])).filter(each => !parts.some(one => one.endsWith(each))), block = (name, sql, phase) => `  - ${name}:\n${phase}      doc: Copies the values before they go.\n      native:\n        postgresql: |\n          ${sql}`;
         for (const sql of said) { count(); parts.push(block(`copy-${++n}`, sql, '')); }
         if (rolling && !change.onceOnly) {
             for (const sql of said) {

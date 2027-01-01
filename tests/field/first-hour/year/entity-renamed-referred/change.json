@@ -2,5 +2,11 @@
   "doc": "An entity that others refer to gets another name.",
   "same": {
     "Author": "Writer"
-  }
+  },
+  "edits": [
+    [
+      "(postgresql: create sequence writer_seq .*)$",
+      "$1\n\n  - writer-seq-starts-behind-the-rows:\n      doc: The numbers go on where they were.\n      native:\n        postgresql: select setval('writer_seq', (select last_value from author_seq))"
+    ]
+  ]
 }

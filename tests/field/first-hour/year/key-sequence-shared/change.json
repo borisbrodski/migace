@@ -1,3 +1,9 @@
 {
-  "doc": "Two entities share a sequence from now on."
+  "doc": "Two entities share a sequence from now on.",
+  "edits": [
+    [
+      "(postgresql: create sequence shop_seq .*)$",
+      "$1\n\n  - numbers-go-on:\n      doc: The numbers go on behind the rows of both.\n      native:\n        postgresql: select setval('shop_seq', greatest((select last_value from author_seq), (select last_value from book_seq)))"
+    ]
+  ]
 }

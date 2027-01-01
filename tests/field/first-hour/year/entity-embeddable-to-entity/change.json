@@ -1,3 +1,9 @@
 {
-  "doc": "An embedded value becomes an entity."
+  "doc": "An embedded value becomes an entity.",
+  "copies": {
+    "customer-add-fk7jxcy9cxkdm2n1wavmcoyuhb0": [
+      "update customer set home_id = nextval('address_seq') where street is not null or zip is not null",
+      "insert into address (id, street, zip) select home_id, street, zip from customer where home_id is not null"
+    ]
+  }
 }

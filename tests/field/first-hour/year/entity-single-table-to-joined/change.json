@@ -1,3 +1,9 @@
 {
-  "doc": "Another strategy of inheritance."
+  "doc": "Another strategy of inheritance.",
+  "copies": {
+    "payment-drop-column-dtype": [
+      "insert into card (id, digits) select id, digits from payment where dtype = 'Card'",
+      "insert into cash (id, till) select id, till from payment where dtype = 'Cash'"
+    ]
+  }
 }

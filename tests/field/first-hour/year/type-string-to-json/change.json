@@ -1,3 +1,12 @@
 {
-  "doc": "A String becomes JSON."
+  "doc": "A String becomes JSON.",
+  "edits": [
+    [
+      "      do: alter table customer alter column amount type .*$",
+      "      native:\n        postgresql: alter table customer alter column amount type jsonb using jsonb_build_array(amount)"
+    ]
+  ],
+  "expect": {
+    "Customer.amount": "`[${v}]`"
+  }
 }

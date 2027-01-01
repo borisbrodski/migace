@@ -1,3 +1,9 @@
 {
-  "doc": "A String with a UUID becomes a UUID."
+  "doc": "A String with a UUID becomes a UUID.",
+  "edits": [
+    [
+      "      do: alter table customer alter column amount type .*$",
+      "      native:\n        postgresql: alter table customer alter column amount type uuid using amount::uuid"
+    ]
+  ]
 }

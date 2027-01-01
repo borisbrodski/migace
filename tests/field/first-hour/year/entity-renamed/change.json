@@ -2,5 +2,11 @@
   "doc": "A class gets another name, and its table too.",
   "same": {
     "Customer": "Client"
-  }
+  },
+  "edits": [
+    [
+      "(postgresql: create sequence client_seq .*)$",
+      "$1\n\n  - client-seq-starts-behind-the-rows:\n      doc: The numbers go on where they were.\n      native:\n        postgresql: select setval('client_seq', (select last_value from customer_seq))"
+    ]
+  ]
 }
