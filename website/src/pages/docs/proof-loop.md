@@ -58,6 +58,14 @@ run again   nothing left to do                 ok
 install     empty database, A = installed      ok
 ```
 
+One more thing is held after the comparison. A sequence that an upgrade creates, and that feeds the key of a table which had rows before, must start behind those rows: `mig test` reads what the sequence would give next, without asking it for a number, and fails where a key from before is at or above it. The rows of a proof bring their own keys, so no step of an upgrade would notice a sequence that starts at 1. The failure names the statement to put into a part, the one that `mig make` writes:
+
+```text
+✗ the sequence book_seq would give 1 next, and book.id has the key 9223372036854775807 from before the upgrade
+  A row that takes its number from the sequence meets a key that exists, at once or when the sequence gets there.
+  Set the sequence behind the rows in a part behind the one that creates it, such as "select setval('book_seq', max(id)::bigint) from book having max(id) >= 1".
+```
+
 ## What a failure looks like
 
 **A statement fails on data.** The entity says the column is mandatory, but the snippet gives existing rows no value.

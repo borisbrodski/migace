@@ -1,0 +1,29 @@
+{
+    "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/sequence-behind-the-rows.slow.test.ts",
+    "breaks": [
+        {
+            "name": "sequence: the proof does not hold a new sequence against the rows",
+            "file": "cli/src/test-command.ts",
+            "text": "        if (below.length > 0) {",
+            "replacement": "        if (false) {"
+        },
+        {
+            "name": "sequence: a sequence that was there before is held against the rows too",
+            "file": "cli/src/sequence-behind-the-rows.ts",
+            "text": "for (const key of keys.filter(each => !sequences.has(each.sequence))) {",
+            "replacement": "for (const key of keys) {"
+        },
+        {
+            "name": "sequence: a sequence that was set counts as one that gave no number",
+            "file": "cli/src/sequence-behind-the-rows.ts",
+            "text": "const next = state.called ? last + step : last;",
+            "replacement": "const next = last;"
+        },
+        {
+            "name": "sequence: the message does not name the part to write",
+            "file": "cli/src/sequence-behind-the-rows.ts",
+            "text": "having max(${key.column}) >= ${state.start}\".`,",
+            "replacement": "\".`,"
+        }
+    ]
+}

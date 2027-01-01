@@ -9,19 +9,19 @@
         },
         {
             "name": "start: the name of a table does not say it",
-            "file": "cli/src/make/changes.ts",
-            "text": "    const fed = byDefault ?? (named ? { table: named.name, column: named.primaryKey!.columns[0] } : undefined);",
-            "replacement": "    const fed = byDefault;"
+            "file": "cli/src/make/fed-key.ts",
+            "text": "    return byDefault ?? (named ? { table: named.name, column: named.primaryKey!.columns[0] } : undefined);",
+            "replacement": "    return byDefault;"
         },
         {
             "name": "start: a default does not say it",
-            "file": "cli/src/make/changes.ts",
-            "text": "    const fed = byDefault ?? (named ?",
-            "replacement": "    const fed = (named ?"
+            "file": "cli/src/make/fed-key.ts",
+            "text": "    return byDefault ?? (named ?",
+            "replacement": "    return (named ?"
         },
         {
             "name": "start: a key of two columns counts",
-            "file": "cli/src/make/changes.ts",
+            "file": "cli/src/make/fed-key.ts",
             "text": "table.primaryKey?.columns.length === 1 && numbers(table));",
             "replacement": "table.primaryKey !== undefined && numbers(table));"
         },
@@ -63,7 +63,7 @@
         },
         {
             "name": "start: a key that is a text is fed by a sequence of its name",
-            "file": "cli/src/make/changes.ts",
+            "file": "cli/src/make/fed-key.ts",
             "text": "table.primaryKey?.columns.length === 1 && numbers(table));",
             "replacement": "table.primaryKey?.columns.length === 1);"
         }

@@ -1,3 +1,4 @@
+import { beforeTheUpgrade, belowTheRows, fedKeys } from './sequence-behind-the-rows.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { compare, type Database, type DatabaseProvider, differencesText, type Plan, type SchemaModel } from '@openbrod/migace-core';
@@ -444,6 +445,9 @@ export class Proof {
         const prefix = project.settings.get<string>('ledger.prefix');
         // An upgrade is what a host sees a dry run of first. An install on an empty database has none: its dry run is refused.
         const dry = await hasLedger(database, schema, prefix) ? await this.plays.dryRunBefore(database, script, schema, prefix) : undefined;
+        // An install has no rows from before. Elsewhere the keys of the tables that a sequence of schema/ feeds are asked now, for the comparison at the end.
+        const fed = expected && dry ? fedKeys(expected) : [];
+        const before = fed.length > 0 ? await beforeTheUpgrade(database, schema, fed) : undefined;
         const run = plan ? await runWithTestData(database, script, plan, schema, prefix) : { ...await runOn(database, script, schema, prefix), tables: [], notes: [], coverage: [], columns: new Map<string, Set<string>>(), written: [] };
         // The first upgrade that wrote the rows of a snippet says which columns the snippet had.
         run.columns.forEach((columns, uid) => this.columnsOfSnippets.has(uid) || this.columnsOfSnippets.set(uid, columns));
@@ -476,6 +480,11 @@ export class Proof {
             return undefined;
         }
         this.line(label, `compared: A = ${texts.side}`, true);
+        const below = before ? await belowTheRows(database, schema, fed, before) : [];
+        if (below.length > 0) {
+            this.line(label, `sequences: ${count(below.length, 'sequence')} below the rows`, false, below.flat());
+            return undefined;
+        }
         return { model, covered };
     }
 

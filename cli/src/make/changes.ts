@@ -1,3 +1,4 @@
+import { keyFedBy } from './fed-key.js';
 import { ofOneFamily } from './type-families.js';
 import { type CheckConstraint, type Column, type Domain, type EnumType, type ForeignKey, type Index, type KeyConstraint, type MaterializedView, ringsOf, type SchemaModel, type Sequence, type Table } from '@openbrod/migace-core';
 import { type Move, withMoves } from './moves.js';
@@ -403,11 +404,7 @@ export function isWider(from: Column, to: Column): boolean {
  * already, so the sequence must start behind them; a table that is new has none.
  */
 function fedBy(sequence: Sequence, a: SchemaModel, b: SchemaModel): { feeds?: { table: string, column: string } | 'unknown' } {
-    const byDefault = a.tables.flatMap(table => table.columns.filter(column => column.default?.includes(`'${sequence.name}'::regclass`)).map(column => ({ table: table.name, column: column.name })))[0];
-    // A key that is a text or a uuid takes no numbers from a sequence, whatever a sequence beside the table is called.
-    const numbers = (table: Table) => ['smallint', 'integer', 'bigint', 'numeric'].includes(byName(table.columns, table.primaryKey!.columns[0])?.type ?? '');
-    const named = a.tables.find(table => sequence.name === `${table.name}_seq` && table.primaryKey?.columns.length === 1 && numbers(table));
-    const fed = byDefault ?? (named ? { table: named.name, column: named.primaryKey!.columns[0] } : undefined);
+    const fed = keyFedBy(sequence.name, a);
     if (fed === undefined) {
         return b.tables.length > 0 ? { feeds: 'unknown' } : {};
     }

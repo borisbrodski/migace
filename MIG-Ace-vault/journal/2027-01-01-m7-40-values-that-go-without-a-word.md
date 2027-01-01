@@ -188,3 +188,18 @@ The build decides it, because no comparison of schemas can (`compilePlan` in `mi
 `mig make` writes a conversion as `using` since M7.39-AC-13. In a project with rolling upgrades such a part is refused by the build now, where the proof refused the change of the type before: a rename that changes the type, M7.36, is the way there.
 
 Page: *Zero downtime*, under the locks. Breaks: `tools/break-series/breaks/m7-40-using-in-a-rolling-upgrade.json`, five, all noticed.
+
+## Part seven: a sequence and the rows of the proof (AC-15, in place of M7.39-AC-16)
+
+The tester's finding of 31 December: an entity went from numbers of its own to a sequence, the sequence started at 1, the proof passed, and the first new row of the application met a key that existed. M7.39-AC-15 made `mig make` write the part that sets the sequence behind the rows; nothing held a project whose author left it out. As the criterion was first written, the proof would have asked the sequence for a number, which finds nothing with the rows of a proof, whose keys count down from the largest number of their type (question 188).
+
+**What the proof does now** (`cli/src/sequence-behind-the-rows.ts`, called from `advance` in `cli/src/test-command.ts`): before an upgrade it asks which sequences the database has, and the highest key of each table that a sequence of `schema/` feeds which the database does not have yet. After the upgrade and the comparison of the schemas it reads the state of each such sequence, without asking it for a number, and says what it would give next: its first number where it gave none, its last number and the increment otherwise. A key from before at or above that number fails the proof, in three lines: the sequence and the number, the table and the key, and the statement of M7.39-AC-15 to write in a part.
+
+- **Which key a sequence feeds** is the rule of `mig make`, one function now for both (`keyFedBy` in `cli/src/make/fed-key.ts`): the default of a column, or the name `<table>_seq` with a key of one column of numbers.
+- **A sequence that the database had before** is left alone. It has fed its table all along, and the generated rows of a baseline have keys far above it, which is no defect of a project.
+- **A table that the upgrade creates** has no key from before, and an install has no rows: neither is asked.
+- The rows that an upgrade inserts on its way, the test rows of its snippets, are not counted: the keys are asked before the run.
+
+**Not done:** the walks of a rolling upgrade do not make the comparison, only the upgrades of a baseline and of a release; an identity, which waits for M7.41-AC-06; a table or a column that the same upgrade renames, whose key from before is not found under the new name; and M7.39-AC-17, the tester's five kinds as cases of the round trip, which plays `mig make` and not the proof and needs the comparison there.
+
+Test: `cli/test/sequence-behind-the-rows.slow.test.ts`, with the built command. Breaks: `tools/break-series/breaks/m7-40-a-sequence-and-the-rows.json`, four, all noticed.
