@@ -54,3 +54,7 @@ The editor runs a part and takes it back, in a transaction. The rename in phases
 ## The scenario as data
 
 `node tests/field/editors/behind.mjs` with `MIG=<path of mig.mjs>`.
+
+**Tried again on 92dd9a0, 2027-01-01:** right. Behind each of nine kinds of parts the wrong column is found, in the same snippet and in the next one, with and without rolling upgrades, 36 of 36.
+
+Then the editor against `mig test` behind a rename in a project with rolling upgrades, `tests/field/editors/agree.mjs`: the new name, the old one, both, in a condition, in native SQL, in an index, in either phase, in the same snippet and in the next. In 16 of 18 both say the same of the name. In the other two a column of the old name is added again in `finish`: there `mig test` is red for the order of the phases and for a missing test row, which the editor does not look at.

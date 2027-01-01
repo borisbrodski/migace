@@ -6,7 +6,7 @@ Can a Hibernate team use this? **With the application stopped: yes, if it reads 
 
 | | right | right by hand | by the change itself | finding | no way | not judged | open |
 |---|---|---|---|---|---|---|---|
-| Application stopped | 133 | 29 | 15 | 8 | 1 | 7 | 0 |
+| Application stopped | 135 | 27 | 15 | 8 | 1 | 7 | 0 |
 | Rolling upgrade | 53 | 8 | 23 | 37 | 66 | 6 | 0 |
 
 **In the afternoon of 1 January** 61 lines that had needed a hand or had a finding were played again with the application stopped, with 788737a (M7.40-AC-01 to AC-07). Eleven became right by nothing but the answers to the `todo`s, among them the two naming lines that lost every row in the morning. None became worse. The count above is made by `tests/field/first-hour/count-year.py`.
@@ -144,16 +144,16 @@ What the developer wrote is in `tests/field/first-hour/year/<name>/change.json`,
 | A composite key gets a part more<br>`key-embedded-id` | 5 parts, 1 `todo` | not judged: proven and the application works; the rows have new keys, so the comparison cannot pair them | no way: the key itself changes; no order of the parts that I found is proven |
 | A composite key becomes a surrogate<br>`key-embedded-id-to-surrogate` | 6 parts, 1 `todo` | not judged: proven and the application works; the rows have new keys, so the comparison cannot pair them | no way: the key itself changes; no order of the parts that I found is proven |
 | An identity gets a wider type<br>`key-identity-int-to-long` | 1 part | right, 1,722 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
-| From an identity to a sequence<br>`key-identity-to-sequence` | 2 parts | right by hand, 1,722 values | right by hand, 5,188 values |
+| From an identity to a sequence<br>`key-identity-to-sequence` | 3 parts | right, 1,722 values | right by hand, 5,212 values, far ahead of the old numbers; as `mig make` writes it: [[2027-01-01-in-a-rolling-upgrade-the-proven-start-of-a-sequence-collides]] |
 | The key gets a wider type<br>`key-int-to-long` | 1 part | right, 1,722 values | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | The key becomes a UUID<br>`key-long-to-uuid` | 2 parts, 1 `todo` | not judged: proven and the application works; the rows have new keys, so the comparison cannot pair them | no way: a type change, [[2026-12-31-longer-varchar-goes-in-a-circle]] |
 | A natural key becomes a surrogate<br>`key-natural-to-surrogate` | 7 parts, 1 `todo` | not judged: proven and the application works; the rows have new keys, so the comparison cannot pair them | no way: the key itself changes; no order of the parts that I found is proven |
-| Each entity gets a sequence of its own<br>`key-sequence-own` | 3 parts | right by hand, 3,444 values | right by hand, 9,836 values |
-| Another name of the sequence<br>`key-sequence-renamed` | 1 part, 1 `todo` | right, 1,722 values | right by hand, 5,166 values |
-| Two entities share a sequence from now on<br>`key-sequence-shared` | 2 parts, 1 `todo` | right, 3,444 values | right by hand, 9,768 values |
+| Each entity gets a sequence of its own<br>`key-sequence-own` | 3 parts, 1 `todo` | right by hand, 3,444 values, [[2027-01-01-proof-refuses-a-sequence-that-keeps-its-position]] | right by hand, 9,712 values, far ahead of the old numbers; as `mig make` writes it: [[2027-01-01-in-a-rolling-upgrade-the-proven-start-of-a-sequence-collides]] |
+| Another name of the sequence<br>`key-sequence-renamed` | 1 part, 1 `todo` | right, 1,722 values | right by hand, 5,238 values, far ahead of the old numbers; as `mig make` writes it: [[2027-01-01-in-a-rolling-upgrade-the-proven-start-of-a-sequence-collides]] |
+| Two entities share a sequence from now on<br>`key-sequence-shared` | 2 parts, 1 `todo` | right, 3,444 values | right by hand, 9,716 values, far ahead of the old numbers; as `mig make` writes it: [[2027-01-01-in-a-rolling-upgrade-the-proven-start-of-a-sequence-collides]] |
 | From a sequence to an identity<br>`key-sequence-to-identity` | 2 parts | right by hand, 1,722 values | right by hand, 5,130 values |
 | From a sequence to a table of numbers<br>`key-sequence-to-table` | 2 parts | right by hand, 1,722 values | right by hand, 5,124 values |
-| From a table of numbers to a sequence<br>`key-table-to-sequence` | 2 parts | right by hand, 1,722 values | right by hand, 5,126 values |
+| From a table of numbers to a sequence<br>`key-table-to-sequence` | 3 parts | right, 1,722 values | right by hand, 5,166 values, far ahead of the old numbers; as `mig make` writes it: [[2027-01-01-in-a-rolling-upgrade-the-proven-start-of-a-sequence-collides]] |
 
 ## References
 

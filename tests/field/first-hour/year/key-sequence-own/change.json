@@ -8,12 +8,12 @@
   ],
   "editsRolling": [
     [
-      "(postgresql: create sequence author_seq .*)$",
-      "$1\n\n  - author-numbers-go-on:\n      doc: The numbers go on.\n      native:\n        postgresql: select setval('author_seq', (select last_value + 1000000 from shop_seq))"
+      "postgresql: alter sequence shop_seq rename to author_seq$",
+      "postgresql: create sequence author_seq start with 1 increment by 50\n\n  - author-seq-starts-far-ahead:\n      doc: The version before goes on with the old numbers.\n      native:\n        postgresql: select setval('author_seq', least(max(id)::numeric + 1000000, 9223372036854775807)::bigint) from author having max(id) >= 1\n\n  - shop-seq-goes:\n      phase: finish\n      doc: The old sequence goes.\n      native:\n        postgresql: drop sequence shop_seq"
     ],
     [
-      "(postgresql: create sequence book_seq .*)$",
-      "$1\n\n  - book-numbers-go-on:\n      doc: The numbers go on.\n      native:\n        postgresql: select setval('book_seq', (select last_value + 1000000 from shop_seq))"
+      "postgresql: select setval\\('book_seq', max\\(id\\)::bigint\\) from book having max\\(id\\) >= 1",
+      "postgresql: select setval('book_seq', least(max(id)::numeric + 1000000, 9223372036854775807)::bigint) from book having max(id) >= 1"
     ]
   ]
 }

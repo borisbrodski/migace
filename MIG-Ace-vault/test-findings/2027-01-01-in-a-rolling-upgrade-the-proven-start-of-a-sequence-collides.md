@@ -32,7 +32,9 @@ The second form was proven until this check came: it is the one of T10 and of [[
 
 ## How often
 
-Every time. In the play the collisions began with the first inserts, because the sequence of 1.0.0 and the highest key were at the same place, which is the ordinary case. With the numbers of Hibernate, in steps of 50, I have not played it.
+Every time. In the play the collisions began with the first inserts, because the sequence of 1.0.0 and the highest key were at the same place, which is the ordinary case. **With Hibernate it is the same.** `key-table-to-sequence` of T10, as `mig make` writes it, is proven. Then 144 saves of the new version failed beside the older one, 61 during `finish`, and 36 after `finish`, when the older version was gone: the new sequence still had to climb over the numbers that the older one had used.
+
+**With the fourth form all five lines of T10 that get a new sequence are right in a rolling upgrade,** 35,044 values: from an identity, from a table of numbers, a renamed one, one for each entity, and one for two entities. It is the only line that had to be changed in three of them; a renamed sequence has to be a new one and a drop in `finish` besides.
 
 ## What I think the cause is
 

@@ -1,15 +1,9 @@
 {
   "doc": "From an identity to a sequence.",
-  "editsPlain": [
-    [
-      "(postgresql: create sequence customer_seq .*)$",
-      "$1\n\n  - customer-seq-starts-behind-the-rows:\n      doc: The numbers go on where they were.\n      native:\n        postgresql: select setval('customer_seq', (select coalesce(max(id), 0) + 50 from customer))"
-    ]
-  ],
   "editsRolling": [
     [
-      "(postgresql: create sequence customer_seq .*)$",
-      "$1\n\n  - customer-seq-starts-behind-the-rows:\n      doc: The numbers go on where they were.\n      native:\n        postgresql: select setval('customer_seq', (select coalesce(max(id), 0) + 1000000 from customer))"
+      "postgresql: select setval\\('customer_seq', max\\(id\\)::bigint\\) from customer having max\\(id\\) >= 1",
+      "postgresql: select setval('customer_seq', least(max(id)::numeric + 1000000, 9223372036854775807)::bigint) from customer having max(id) >= 1"
     ]
   ]
 }

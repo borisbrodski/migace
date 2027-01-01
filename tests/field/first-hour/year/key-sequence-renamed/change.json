@@ -1,15 +1,9 @@
 {
   "doc": "Another name of the sequence.",
-  "editsPlain": [
-    [
-      "(postgresql: create sequence client_numbers .*)$",
-      "$1\n\n  - client-numbers-starts-behind-the-rows:\n      doc: The numbers go on where they were.\n      native:\n        postgresql: select setval('client_numbers', (select last_value from customer_seq))"
-    ]
-  ],
   "editsRolling": [
     [
-      "(postgresql: create sequence client_numbers .*)$",
-      "$1\n\n  - client-numbers-starts-behind-the-rows:\n      doc: The numbers go on where they were.\n      native:\n        postgresql: select setval('client_numbers', (select last_value + 1000000 from customer_seq))"
+      "postgresql: alter sequence customer_seq rename to client_numbers$",
+      "postgresql: create sequence client_numbers start with 1 increment by 50\n\n  - client-numbers-starts-far-ahead:\n      doc: The version before goes on with the old numbers.\n      native:\n        postgresql: select setval('client_numbers', least(max(id)::numeric + 1000000, 9223372036854775807)::bigint) from customer having max(id) >= 1\n\n  - the-old-sequence-goes:\n      phase: finish\n      doc: The old sequence goes.\n      native:\n        postgresql: drop sequence customer_seq"
     ]
   ]
 }

@@ -1,15 +1,9 @@
 {
   "doc": "Two entities share a sequence from now on.",
-  "editsPlain": [
-    [
-      "(postgresql: create sequence shop_seq .*)$",
-      "$1\n\n  - numbers-go-on:\n      doc: The numbers go on behind the rows of both.\n      native:\n        postgresql: select setval('shop_seq', greatest((select last_value from author_seq), (select last_value from book_seq)))"
-    ]
-  ],
   "editsRolling": [
     [
-      "(postgresql: create sequence shop_seq .*)$",
-      "$1\n\n  - numbers-go-on:\n      doc: The numbers go on behind the rows of both.\n      native:\n        postgresql: select setval('shop_seq', greatest((select last_value + 1000000 from author_seq), (select last_value + 1000000 from book_seq)))"
+      "postgresql: alter sequence (author_seq|book_seq) rename to shop_seq$",
+      "postgresql: create sequence shop_seq start with 1 increment by 50\n\n  - shop-seq-starts-far-ahead:\n      doc: The version before goes on with the old numbers.\n      native:\n        postgresql: select setval('shop_seq', least(max(id)::numeric + 1000000, 9223372036854775807)::bigint) from (select id from author union all select id from book) k having max(id) >= 1\n\n  - the-old-sequence-goes:\n      phase: finish\n      doc: The old sequence goes.\n      native:\n        postgresql: drop sequence $1"
     ]
   ]
 }
