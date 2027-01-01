@@ -47,3 +47,5 @@ Always: typed and opened, each of the four texts.
 ## The scenario as data
 
 `node tests/field/editors/survives.mjs <a project>`. It tries 25 texts that somebody has in the editor while typing, each typed and opened; the other 21 are survived.
+
+**Tried again on a3dfa99, 2027-01-01:** corrected (a326580). The server lives through all of the 25 texts of `tests/field/editors/survives.mjs`, and `migration:` and `repair:` get "The name of a snippet has the form YYYYMMDD-HHMM-slug".

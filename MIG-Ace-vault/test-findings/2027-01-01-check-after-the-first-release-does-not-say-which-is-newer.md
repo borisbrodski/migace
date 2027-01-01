@@ -36,3 +36,5 @@ Always on a database at the first release of a project. So each customer of a ne
 ## The scenario as data
 
 Any project with two releases; `migrate --install` with the first, `check` with the second.
+
+**Tried again on a3dfa99, 2027-01-01:** corrected (53c4908). "This database is at release 1.0.0 (…). This build is release 1.1.0 (…), which is newer. Run the migration script of this build first." The other direction still says "which is older".

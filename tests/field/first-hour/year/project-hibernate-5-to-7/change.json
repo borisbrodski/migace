@@ -1,7 +1,7 @@
 {
   "doc": "From Hibernate 5.6 to 7, the classes stay.",
   "hibernateBefore": "CP5",
-  "rows": "  - table: book\n    fill: all\n    row: { cover: 'HARD', inside: 1 }",
+  "rows": "  - table: author\n    fill: all\n  - table: author\n    fill: required\n  - table: book\n    fill: all\n    row: { cover: 'HARD', inside: 1 }\n  - table: book\n    fill: required",
   "editsPlain": [
     [
       "      do: alter table (\\w+) alter column (joined|due|seen) type .*$",

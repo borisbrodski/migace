@@ -41,3 +41,5 @@ The check of the values was written for the parameters that came later.
 `PGOPTIONS="-c migace.parameters=<name> -c migace.<name>=<value>" psql -X -q -o /dev/null -d bookshop -f migration-script-pg.sql`
 
 Everything else on that page was played and is so: the exit codes 0 and 3; a name given in one of the two places only; the two phases; the dry run, also of a user who may only read and of one without the right for temporary objects; a session that stays open, in which search path, time limits, settings, locks and temporary functions are as before after an install, a dry run and a run; a `.psqlrc` that goes on after errors, without `-X`.
+
+**Tried again on a3dfa99, 2027-01-01:** corrected (53c4908) for `install`, `replace_objects` and `lock_attempts` with a word, a negative number and a fraction; `schema=nowhere` is question 184. One value still passes the check: `lock_attempts=99999999999` stops at the first part with `value "99999999999" is out of range for type integer`, and the next run says "The run before this one ended without a word".

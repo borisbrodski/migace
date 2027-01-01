@@ -45,3 +45,5 @@ Not looked at. `mig make` sees the comment, since its own check misses it afterw
 ## The scenario as data
 
 The three statements above.
+
+**Tried again on a3dfa99, 2027-01-01:** corrected (a44eed7). The comment has its part, the check of `mig make` is content, and the upgraded database has it. My sentence "Proven are: a comment on one of its columns" was wrong: the proof is green there, and the comment is missing after the upgrade. That is [[2027-01-01-comments-get-lost-in-an-upgrade-and-are-proven]].

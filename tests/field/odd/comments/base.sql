@@ -1,0 +1,15 @@
+create type mood as enum ('good', 'bad');
+create domain isbn13 as varchar(13) check (value <> '');
+create type dims as (w int, h int);
+create sequence numbers;
+create table author (id bigint primary key, name varchar(100) not null);
+create table book (id bigint primary key, title varchar(100), isbn varchar(20), price int, author_id bigint, constraint book_price_ck check (price > 0), constraint book_isbn_uq unique (isbn), constraint book_author_fk foreign key (author_id) references author (id));
+create index book_title_ix on book (title);
+create materialized view titles as select id, title from book;
+create unique index titles_id on titles (id);
+create view plain_titles as select id, title from book;
+create function twice(n int) returns int language sql immutable as 'select n * 2';
+create procedure nothing() language sql as 'select 1';
+create function touch() returns trigger language plpgsql as 'begin return new; end';
+create trigger book_touch before update on book for each row execute function touch();
+create statistics book_stat on title, isbn from book;

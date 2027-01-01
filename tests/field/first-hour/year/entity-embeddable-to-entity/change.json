@@ -9,7 +9,7 @@
   "edits": [
     [
       "  - table: customer\\n    fill: all",
-      "  - table: address\n    as: own\n  - table: customer\n    fill: all\n    row: { home_id: own.id }"
+      "  - table: address\n    as: own\n    fill: all\n  - table: customer\n    fill: all\n    row: { home_id: own.id }"
     ]
   ],
   "onceOnly": true
