@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import type { Database, Plan, PlanPart } from '@openbrod/migace-core';
 import { PGLITE } from '../src/pglite-database.js';
+import { formsOfWhatWasRead } from '../src/expression-forms.js';
 import { applied, takenAway, buildSchema, checksThatHoldWhenEmpty, copyLine, dryRunBefore, hasLedger, loadStatements, psqlCommand, readModel, runOn, secondRun, StatementFailed, withoutRestrict } from '../src/proof.js';
 import { writeScript } from '../src/script.js';
 
@@ -354,6 +355,19 @@ describe('The model of a schema has an expression in the form in which its text 
         expect(installed.indexes[0].condition).toBe(STAYS);
         expect(loaded.indexes).toEqual(installed.indexes);
         expect(installed.columns.find(column => column.name === 'stars')!.default).toBe('(1 + 1)');
+    });
+
+    // M7.29-AC-18: the description of a schema has every form, so that a database with either one agrees.
+    test('the forms on the way are known by the form that stays, for the description of a schema: of a check, and of each column of an index', async () => {
+        await shelfOf(PLACES, "create index ix_known on shelf ((place in ('HALL', 'CELLAR')) desc, id)");
+        const FIRST = "((place)::text = ANY ((ARRAY['HALL'::character varying, 'CELLAR'::character varying])::text[]))";
+
+        const forms = formsOfWhatWasRead();
+
+        expect(forms(STAYS)).toEqual([FIRST, STAYS]);
+        expect(forms(`(${STAYS})`)).toEqual([`(${FIRST})`, `(${STAYS})`]);
+        expect(forms('(1 + 1)')).toEqual(['(1 + 1)']);
+        expect(forms('never read')).toEqual(['never read']);
     });
 
     // The same list of values in the two other places that hold an expression of a table.

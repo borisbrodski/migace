@@ -125,7 +125,20 @@ export function oneSpaceOutsideTexts(expression: string): string {
     return result.trim();
 }
 
-const expression = (text: string): DescribedExpression => [oneSpaceOutsideTexts(text)];
+/**
+ * Every form that a database gives an expression, for the text that the model has: the reader of a database knows
+ * them. The last one is the form that stays, the text of the model itself.
+ */
+export type FormsOf = (text: string) => string[];
+
+/** The expression of the model in all its forms, each once and with one space, the text of the model last. */
+function expressionWith(forms: FormsOf): (text: string) => DescribedExpression {
+    return text => {
+        const own = oneSpaceOutsideTexts(text);
+        return [...new Set(forms(text).map(oneSpaceOutsideTexts).filter(form => form !== own)), own];
+    };
+}
+type Expression = ReturnType<typeof expressionWith>;
 const byName = <Item extends { name: string }>(items: Item[]): Item[] => [...items].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 /** The items by their names, in the order of the names; nothing for no item. */
 function named<Item extends { name: string }, Described>(items: Item[], describe: (item: Item) => Described): Record<string, Described> | undefined {
@@ -148,7 +161,7 @@ function typeOf(column: Pick<Column, 'type' | 'typeDetails'>): Pick<DescribedCol
     });
 }
 
-function describeColumn(column: Column): DescribedColumn {
+function describeColumn(column: Column, expression: Expression): DescribedColumn {
     return present({
         ...typeOf(column),
         mandatory: !column.nullable,
@@ -164,13 +177,13 @@ const describeForeignKey = (key: ForeignKey): DescribedForeignKey => present({
     columns: key.columns, references: { table: key.target, columns: key.targetColumns }, 'on-update': key.onUpdate, 'on-delete': key.onDelete, deferrable: key.deferrable,
 });
 
-const describeCheck = (check: CheckConstraint): DescribedCheck => ({ expression: expression(check.expression) });
+const describeCheck = (check: CheckConstraint, expression: Expression): DescribedCheck => ({ expression: expression(check.expression) });
 
 /**
  * A column of an index as the model has it, a text: a column of the table, perhaps with an operator class and with
  * what is not plain about its order, or an expression.
  */
-function describeIndexColumn(text: string, table: Pick<Table, 'columns'>): DescribedIndexColumn {
+function describeIndexColumn(text: string, table: Pick<Table, 'columns'>, expression: Expression): DescribedIndexColumn {
     const [, rest, order, nulls] = /^(.*?)( DESC| ASC)?( NULLS FIRST| NULLS LAST)?$/s.exec(text)!;
     const columnOf = (name: string) => table.columns.find(column => column.name === name || `"${column.name.replace(/"/g, '""')}"` === name)?.name;
     const [, first, collation, operatorClass] = /^(.*?)(?: COLLATE (\S+))?(?: ([A-Za-z_][\w.]*))?$/s.exec(rest)!;
@@ -184,34 +197,38 @@ function describeIndexColumn(text: string, table: Pick<Table, 'columns'>): Descr
     return present({ expression: expression(rest), ...ordered });
 }
 
-const describeIndex = (index: Index, table: Pick<Table, 'columns'>): DescribedIndex => present({
-    columns: index.columns.map(column => describeIndexColumn(column, table)), unique: index.unique, method: index.method,
+const describeIndex = (index: Index, table: Pick<Table, 'columns'>, expression: Expression): DescribedIndex => present({
+    columns: index.columns.map(column => describeIndexColumn(column, table, expression)), unique: index.unique, method: index.method,
     condition: index.condition === undefined ? undefined : expression(index.condition), 'nulls-not-distinct': index.nullsNotDistinct,
 });
 
-function describeTable(table: Table): DescribedTable {
+function describeTable(table: Table, expression: Expression): DescribedTable {
     return present({
-        columns: named(table.columns, describeColumn) ?? {},
+        columns: named(table.columns, column => describeColumn(column, expression)) ?? {},
         'primary-key': table.primaryKey && { name: table.primaryKey.name, columns: table.primaryKey.columns },
         unique: named(table.uniques, describeKey),
         'foreign-keys': named(table.foreignKeys, describeForeignKey),
-        checks: named(table.checks, describeCheck),
-        indexes: named(table.indexes, index => describeIndex(index, table)),
+        checks: named(table.checks, check => describeCheck(check, expression)),
+        indexes: named(table.indexes, index => describeIndex(index, table, expression)),
     });
 }
 
-/** The description of the schema that a model holds. */
-export function describeSchema(model: SchemaModel): SchemaDescription {
+/**
+ * The description of the schema that a model holds. `forms` gives the other forms of an expression, where the reader
+ * of the database that the model came from knows them; without it an expression has the text of the model alone.
+ */
+export function describeSchema(model: SchemaModel, forms: FormsOf = text => [text]): SchemaDescription {
+    const expression = expressionWith(forms);
     return {
         format: DESCRIPTION_FORMAT,
         covers: [...DESCRIBED_KINDS],
-        tables: named(model.tables, describeTable) ?? {},
+        tables: named(model.tables, table => describeTable(table, expression)) ?? {},
         sequences: named(model.sequences, sequence => ({
             type: sequence.type, increment: Number(sequence.increment), minimum: sequence.min, maximum: sequence.max, cache: Number(sequence.cache), cycle: sequence.cycle,
         })) ?? {},
         enums: named(model.enums, each => ({ labels: each.labels })) ?? {},
         domains: named(model.domains, domain => present({
-            ...typeOf(domain), mandatory: !domain.nullable, default: domain.default === undefined ? undefined : expression(domain.default), checks: named(domain.checks, describeCheck),
+            ...typeOf(domain), mandatory: !domain.nullable, default: domain.default === undefined ? undefined : expression(domain.default), checks: named(domain.checks, check => describeCheck(check, expression)),
         })) ?? {},
     };
 }

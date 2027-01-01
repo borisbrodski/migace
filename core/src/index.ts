@@ -1,7 +1,7 @@
 export * from './schema/model.js';
 export { canonicalForm, fingerprint } from './schema/canonical.js';
 export {
-    DESCRIBED_KINDS, DESCRIPTION_FORMAT, describeSchema, descriptionText, oneSpaceOutsideTexts,
+    DESCRIBED_KINDS, DESCRIPTION_FORMAT, describeSchema, descriptionText, type FormsOf, oneSpaceOutsideTexts,
     type DescribedCheck, type DescribedColumn, type DescribedDomain, type DescribedExpression, type DescribedForeignKey, type DescribedIndex, type DescribedIndexColumn, type DescribedKey, type DescribedSequence,
     type DescribedTable, type SchemaDescription,
 } from './schema/description.js';

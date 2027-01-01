@@ -70,3 +70,19 @@ The two places that the view change had left. The expression of a computed colum
 Still not read so: a trigger with a condition.
 
 Tests: four more in `databases/postgresql/test/proof.test.ts`. Breaks: two more entries in `tools/break-series/breaks/m7-29-the-query-of-a-view.json`, both noticed. A third, that the column which tries a computed expression stays in the table of the session, cannot be noticed: the next trip then fails, and the table of the session is made anew; the entry was taken out, and a test with two computed columns of one table stays.
+
+## The forms of an expression in the description (AC-18)
+
+`describeSchema` takes, beside the model, what gives the forms of an expression (`FormsOf` in `core/src/schema/description.ts`), and writes each expression as the list of all its forms, each once and with one space, the text of the model last. Without it an expression has the text of the model alone, as before. The reader of PostgreSQL gives the forms that it met on the way (`formsOfWhatWasRead` in `databases/postgresql/src/expression-forms.ts`), by the form that stays: the forms of two expressions that end in the same form are joined, because one may have been read from an install and one from a load; and the list of an index, which is read back as a whole, gives each of its columns its own forms, without what says the order.
+
+Nothing uses the description yet.
+
+## What the next step is, and why it is one to take with care
+
+AC-04 puts the description into the migration script. Three things follow, and each changes something that is tested today:
+
+- **`mig compile` builds a database again.** The description comes from the model of `schema/`, which only a database gives. M7.4 took the database out of `mig compile`, and M9.1 holds that a command which starts no database does not load the engine.
+- **The fingerprint of every script changes,** and it then depends on what the database in memory makes of `schema/`: the forms of an expression, the names of types. Two builds of the same sources give the same script only with the same version of that database. The release files hold fingerprints, and `mig release` proves the fingerprint of its script against them.
+- **The description in the script has to be the same on every computer,** so the settings of the session that read it are fixed (AC-20).
+
+So the order is: the fixed settings of the reader (AC-20); the description as a file beside the script, which changes no fingerprint; then the description in the script with the procedure that reads it (AC-05), in one step, with the fingerprints of the bookshop and of its release files written again.

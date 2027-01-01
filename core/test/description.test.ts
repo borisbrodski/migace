@@ -118,3 +118,29 @@ describe('White space in an expression', () => {
         expect([t.columns.a.default, t.checks!.ck.expression, t.indexes!.ix.condition]).toEqual([['CASE WHEN true THEN 1 ELSE 2 END'], ['(a > 0)'], ['(a > 1)']]);
     });
 });
+
+// M7.29-AC-18: PostgreSQL reads its own text of some expressions back into another text, and a database has the one or the other.
+describe('The forms of an expression in a description', () => {
+    const INSTALLED = "((place)::text = ANY ((ARRAY['HALL'::character varying, 'CELLAR'::character varying])::text[]))";
+    const STAYS = "((place)::text = ANY (ARRAY[('HALL'::character varying)::text, ('CELLAR'::character varying)::text]))";
+    const shelf = () => only([table('shelf', [
+        { name: 'place', type: 'character varying', typeDetails: '10', nullable: false, default: STAYS },
+        { name: 'known', type: 'boolean', nullable: true, generated: STAYS },
+    ], { checks: [{ name: 'ck_place', expression: STAYS }], indexes: [{ name: 'ix', unique: false, method: 'btree', columns: [`(${STAYS})`], condition: STAYS }] })],
+    { domains: [{ name: 'spot', type: 'character varying', nullable: true, default: STAYS, checks: [{ name: 'ck_spot', expression: STAYS }] }] });
+    /** The forms as the reader of a database knows them, by the form that stays. */
+    const forms = (text: string) => (text === STAYS ? [INSTALLED, STAYS] : text === `(${STAYS})` ? [`(${INSTALLED})`, `(${STAYS})`] : [text]);
+
+    test('are all there, the one that stays last, wherever a table or a domain has an expression', () => {
+        const { tables: { shelf: described }, domains } = describeSchema(shelf(), forms);
+
+        expect([described.columns.place.default, described.columns.known.computed, described.checks!.ck_place.expression, described.indexes!.ix.condition, domains.spot.default,
+            domains.spot.checks!.ck_spot.expression]).toEqual(Array(6).fill([INSTALLED, STAYS]));
+        expect(described.indexes!.ix.columns).toEqual([{ expression: [`(${INSTALLED})`, `(${STAYS})`] }]);
+    });
+
+    test('are the text of the model alone where nobody knows another form, each form once and with one space', () => {
+        expect(describeSchema(shelf()).tables.shelf.checks!.ck_place.expression).toEqual([STAYS]);
+        expect(describeSchema(shelf(), () => [` ${STAYS}`, `${STAYS}  `, INSTALLED.replace(' = ', '\n  =  '), STAYS]).tables.shelf.checks!.ck_place.expression).toEqual([INSTALLED, STAYS]);
+    });
+});

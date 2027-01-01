@@ -1,4 +1,4 @@
-import type { Database, SchemaModel, Table } from '@openbrod/migace-core';
+import type { Database, FormsOf, SchemaModel, Table } from '@openbrod/migace-core';
 import { indexColumns } from './schema-reader.js';
 
 /**
@@ -159,4 +159,34 @@ export async function withStayingExpressions(database: Database, schema: string,
         materializedViews.push({ ...view, definition: await stayingQuery(view.definition) });
     }
     return { ...model, tables, views, materializedViews };
+}
+
+/** A column of an index without what says its order, which is no part of its expression. */
+const withoutOrder = (column: string) => column.replace(/( DESC| ASC)?( NULLS FIRST| NULLS LAST)?$/, '');
+
+/**
+ * Every form of the expressions that were read so far, by the form that stays: what the description of a schema needs,
+ * so that a database which has an expression in its first form agrees as one that has it in its last. The list of an
+ * index is known as a whole; here each of its columns has its forms. A text that was never read has itself alone.
+ */
+export function formsOfWhatWasRead(): FormsOf {
+    const byTheFormThatStays = new Map<string, string[]>();
+    // Two expressions can end in the same form, one read from an install and one from a load: the forms of both count.
+    const add = (forms: string[]) => {
+        const stays = forms.at(-1)!;
+        byTheFormThatStays.set(stays, [...new Set([...(byTheFormThatStays.get(stays) ?? []), ...forms].filter(form => form !== stays)), stays]);
+    };
+    for (const [key, forms] of KNOWN) {
+        const [first, kind] = JSON.parse(key) as [unknown, string];
+        if (first === 'view') {
+            continue;
+        }
+        if (kind === 'index') {
+            const lists = forms.map(form => indexColumns(` USING x (${form})`).map(withoutOrder));
+            lists.at(-1)!.forEach((column, at) => add(lists.map(list => list[at] ?? column)));
+        } else {
+            add(forms);
+        }
+    }
+    return text => byTheFormThatStays.get(text) ?? [text];
 }

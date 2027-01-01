@@ -1,0 +1,41 @@
+{
+    "command": "cd core && npx vitest run test/description.test.ts && cd ../databases/postgresql && npx vitest run test/proof.test.ts",
+    "breaks": [
+        {
+            "name": "description: an expression has the text of the model alone",
+            "file": "core/src/schema/description.ts",
+            "text": "        return [...new Set(forms(text).map(oneSpaceOutsideTexts).filter(form => form !== own)), own];",
+            "replacement": "        return [own];"
+        },
+        {
+            "name": "description: the forms keep their white space",
+            "file": "core/src/schema/description.ts",
+            "text": "        return [...new Set(forms(text).map(oneSpaceOutsideTexts).filter(form => form !== own)), own];",
+            "replacement": "        return [...new Set(forms(text).filter(form => form !== own)), own];"
+        },
+        {
+            "name": "description: the form that stays is not the last",
+            "file": "core/src/schema/description.ts",
+            "text": "        return [...new Set(forms(text).map(oneSpaceOutsideTexts).filter(form => form !== own)), own];",
+            "replacement": "        return [own, ...new Set(forms(text).map(oneSpaceOutsideTexts).filter(form => form !== own))];"
+        },
+        {
+            "name": "forms: the last expression that was read with a form wins",
+            "file": "databases/postgresql/src/expression-forms.ts",
+            "text": "byTheFormThatStays.set(stays, [...new Set([...(byTheFormThatStays.get(stays) ?? []), ...forms].filter(form => form !== stays)), stays]);",
+            "replacement": "byTheFormThatStays.set(stays, forms);"
+        },
+        {
+            "name": "forms: the columns of an index have the forms of its whole list",
+            "file": "databases/postgresql/src/expression-forms.ts",
+            "text": "            lists.at(-1)!.forEach((column, at) => add(lists.map(list => list[at] ?? column)));",
+            "replacement": "            add(forms);"
+        },
+        {
+            "name": "forms: the order of a column of an index is a part of its expression",
+            "file": "databases/postgresql/src/expression-forms.ts",
+            "text": "const lists = forms.map(form => indexColumns(` USING x (${form})`).map(withoutOrder));",
+            "replacement": "const lists = forms.map(form => indexColumns(` USING x (${form})`));"
+        }
+    ]
+}
