@@ -1,0 +1,59 @@
+{
+    "command": "cd cli && npx vitest run test/make/order.test.ts test/make/moves.test.ts test/make/todos.test.ts && npx vitest run --config vitest.slow.config.ts test/make/round-trip.slow.test.ts -t \"columns that move\"",
+    "breaks": [
+        {
+            "name": "two targets: a move does not name the other tables",
+            "file": "cli/src/make/moves.ts",
+            "text": "const among = all.length > 1 ? { among: all.map(move => move.to) } : {};",
+            "replacement": "const among = {};"
+        },
+        {
+            "name": "two targets: one target counts as several",
+            "file": "cli/src/make/moves.ts",
+            "text": "const among = all.length > 1 ? { among: all.map(move => move.to) } : {};",
+            "replacement": "const among = { among: all.map(move => move.to) };"
+        },
+        {
+            "name": "two targets: the columns that move count as lost besides",
+            "file": "cli/src/make/moves.ts",
+            "text": ".filter(column => all.every(move => !move.columns.includes(column)));",
+            "replacement": ";"
+        },
+        {
+            "name": "two targets: a table that goes names its other columns too",
+            "file": "cli/src/make/moves.ts",
+            "text": "const others = change.kind === 'drop-table' ? [] : lost(",
+            "replacement": "const others = lost("
+        },
+        {
+            "name": "two targets: the todo does not say that a copy into each is hardly meant",
+            "file": "cli/src/make/todos.ts",
+            "text": "+ (more.among ? `${from} loses columns to ${more.among.join(' and ')}, and a copy of every row into each of them is hardly meant. ` : '')",
+            "replacement": ""
+        },
+        {
+            "name": "two targets: the todo does not name the other columns that go",
+            "file": "cli/src/make/todos.ts",
+            "text": "+ (more.alsoLost ? `${from} also loses",
+            "replacement": "+ (more.alsoLost && false ? `${from} also loses"
+        },
+        {
+            "name": "two targets: the part does not hand the other tables and columns to its todo",
+            "file": "cli/src/make/parts.ts",
+            "text": "change.moved.some(move => move.betweenThePhases), more) };",
+            "replacement": "change.moved.some(move => move.betweenThePhases)) };"
+        },
+        {
+            "name": "two targets: a column that moves nowhere does not wait for the copies",
+            "file": "cli/src/make/parts.ts",
+            "text": "return copies ? { ...draft, requires: [...draft.requires ?? [], KEY.copied(change.table)] } : draft;",
+            "replacement": "return draft;"
+        },
+        {
+            "name": "two targets: the removals with a copy do not say that they are written",
+            "file": "cli/src/make/parts.ts",
+            "text": "    return { ...draft, provides: [...draft.provides ?? [], KEY.copied(change.table)], copiesTo:",
+            "replacement": "    return { ...draft, copiesTo:"
+        }
+    ]
+}

@@ -62,3 +62,13 @@ The tester's finding of the afternoon, a later unique constraint that stops at t
 The drop of the reference cannot stand behind the drop of the table, so the `todo` moves: a removal whose columns move says which columns its proposed copy reads to join the rows (`readByCopy` in `cli/src/make/moves.ts`, `copyReads` of a part), the removal of a column says which column it takes away (`drops`), and the order puts the `todo` at the first part before it that takes one of them away (`withCopiesBeforeWhatTheyRead` in `cli/src/make/order.ts`). The part that had the `todo` keeps `copiesTo`, by which the tables of a copy are one snippet. A part that has a `todo` of its own keeps it, and the one of the copy stays where it was.
 
 The tester's schema is a test of the round trip, and the page *Moving columns* says where the `todo` stands. Breaks: `tools/break-series/breaks/m7-40-the-copy-before-what-it-reads.json`, nine, all noticed after one more case.
+
+## Part three: one table, two targets (AC-06)
+
+[Finding](../test-findings/2027-01-01-proposed-copy-makes-every-row-of-a-hierarchy-both-kinds.md): a hierarchy of Hibernate went from one table to joined ones. The two proposed copies put every payment into `card` and into `cash`, and `payment.dtype`, which says the kind, was dropped two parts before them, without a word.
+
+- **The order.** A column that leaves a table and moves nowhere goes behind the removals of that table which propose a copy: those parts give `copied:<table>` and the plain removal needs it (`copiedFirst` in `cli/src/make/parts.ts`), so the order that the parts always had does the rest.
+- **The text.** A move knows the other tables that get columns of its table, where there are several (`among`), and the columns that leave the table in parts of their own and move nowhere (`alsoLost`; `withMoves` in `cli/src/make/moves.ts`). The `todo` says then that a copy of every row into each is hardly meant, and names the other columns as what may tell which rows belong where. The second sentence is also said for one target: the finding names it as the general case, "every move where not all rows of the old table belong into the new one".
+- For a table that goes as a whole, its other columns go with it in the part of the copy itself and are not named.
+
+The tester's schema is a test of the round trip, without its check of the kinds, which the generated row of the trip does not pass. Page: *Moving columns*. Breaks: `tools/break-series/breaks/m7-40-one-table-two-targets.json`, nine, all noticed; three older entries were written again.

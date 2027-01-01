@@ -94,6 +94,8 @@ const KEY = {
     unique: (table: string, columns: string[]) => `unique:${table}(${columns.join(',')})`,
     /** No table, index or key has the name any more. */
     free: (taken: string) => `free:${taken}`,
+    /** The removals of the table whose columns move to other tables are written: the copies stand before them. */
+    copied: (table: string) => `copied:${table}`,
     /** The foreign keys that pointed to the table and go are gone. */
     unreferenced: (table: string) => `unreferenced:${table}`,
     /** The constraints and indexes of the table that go are gone: a column takes those that use it with it. */
@@ -127,7 +129,7 @@ export async function partsOf(changes: Change[], questions: Questions, schema: S
     reached: SchemaModel = schema): Promise<GeneratedPart[]> {
     const drafts: Draft[] = [];
     for (const change of changes) {
-        drafts.push(...(await draftsOf(change, questions, schema, spellings)).map(draft => copiedFirst(change, behindItsRename(change, changes, inPhase(change, draft)), schema, reached)));
+        drafts.push(...(await draftsOf(change, questions, schema, spellings)).map(draft => copiedFirst(change, changes, behindItsRename(change, changes, inPhase(change, draft)), schema, reached)));
     }
     const used = new Map<string, number>();
     return drafts.map(({ sentence, provides, requires, ...draft }) => {
@@ -151,12 +153,18 @@ export async function partsOf(changes: Change[], questions: Questions, schema: S
  * `mig make` copies nothing itself: whether the values move is the author's to say. A removal that the author has
  * still to decide keeps that todo.
  */
-function copiedFirst(change: Change, draft: Draft, schema: SchemaModel, reached: SchemaModel): Draft {
-    if ((change.kind !== 'drop-column' && change.kind !== 'drop-table') || change.moved === undefined || draft.todo !== undefined) {
+function copiedFirst(change: Change, changes: Change[], draft: Draft, schema: SchemaModel, reached: SchemaModel): Draft {
+    if ((change.kind !== 'drop-column' && change.kind !== 'drop-table') || draft.todo !== undefined) {
         return draft;
     }
+    if (change.moved === undefined) {
+        // A column that goes and moves nowhere may tell which rows of its table belong where: it goes behind the copies.
+        const copies = changes.some(other => other.kind === 'drop-column' && other.table === change.table && other.moved !== undefined);
+        return copies ? { ...draft, requires: [...draft.requires ?? [], KEY.copied(change.table)] } : draft;
+    }
     const columns = [...new Set(change.moved.flatMap(move => move.columns))];
-    return { ...draft, copiesTo: change.moved.map(move => move.to), copyReads: [...new Set(change.moved.flatMap(move => readByCopy(change.table, move, schema, reached)))], todo: TODO.copyFirst.text(change.table, change.kind === 'drop-table', columns, change.moved.map(move => move.to), change.moved.map(move => copyProposal(change.table, move, schema, reached)), change.moved.some(move => move.betweenThePhases)) };
+    const more = { among: change.moved.find(move => move.among)?.among, alsoLost: change.moved.find(move => move.alsoLost)?.alsoLost };
+    return { ...draft, provides: [...draft.provides ?? [], KEY.copied(change.table)], copiesTo: change.moved.map(move => move.to), copyReads: [...new Set(change.moved.flatMap(move => readByCopy(change.table, move, schema, reached)))], todo: TODO.copyFirst.text(change.table, change.kind === 'drop-table', columns, change.moved.map(move => move.to), change.moved.map(move => copyProposal(change.table, move, schema, reached)), change.moved.some(move => move.betweenThePhases), more) };
 }
 
 /**

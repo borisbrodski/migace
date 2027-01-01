@@ -226,8 +226,8 @@
         {
             "name": "todo: a move never says what happens between the phases",
             "file": "cli/src/make/parts.ts",
-            "text": "change.moved.some(move => move.betweenThePhases)) };",
-            "replacement": "false) };"
+            "text": "change.moved.some(move => move.betweenThePhases), more) };",
+            "replacement": "false, more) };"
         },
         {
             "name": "moves: no move is one of a project with phases",

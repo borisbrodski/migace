@@ -33,7 +33,21 @@ describe('Columns that leave a table while another table gets columns of the sam
     test('a split into a table that exists and gets the columns', () => {
         const changes: Change[] = [{ kind: 'add-column', table: 'address', column: STREET }, dropColumn('customer', 'street'), dropColumn('customer', 'city')];
 
-        expect(movesOf(changes, model([CUSTOMER_WITH_ADDRESS, keyed('address', [CITY])]))).toEqual([undefined, [{ to: 'address', columns: ['street'], created: false }], undefined]);
+        expect(movesOf(changes, model([CUSTOMER_WITH_ADDRESS, keyed('address', [CITY])]))).toEqual([undefined, [{ to: 'address', columns: ['street'], created: false, alsoLost: ['city'] }], undefined]);
+    });
+
+    // M7.40-AC-06: found by the tester on 1 January 2027, with a hierarchy of Hibernate that goes from one table to joined ones.
+    test('a table that loses columns to two tables: each move names the other table, and the columns that leave the table and move nowhere', () => {
+        const payment = keyed('payment', [column('dtype', 'character varying', '31'), column('cents', 'bigint'), column('digits', 'character varying', '4'), column('till', 'character varying', '50')]);
+        const changes: Change[] = [
+            { kind: 'create-table', table: keyed('card', [column('digits', 'character varying', '4')]) }, { kind: 'create-table', table: keyed('cash', [column('till', 'character varying', '50')]) },
+            dropColumn('payment', 'dtype'), dropColumn('payment', 'digits'), dropColumn('payment', 'till'),
+        ];
+
+        expect(movesOf(changes, model([payment]))).toEqual([undefined, undefined, undefined,
+            [{ to: 'card', columns: ['digits'], created: true, among: ['card', 'cash'], alsoLost: ['dtype'] }],
+            [{ to: 'cash', columns: ['till'], created: true, among: ['card', 'cash'], alsoLost: ['dtype'] }],
+        ]);
     });
 
     test('a join: a table that goes names the table that gets its columns', () => {

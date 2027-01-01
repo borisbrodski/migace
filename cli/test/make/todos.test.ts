@@ -1,6 +1,27 @@
 import { describe, expect, test } from 'vitest';
 import { TODO } from '../../src/make/todos.js';
 
+// M7.40-AC-06
+describe('The todo of a copy for a table that loses columns to several tables', () => {
+    const text = (among: string[] | undefined, alsoLost: string[] | undefined) =>
+        TODO.copyFirst.text('payment', false, ['digits'], ['card'], ['insert into card (id, digits) select id, digits from payment'], false, { among, alsoLost });
+
+    test('says that a copy of every row into each is hardly meant, and names the columns that may tell the rows apart', () => {
+        expect(text(['card', 'cash'], ['dtype'])).toBe('Copy the rows first if their values move. payment loses digits, and card gets a column of the same name and type. '
+            + 'A part before this one can copy them, such as "insert into card (id, digits) select id, digits from payment". '
+            + 'payment loses columns to card and cash, and a copy of every row into each of them is hardly meant. '
+            + 'payment also loses dtype, in a part behind the copies, which may tell which rows belong where, such as with a where behind the statement. '
+            + 'Then take this todo away; take it away too if nothing is to copy');
+    });
+
+    test('names the other columns that go for one table too, and says nothing more without them', () => {
+        expect(text(undefined, ['dtype', 'kind'])).toContain('such as "insert into card (id, digits) select id, digits from payment". '
+            + 'payment also loses dtype and kind, in a part behind the copies, which may tell which rows belong where, such as with a where behind the statement. Then take');
+        expect(text(['card', 'cash'], undefined)).toContain('is hardly meant. Then take this todo away');
+        expect(text(undefined, undefined)).toBe(TODO.copyFirst.text('payment', false, ['digits'], ['card'], ['insert into card (id, digits) select id, digits from payment']));
+    });
+});
+
 // M7.25-AC-06
 describe('The texts of the todos that mig make writes', () => {
     test('every todo that mig make writes starts with the words of its kind, and of no kind with longer words', () => {

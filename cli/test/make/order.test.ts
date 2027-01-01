@@ -53,6 +53,17 @@ describe('The order of the parts', () => {
         expect(written[3].copiesTo).toEqual(['customer']);
     });
 
+    // M7.40-AC-06
+    test('puts the removal of a column that moves nowhere behind the copies of its table, which may need it to choose the rows', () => {
+        const parts: GeneratedPart[] = [
+            { ...part('payment', 'payment-drop-column-dtype', [], ['copied:payment']), dropsData: true, drops: 'payment.dtype' },
+            { ...part('payment', 'payment-drop-column-digits', ['copied:payment']), dropsData: true, drops: 'payment.digits', todo: 'Copy the rows first', copyReads: ['payment.id'], copiesTo: ['card'] },
+            { ...part('payment', 'payment-drop-column-till', ['copied:payment']), dropsData: true, drops: 'payment.till', todo: 'Copy the rows first', copyReads: ['payment.id'], copiesTo: ['cash'] },
+        ];
+
+        expect(names(snippetsOf(parts, { single: true }))[0][1]).toEqual(['payment-drop-column-digits', 'payment-drop-column-till', 'payment-drop-column-dtype']);
+    });
+
     test('leaves the todo of a copy where it is when nothing before it takes away what the copy reads, or when that part has a todo of its own', () => {
         const drop = { ...part('shipment', 'shipment-drop-table'), dropsData: true, todo: 'Copy the rows first', copyReads: ['shipment.order_id', 'orders.id'], copiesTo: ['orders'] };
         const other = { ...part('orders', 'orders-drop-column-note'), dropsData: true, drops: 'orders.note' };

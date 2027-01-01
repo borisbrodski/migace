@@ -55,12 +55,15 @@ export const TODO = {
         /**
          * `whole`: the table itself goes. `to` are the tables that get columns of the same names and types, `proposals` a
          * statement for each. `phases`: the project has rolling upgrades, in which the older version writes the table
-         * between the two phases. The text has no colon with a space behind it, so that it stands on one line of YAML.
+         * between the two phases. `more`: the table loses columns to several tables (`among`), or loses other columns that
+         * move nowhere (`alsoLost`). The text has no colon with a space behind it, so that it stands on one line of YAML.
          */
-        text: (from: string, whole: boolean, columns: string[], to: string[], proposals: string[], phases = false) =>
+        text: (from: string, whole: boolean, columns: string[], to: string[], proposals: string[], phases = false, more: { among?: string[], alsoLost?: string[] } = {}) =>
             `Copy the rows first if their values move. ${from} ${whole ? 'goes with' : 'loses'} ${columns.join(', ')}, and ${to.join(' and ')} ${to.length === 1 ? 'gets' : 'get'} `
             + `${columns.length === 1 && to.length === 1 ? 'a column of the same name and type' : 'columns of the same names and types'}. `
             + `A part before this one can copy them, such as "${proposals.join('" and "')}". `
+            + (more.among ? `${from} loses columns to ${more.among.join(' and ')}, and a copy of every row into each of them is hardly meant. ` : '')
+            + (more.alsoLost ? `${from} also loses ${more.alsoLost.join(' and ')}, in a part behind the copies, which may tell which rows belong where, such as with a where behind the statement. ` : '')
             + (phases ? `This project has rolling upgrades, and between the two phases the older version still writes ${from}, so a copy in the phase start alone loses what it writes then. `
                 + 'Copy once more in a part of the phase finish before this one, where the new version does not change what was copied, or keep both places the same with a trigger of schema/ between the phases. ' : '')
             + 'Then take this todo away; take it away too if nothing is to copy',

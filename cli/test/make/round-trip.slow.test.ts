@@ -369,6 +369,23 @@ describe('The snippets of mig make for columns that move', () => {
         expect(trip.failure).toContain(`such as "${proposal}". Then take this todo away`);
     });
 
+    // M7.40-AC-06: found by the tester on 1 January 2027. The proposed copies made every payment a card and cash, and the column that says the kind went before them.
+    test('a hierarchy that goes from one table to joined ones: the column that says the kind goes behind both copies, and each todo names it', async () => {
+        const before = "create table payment (id bigint primary key, dtype varchar(31) not null, cents bigint, digits varchar(4), till varchar(50));\n";
+        const after = 'create table payment (id bigint primary key, cents bigint);\ncreate table card (id bigint primary key references payment, digits varchar(4));\n'
+            + 'create table cash (id bigint primary key references payment, till varchar(50));\n';
+
+        const trip = await trips.run(before, after, { testData: false });
+
+        const removals = trip.parts.filter(part => part.includes('-drop-column-'));
+        expect(removals).toEqual(['- payment-drop-column-digits (todo)', '- payment-drop-column-till (todo)', '- payment-drop-column-dtype']);
+        const todos = trip.snippets.flatMap(snippet => snippet.parts).flatMap(part => (part.todo ? [part.todo] : []));
+        expect(todos).toHaveLength(2);
+        expect(todos[0]).toContain('such as "insert into card (id, digits) select id, digits from payment". payment loses columns to card and cash, and a copy of every row into each of them is hardly meant. '
+            + 'payment also loses dtype, in a part behind the copies, which may tell which rows belong where');
+        expect(todos[1]).toContain('such as "insert into cash (id, till) select id, till from payment". payment loses columns to card and cash');
+    });
+
     // M7.40-AC-07: found by the tester on 1 January 2027. An entity became an embedded value, and the copy that was put "before this part" read a column that an earlier part had dropped.
     test('a table that is taken into the one that refers to it: the todo stands at the part that drops the reference, which the copy reads', async () => {
         const before = 'create table address (id bigint primary key, street varchar(50));\ncreate table customer (id bigint primary key, name varchar(50), home_id bigint unique references address);\n';

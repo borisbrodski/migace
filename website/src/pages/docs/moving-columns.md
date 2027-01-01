@@ -73,6 +73,12 @@ The `todo` names both tables and proposes the copy. `mig make` knows that `shipm
 
 The `todo` stands at the first part that takes away something that the proposed copy reads. Where a table is taken into the table that refers to it, that is the part which drops the reference, and the drop of the table follows it. So a copy that you put before the part with the `todo` finds every column that it names.
 
+Where one table loses columns to several tables, such as a table of payments whose cards and cash payments get a table each, the `todo` says that a copy of every row into each of them is hardly meant. A column that leaves the table and moves nowhere goes in a part behind the copies, and the `todo` names it: it may be what tells which rows belong where. The proposal then needs a condition of yours:
+
+```sql
+insert into card (id, digits) select id, digits from payment where dtype = 'Card'
+```
+
 <!-- in migrations/20270111-0900-shipment.migql.yaml, the part orders-drop-column-ship-by becomes -->
 ```yaml
   - shipment-copy-ship-by:

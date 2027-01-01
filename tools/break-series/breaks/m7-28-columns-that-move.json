@@ -142,14 +142,14 @@
         {
             "name": "todo: the tables that may get the rows are not named to the order",
             "file": "cli/src/make/parts.ts",
-            "text": "    return { ...draft, copiesTo: change.moved.map(move => move.to), copyReads:",
-            "replacement": "    return { ...draft, copyReads:"
+            "text": "KEY.copied(change.table)], copiesTo: change.moved.map(move => move.to), copyReads:",
+            "replacement": "KEY.copied(change.table)], copyReads:"
         },
         {
             "name": "todo: the todo of a removal that was refused is written over",
             "file": "cli/src/make/parts.ts",
-            "text": "|| change.moved === undefined || draft.todo !== undefined) {",
-            "replacement": "|| change.moved === undefined) {"
+            "text": "    if ((change.kind !== 'drop-column' && change.kind !== 'drop-table') || draft.todo !== undefined) {",
+            "replacement": "    if (change.kind !== 'drop-column' && change.kind !== 'drop-table') {"
         },
         {
             "name": "todo: a table that goes is said to lose columns",

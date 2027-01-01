@@ -11,6 +11,10 @@ export interface Move {
     created: boolean;
     /** The project has rolling upgrades: between the two phases the older version still writes the columns, and a copy in the phase `start` alone loses that. */
     betweenThePhases?: true;
+    /** Every table that gets columns of the table, where there are several: a copy of every row into each is hardly meant. */
+    among?: string[];
+    /** The columns that leave the table in parts of their own and move nowhere: they may tell which rows belong where. */
+    alsoLost?: string[];
 }
 
 const sameColumn = (one: Column, other: Column) => one.name === other.name && one.type === other.type && one.typeDetails === other.typeDetails;
@@ -47,7 +51,12 @@ export function withMoves(changes: Change[], reached: SchemaModel, phases = fals
         if (change.kind !== 'drop-column' && change.kind !== 'drop-table') {
             return change;
         }
-        const moved = movesOf(change.table).filter(move => change.kind === 'drop-table' || move.columns.includes(change.column));
+        const all = movesOf(change.table);
+        const among = all.length > 1 ? { among: all.map(move => move.to) } : {};
+        // Columns that go with their table go in the part of the copy itself: only the columns of parts of their own are named.
+        const others = change.kind === 'drop-table' ? [] : lost(change.table).map(column => column.name).filter(column => all.every(move => !move.columns.includes(column)));
+        const moved = all.filter(move => change.kind === 'drop-table' || move.columns.includes(change.column))
+            .map(move => ({ ...move, ...among, ...(others.length > 0 ? { alsoLost: others } : {}) }));
         return moved.length > 0 ? { ...change, moved } : change;
     });
 }
