@@ -1,3 +1,6 @@
 {
-  "doc": "@OrderColumn comes."
+  "doc": "@OrderColumn comes.",
+  "values": {
+    "book_chapters.chapters_order": "(select count(*) from book_chapters b where b.book_id = book_chapters.book_id and b.ctid < book_chapters.ctid)"
+  }
 }

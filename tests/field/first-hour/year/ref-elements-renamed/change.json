@@ -2,5 +2,11 @@
   "doc": "A collection of basics gets another name.",
   "same": {
     "Book.tags": "Book.labels"
-  }
+  },
+  "copies": {
+    "book-tags-drop-table": [
+      "insert into book_labels (book_id, labels) select book_id, tags from book_tags"
+    ]
+  },
+  "onceOnly": true
 }

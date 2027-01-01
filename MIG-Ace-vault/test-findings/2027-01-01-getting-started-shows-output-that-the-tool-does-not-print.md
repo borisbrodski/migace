@@ -7,7 +7,7 @@ severity: misleads
 status: new
 ---
 
-# *Getting started*: the output blocks are not what the tool prints, and a promised message does not exist
+# *Getting started* and *Generated snippets*: the output blocks are not what the tool prints, and a promised message does not exist
 
 ## What I did
 
@@ -31,7 +31,16 @@ What the page shows. It is the first page that a new developer works through, an
 
 The last one is more than form: the page promises the line that tells a developer what is wrong, and the real message speaks of a constraint that the developer never wrote.
 
-Two steps that the page leaves out: the empty folder `migrations/` has to be there ("the folder migrations/ of the setting migrations does not exist. Create it"), and the first `mig release 1.0.0`.
+*Generated snippets* has the same old form of the question for a value and of `mig make --batch`, and two more:
+
+| The page | The tool |
+|---|---|
+| `- column customer.mail varchar(255)`, `+ column customer.email varchar(255)`, `Is this a rename of customer.mail to customer.email? [y/N]` | `Is this a rename of column customer.mail to customer.email? [y/N]`, without the two lines |
+| `mig compile` with a `todo`: `✗ 20260302-0900-customer-loyalty, part fill-existing`, `TODO: …`, `No migration script was written.` | `migrations/20270101-0702-customer.migql.yaml:11:5: error: a todo is left: Choose a value for the rows of customer that exist` |
+
+What this page says about a removal (a question, and a `todo` after "no"), about a check that tells no value, and about `--empty`, is so.
+
+Two steps that *Getting started* leaves out: the empty folder `migrations/` has to be there ("the folder migrations/ of the setting migrations does not exist. Create it"), and the first `mig release 1.0.0`.
 
 *Moving columns to another table* has the real output of today, so two kinds of blocks stand side by side on one website.
 
