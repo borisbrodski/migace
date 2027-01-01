@@ -49,3 +49,5 @@ What makes the values of two rows differ asks the model for the key and the uniq
 ## The scenario as data
 
 `node tests/field/make/unique-index-rows.mjs`
+
+**Tried again on acdd7ed, 2027-01-02:** right with M7.41-AC-16. All five, `varchar(20)`, `varchar` and `text` with a unique constraint, a unique index and a partial one, are proven through three releases as `mig make` writes them.

@@ -32,3 +32,5 @@ The model knows now who owns a sequence, since b8e28a2. That the sequence stays 
 ## The scenario as data
 
 `node tests/field/make/hanging-views.mjs 'two tables take numbers'`
+
+**Tried again on acdd7ed, 2027-01-02:** right. `a-id-seq-sequence-of-its-own` comes in front of `a-drop-table`; the other table goes on taking its numbers, in an upgraded database as in a new one.
