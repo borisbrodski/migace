@@ -63,3 +63,5 @@ A project that has shipped such a release already needs a way to name the other 
 ## The scenario as data
 
 `STORY=./story-2.mjs node tests/field/tree/build-tree.mjs <folder>` says at 2.1.0 whether the two scripts differ. By hand: edit a part of a released snippet, add `changed: <reason>`, then `mig compile`, `mig release`, `mig compile`.
+
+**Tried again on b268470, 2027-01-01:** right. The same tree built anew: for 2.1.0, with its `changed:` line, the release file, the script that the host got and `mig compile` at the tag have one fingerprint, `s1:35c553da…`; 2.2.0 is proven with a walk from it.

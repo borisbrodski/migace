@@ -42,7 +42,7 @@ Once with 494 MB; I did not repeat it for the sake of the computer.
 
 ## What I think the cause is
 
-The whole file is given to the parser as one text. A message in the words of the user would do: the size, the limit, and that a baseline needs the schema and a few rows of each table, not the rows of a customer. Nothing on the website says how large a baseline may be.
+The whole file is given to the parser as one text. A message in the words of the user would do: the size, the limit, and that a baseline needs the schema and a few rows of each table, not the rows of a customer. *Quality* has limits for the number of tables in a baseline, and none for its size.
 
 ## The scenario as data
 

@@ -79,3 +79,14 @@ In every project the upgraded database is the same as a fresh one, and a second 
 ## States of a project, 1 January 2027
 
 `tests/field/odd/states.sh`: 58 states, `test`, `compile`, `release` and `make` in each. Findings: [files that are not UTF-8](2027-01-01-file-that-is-not-utf-8-writes-wrong-letters.md), which damages values, and [small things](2027-01-01-small-things-of-the-states-of-a-project.md). Everything else is refused with a message that names the file and the way out, or works: folders with spaces, quotes, Chinese letters and a path of a thousand letters, a link in place of a folder, CRLF, two snippets of one minute.
+
+## The two limits of the editor, 1 January 2027
+
+Product as of b268470, on the Spark, ten tries each, nothing else at work. No value is over its limit.
+
+| | Limit | Ten tries |
+|---|---|---|
+| From opening a snippet in VS Code 1.151.1 until the extension answers | 2,000 ms | 318, 335, 360, 389, 395, 398, 403, 406, 416, 428 ms |
+| From an edit until the names are checked, 200 tables | 1,000 ms | 265, 265, 266, 267, 269, 274, 338, 339, 340, 340 ms |
+
+The first names after a snippet is opened come after 3.1 to 3.3 s, when the state is built; the language server takes 719 to 778 MB. The suite of the extension, 18 tests in VS Code, passed ten times.
