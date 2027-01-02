@@ -76,3 +76,5 @@ That the message does not name the trigger is [known](2026-12-31-failed-part-doe
 ## The scenario as data
 
 `MIG= RUNNER= node tests/field/values/trigger-of-one-column.mjs`
+
+**Tried again on 6dca18f0, 2027-01-02:** right, on PostgreSQL 18 and 15. With `update of` and with `when`, the proof is green, and `migrate` in one run, `start` and then `migrate`, and `start` and then `finish` all end with 0, with the same rows, the new trigger alone, a history that goes on, and a `check` that passes. What the history has between the phases is as in the table above, for the page to say.

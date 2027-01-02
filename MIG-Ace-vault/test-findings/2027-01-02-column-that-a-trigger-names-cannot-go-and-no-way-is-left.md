@@ -76,3 +76,5 @@ What a run takes away before a part is views and routines (`migace_take_away`). 
 ## The scenario as data
 
 `MIG= RUNNER= node tests/field/make/trigger-names-the-column.mjs` for the seven ways, `tests/field/make/what-hangs-on-the-column.mjs` for 30 pairs of a change and an object.
+
+**Tried again on 6dca18f0, 2027-01-02:** right. With `update of` and with `when`, the column goes and gets a wider type, in the proof and on PostgreSQL 18, and the trigger is there afterwards and works. The customer who goes from 1.0.0 to 2.0.0 at once gets there too. The ways by hand are refused as before and are no longer needed. What is left around it has a finding of its own: [The trigger stays away after a stop](2027-01-02-trigger-that-a-run-takes-away-stays-away-after-a-stop.md).
