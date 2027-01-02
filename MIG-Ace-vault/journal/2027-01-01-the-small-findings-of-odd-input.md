@@ -187,3 +187,13 @@ Tests: `migql/test/script/behaviour.test.ts`; breaks: `tools/break-series/breaks
 A unique `bytea` and a unique `json` or `jsonb` get another value in each row now. Where the next value is the one of before, the writer stops and refuses the row with a sentence that names the table, the column and its type and says to give the value in the entry (`unique` in `databases/postgresql/src/test-rows.ts`); `mig baseline` leaves such a row out and names it, as it does for a check that it cannot read. An enum has more labels than the first, and a key of a reference and an enum could take them in turn; that belongs to what is still to do of M7.41-AC-16, "the values in turn".
 
 The refusal has no break of its own in the series: without it the tests do not end, which the tool counts as noticed only after its limit of fifteen minutes. Tests: `databases/postgresql/test/test-rows.test.ts`, `cli/test/first-baseline.slow.test.ts`. Breaks for the two types: `tools/break-series/breaks/t14-values-that-run-out.json`.
+
+# A rename in two phases and an exclusion constraint
+
+[Finding](../test-findings/2027-01-02-rename-in-two-phases-takes-the-exclusion-rule-away.md), "loses or damages data": a column of an exclusion constraint, such as the rule that no room is booked twice, was renamed in a project with rolling upgrades. The rename goes by way of a second column, the description under `new-column` has no words for an exclusion constraint, the constraint went with the old column at `finish`, and the proof, which does not compare exclusion constraints, said "Proven". A new installation refused what an upgraded one took.
+
+The first step of the rename asks the catalog now and stops at a column of an exclusion constraint, with the name of the constraint and the way that the other refusals of that step have: rename it with the application stopped, in a native part (`rename-in-phases.ts`). So the walk of `mig test` is red for such a rename, and a customer's upgrade stops at `start`, before anything changed. An exclusion constraint of other columns stops nothing. The plain rename of a project without rolling upgrades is one statement of PostgreSQL and keeps the constraint, as before.
+
+Not built: `mig make` does not say it when it writes the rename, because the model has no exclusion constraints; the author learns it from the proof.
+
+Tests: `migql/test/script/rename-in-phases.test.ts`; breaks: `tools/break-series/breaks/t14-a-rename-and-an-exclusion-constraint.json`.

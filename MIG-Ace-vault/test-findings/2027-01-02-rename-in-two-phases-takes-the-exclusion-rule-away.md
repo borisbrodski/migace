@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: ed52a4aa (product as of cbb2bd7)
 spec: T10 (renames), T9
 severity: loses or damages data
-status: new
+status: corrected
 ---
 
 # A rename in a rolling upgrade takes an exclusion constraint away, and that is proven: a room can be booked twice

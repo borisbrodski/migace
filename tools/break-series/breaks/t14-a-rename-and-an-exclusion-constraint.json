@@ -1,0 +1,17 @@
+{
+    "command": "cd migql && npx vitest run test/script/rename-in-phases.test.ts",
+    "breaks": [
+        {
+            "name": "a rename takes the exclusion constraint of its column away without a word",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "            '    if v_excluded is not null then',",
+            "replacement": "            '    if false then',"
+        },
+        {
+            "name": "an exclusion constraint of other columns stops the rename",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "c.contype = 'x' and v_old.number = any(c.conkey) order by c.conname limit 1;`,",
+            "replacement": "c.contype = 'x' order by c.conname limit 1;`,"
+        }
+    ]
+}

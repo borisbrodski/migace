@@ -544,6 +544,25 @@ describe('A rename that a rolling upgrade cannot make by way of a second column'
             .toBe(`column-rename shop_customer.code to renamed: a foreign key of another table refers to the column. A rolling upgrade cannot rename it by way of a second column. ${WAY_OUT}`);
     });
 
+    // Found by the tester on 2 January 2027, "loses or damages data": the rule that no room is booked twice went with the old column,
+    // the description of the new column has no words for it, and the proof does not compare exclusion constraints. It was proven.
+    test('stops at a column of an exclusion constraint, which would go with the old column, names the constraint, and changes nothing', async () => {
+        const tables = ['create table shop_customer (id bigint primary key, days int4range not null, constraint no_room_twice exclude using gist (days with &&))'];
+
+        expect(await refusal(tables, 'days', 'nights')).toBe('column-rename shop_customer.days to nights: the column is in the exclusion constraint no_room_twice. '
+            + `A rename by way of a second column cannot build that constraint for the new column, and it would go with the old one. ${WAY_OUT}`);
+        expect(await columns()).toEqual(['id not null', 'days not null', 'r']);
+        expect((await constraints()).map(each => each.split(':')[0])).toContain('no_room_twice');
+    });
+
+    test('an exclusion constraint of other columns of the table stops nothing', async () => {
+        await finishedBefore('create table shop_customer (id bigint primary key, days int4range not null, note text, constraint no_room_twice exclude using gist (days with &&))');
+
+        await run(await upgrade({ ...BEFORE, '20260302-0900-a': ['parts:', '  - rename:', '      column-rename: { table: shop_customer, from: note, to: remark }'] }), phase('start'));
+
+        expect(await columns()).toContain('remark');
+    });
+
     test('stops when the column is not there, and changes nothing', async () => {
         expect(await refusal(['create table shop_customer (id bigint primary key, mail text, note text)'], 'post')).toBe('column-rename shop_customer.post to renamed: the table has no column post.');
         expect(await ownObjects()).toEqual([]);
