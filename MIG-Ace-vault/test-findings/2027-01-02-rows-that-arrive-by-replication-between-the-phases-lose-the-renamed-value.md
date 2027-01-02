@@ -31,6 +31,15 @@ The old column goes in `finish`, so the values `a2` and `c` are gone for good. T
 
 Where the column is mandatory nothing goes wrong in silence: the row is refused, "null value in column "code" of relation "book" violates not-null constraint". But then the replication of this database stands still from `start` on.
 
+**The same by a trigger of the host that corrects a value.** PostgreSQL fires the triggers of a table in the order of their names. A host has one that writes `isbn` in small letters, `new.isbn := lower(new.isbn)`. The older version writes `A2` between the phases:
+
+| Name of the trigger | `isbn` / `code` before `finish` | `code` afterwards |
+|---|---|---|
+| `book_clean`, before `mig_sync_…` | a2 / a2 | a2 |
+| **`tidy`, behind it** | a2 / **A2** | **A2** |
+
+The corrected value goes with the old column, and the dry run of `start` does not name the trigger. Triggers of the application in `schema/` that treat both names are right under either name.
+
 ## What I expected, and why
 
 "What is written is what arrives" (Zero downtime). PostgreSQL does not fire an ordinary trigger for a row that a subscription applies, and the trigger of the rename is an ordinary one. The host does not know that there is a trigger, and the developer does not know that there is a subscription. In the state before `finish` everything needed is still there: both columns, with two different values.
@@ -51,4 +60,4 @@ The look is the one that helps in every case: `finish` counts the rows in which 
 
 ## The scenario as data
 
-`MIG= RUNNER= node tests/field/values/rows-that-pass-the-trigger.mjs`
+`MIG= RUNNER= node tests/field/values/rows-that-pass-the-trigger.mjs` and `tests/field/values/trigger-behind-the-mirror.mjs`
