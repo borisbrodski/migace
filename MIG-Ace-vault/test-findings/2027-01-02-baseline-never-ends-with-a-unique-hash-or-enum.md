@@ -55,3 +55,7 @@ Every time, as soon as a second row with a value in this column is made. `mig ba
 ## The scenario as data
 
 `MIG= node tests/field/make/baseline-never-ends.mjs`: four tables, `--rows`, and a snippet behind it. `MIG= node tests/field/make/test-row-never-ends.mjs`: 21 kinds of a key. Both stop a command after 15 and 25 seconds.
+
+**Tried again on a9e0aae, 2027-01-02:** right. Every command comes to an end, 2 to 3 seconds each, for the four tables and the 21 kinds of a key. `bytea` and `jsonb` get another value in each row. For an enum and a `boolean` `mig baseline` writes the first row, names the table and the column of the one it leaves out, and says how `--rows` gives it; with `--rows` it goes. A generated test row is refused with the sentence, and goes with the value in the entry.
+
+Two things beside it. `mig make` still writes two rows without a value for a new table with a unique enum, or with a key of a reference and an enum, and says "ok"; `mig test` is then red, with the sentence, and the developer writes the values. They are known: the second row could take the second one. And `batch`, which this had kept from me, visits every row once by an enum, a `boolean` and a `bytea` too (`batch-by-odd-keys.mjs`).
