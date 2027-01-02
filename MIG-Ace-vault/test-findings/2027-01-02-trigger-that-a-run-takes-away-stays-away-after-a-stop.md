@@ -63,3 +63,11 @@ For the second: after a stop, repair the rows and run again soon, and let nobody
 ## The scenario as data
 
 `MIG= RUNNER= node tests/field/make/trigger-goes-and-comes-back.mjs`
+
+**Tried again on 34be1366, 2027-01-02:** right in all three points.
+
+1. The dry run says that the trigger "would go for a time, and the one of schema/ would be created again at the end of the run". For a trigger of the host's own it still says "would stop", and the run does.
+2. A run that stops says at its end: "Away until a run ends well: the trigger keep_price on book … Until then nothing fires in its place", by the runner and by `psql`.
+3. Off, always and for a replica alone are as the host had them, 15 of 15: a run that goes, one stop, two stops, a stop by `psql`, and a release that changes the trigger as well. The product of before, 9e1d2102, lost all 15. A comment of the host is lost as before; the journal says that it is what `schema/` says, as for every object.
+
+Two small rests. **A second run that stops at the same part no longer says that the trigger is away,** though it is; `status` has "trigger keep_price on book: would be created". And a trigger that is replaced without being taken away loses what the host set: [a finding of its own](2027-01-02-trigger-that-a-release-replaces-comes-back-switched-on.md).
