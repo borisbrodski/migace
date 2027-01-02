@@ -69,3 +69,5 @@ The build reads the views that go from the MigQL statements. It reads native sta
 ## The scenario as data
 
 `MIG= node tests/field/make/native-type-under-a-view.mjs`
+
+**Tried again on 8a5d3ab, 2027-01-02:** right. A native `alter table … alter column … type` is proven under a view, a condition, a join, `select *`, a view over the view and a function with an SQL body, with quoted names as well (28 cases). The same statement inside a `do $$ … $$` block is still red, `cannot alter type of a column used by a view or rule`; the build cannot read that text, and the way out is to take the statement out of the block.

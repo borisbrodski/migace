@@ -57,3 +57,7 @@ The run reads the grants before the drop and writes them again, and not `pg_clas
 ## The scenario as data
 
 `MIG= RUNNER= node tests/field/make/owner-after-a-run.mjs`, and the rights in `function-comes-back.mjs`.
+
+**Tried again on 8a5d3ab, 2027-01-02:** right. The view and both functions come back to `keeper`. `with grant option` was lost in the first play because the owner changed; the rights of `shop_app` and `auditor` come back, and for `auditor` still **without the grant option**: `auditor=X*/keeper` before, `auditor=X/keeper` after.
+
+I tried the trap in it: a user that owns the schema may drop what belongs to `keeper`, and may not give it back unless it is a member of that role (`owner-without-the-right.mjs`, PostgreSQL 15 and 18). The run goes through and says `The owner is not given back, and the object belongs to shop now: alter view public.cheap owner to keeper was refused. Run it as a member of that role.` That is what a host needs. One word of it is wrong in one case: where the user is a member, and `keeper` lacks `create` on the schema, the advice does not help; the reason that PostgreSQL gave is not shown.

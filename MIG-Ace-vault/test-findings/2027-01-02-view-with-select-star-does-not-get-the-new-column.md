@@ -67,3 +67,5 @@ Whether a view is made again is decided by its text, and the text is the same. P
 ## The scenario as data
 
 `MIG= RUNNER= node tests/field/make/star-views.mjs`
+
+**Played again on 8a5d3ab, 2027-01-02:** the behaviour is as before, which question 201 is about. ThingsBoard, a real project, has such views, and its own upgrade makes all its views again at every version.

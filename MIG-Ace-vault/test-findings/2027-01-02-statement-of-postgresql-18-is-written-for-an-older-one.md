@@ -58,3 +58,5 @@ The functions are compared with a list for each version, the statements are not.
 ## The scenario as data
 
 `MIG= RUNNER= POSTGRESQL=16 node tests/field/make/older-postgresql.mjs`, and `HA=1` with phases.
+
+**Tried again on 336e5b6, 2027-01-02:** the foreign key is right. On PostgreSQL 15, 16, 17 and 18, as one run and as a rolling upgrade, with and without `on delete cascade`, and when the column of the key is renamed: the key is there and validated on the table and on a partition that only the server has. A row that points nowhere stops the run with the name of the key, and after the row went the next run ends well (`partitioned-foreign-key.mjs`, ten cases on each version). The identity column and the syntax of 18 stop as before; they are question 200.
