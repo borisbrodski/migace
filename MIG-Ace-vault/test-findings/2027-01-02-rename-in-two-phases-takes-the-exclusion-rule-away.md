@@ -77,3 +77,14 @@ Under `new-column` such a line is an error. But one has to know that the rule is
 ## The scenario as data
 
 `MIG= RUNNER= node tests/field/make/rename-loses-the-exclusion.mjs`, and `tests/field/make/rename-of-a-special-column.mjs` for 24 kinds of a column that is renamed, both ways.
+
+**Tried again on 31e7490, 2027-01-02:** the loss is gone. The proof is red, `start` stops at its first step with a clear sentence, and a second booking of the same night is refused before, during and after. Where the column stands only in an expression (`int4range(room, room, '[]') with =`) or in the condition (`where (not cancelled)`) of the constraint, the new check does not see it, but PostgreSQL does: "cannot drop column … because other objects depend on it". The proof is red there too, and nothing is lost. Without rolling upgrades the rename goes as before.
+
+Two things are left:
+
+| | What I saw |
+|---|---|
+| **The good way out is closed too.** The rename, and behind it a native part of `finish` that adds the constraint again (above, under "The way out"), was proven and had the old rule in force until `finish`. | Refused now with the same sentence. What is still proven: a native part drops the constraint in `start`, and another adds it in `finish`. **Between the phases a room can then be booked twice**, and the rule cannot come back in `finish` where that happened. The sentence offers only the stop of the application. |
+| **A constraint that the host added** and the developer does not know | The proof is green, the dry run of `start` says nothing, and `start` stops at the host. That it stops is right; the dry run names an index or a policy of somebody else, so it could name this. |
+
+For the first one, a line `exclude …` under `new-column` would be the best answer. A smaller one: let the rename through where a later part of the same snippet adds an exclusion constraint to the new column. Played by `tests/field/make/rename-and-the-exclusion-again.mjs`.
