@@ -38,6 +38,8 @@ If you stop the application for every upgrade, you can skip this page. Started w
 
 A change with **no** is still possible. It belongs in the finish phase, when the old version is gone.
 
+That has a price for the new version, which runs from the start phase on. Until the finish phase a unique constraint that this release adds is not there, and a statement of the new version that needs it, such as `insert … on conflict (…)`, fails with "there is no unique or exclusion constraint matching the ON CONFLICT specification". The proof does not see that: it writes rows, not your statements. Add the constraint in one release and use the statement that needs it from the next release on.
+
 Two of them MigQL splits over the two phases by itself, so that you write them once and without a phase: [`column-rename`](#renaming-a-column) and [`drop column`](#dropping-a-column).
 
 The new version has a table of its own. It runs before the finish phase too, so what it needs must be there after the start phase:

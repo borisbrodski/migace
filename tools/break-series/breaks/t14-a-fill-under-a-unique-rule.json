@@ -1,0 +1,29 @@
+{
+    "command": "cd cli && npx vitest run test/make/parts.test.ts",
+    "breaks": [
+        {
+            "name": "the todo of a fill does not name the unique rule",
+            "file": "cli/src/make/parts.ts",
+            "text": "todo: TODO.value.text(owner, column.name, unique) }",
+            "replacement": "todo: TODO.value.text(owner) }"
+        },
+        {
+            "name": "an index that is not unique counts as a unique rule",
+            "file": "cli/src/make/parts.ts",
+            "text": "filter(each => each.unique && each.columns.includes(column))",
+            "replacement": "filter(each => each.columns.includes(column))"
+        },
+        {
+            "name": "a unique constraint of other columns counts",
+            "file": "cli/src/make/parts.ts",
+            "text": "(table?.uniques ?? []).filter(each => each.columns.includes(column))",
+            "replacement": "(table?.uniques ?? [])"
+        },
+        {
+            "name": "a unique index is no unique rule",
+            "file": "cli/src/make/parts.ts",
+            "text": "        ...(table?.indexes ?? []).filter(each => each.unique && each.columns.includes(column)).map(each => `the unique index ${each.name}`),\n",
+            "replacement": ""
+        }
+    ]
+}

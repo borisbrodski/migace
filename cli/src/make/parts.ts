@@ -293,7 +293,7 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
             requires: [KEY.table(change.table), ...(change.described ? [...change.described.indexes, ...change.described.uniques, ...change.described.checks].map(each => KEY.free(each.name)) : [])],
         }];
         case 'change-type': return changeType(change, questions);
-        case 'set-not-null': return setNotNull(change.table, change.column, questions);
+        case 'set-not-null': return setNotNull(change.table, change.column, questions, uniqueRuleOf(schema.tables.find(table => table.name === change.table), change.column.name));
         case 'drop-not-null': return [{ ...await alterColumn(change.table, change.column, 'drop-not-null', 'drop not null', `Lets the column ${change.table}.${change.column} be empty.`), testTable: change.table }];
         case 'set-default': return [{
             ...await alterColumn(change.table, change.column, 'set-default', migqlDefault(change.default) && `set default ${migqlDefault(change.default)}`,
@@ -619,13 +619,22 @@ async function addColumn(owner: string, column: Column, questions: Questions): P
     ];
 }
 
-async function setNotNull(owner: string, column: Column, questions: Questions): Promise<Draft[]> {
+/** A unique constraint or a unique index that a column is part of, in words: the first by the name. */
+function uniqueRuleOf(table: Table | undefined, column: string): string | undefined {
+    const rules = [
+        ...(table?.uniques ?? []).filter(each => each.columns.includes(column)).map(each => `the unique constraint ${each.name}`),
+        ...(table?.indexes ?? []).filter(each => each.unique && each.columns.includes(column)).map(each => `the unique index ${each.name}`),
+    ];
+    return rules[0];
+}
+
+async function setNotNull(owner: string, column: Column, questions: Questions, unique?: string): Promise<Draft[]> {
     const value = await questions.valueForRows(owner, column);
     const fill = (text: string) => `update ${name(owner)} set ${name(column.name)} = ${text} where ${name(column.name)} is null`;
     return [
         {
             owner, ...named(owner, 'fill', column.name), sign: '~', sentence: `Fills the empty rows of the column ${owner}.${column.name}.`, construct: 'update',
-            ...(value === undefined ? { body: { do: fill('?') }, todo: TODO.value.text(owner) } : { body: await statement(fill(value)) }),
+            ...(value === undefined ? { body: { do: fill('?') }, todo: TODO.value.text(owner, column.name, unique) } : { body: await statement(fill(value)) }),
             provides: [KEY.filled(owner, column.name)], requires: [KEY.column(owner, column.name)],
         },
         {

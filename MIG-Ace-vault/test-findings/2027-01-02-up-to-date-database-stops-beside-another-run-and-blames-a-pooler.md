@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: fee042e (product as of 78c639a)
 spec: T8 (P4, five programs at once), T9
 severity: breaks an upgrade
-status: new
+status: corrected
 ---
 
 # A database that is up to date ends with an error while another tenant is upgraded, and the message tells the host to end that upgrade

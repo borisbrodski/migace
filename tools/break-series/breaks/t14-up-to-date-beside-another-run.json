@@ -1,0 +1,23 @@
+{
+    "command": "cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts test/server/settings-of-a-run-on-server.test.ts",
+    "breaks": [
+        {
+            "name": "the lock of the run of another schema counts as left behind",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            and (${OWN_SCHEMA} is null or l.objid = to_regnamespace(quote_ident(${OWN_SCHEMA})))\n",
+            "replacement": ""
+        },
+        {
+            "name": "a session that knows no schema finds no lock at all",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "and (${OWN_SCHEMA} is null or l.objid =",
+            "replacement": "and (l.objid ="
+        },
+        {
+            "name": "the parameter of the caller does not say the schema",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), ''))",
+            "replacement": "nullif(current_setting('migace.run_schema', true), '')"
+        }
+    ]
+}

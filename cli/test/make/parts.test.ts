@@ -372,6 +372,21 @@ describe('The parts of a changed column', () => {
         ]);
     });
 
+    // Found by the tester on 2 January 2027: empty values are never equal, so a unique constraint allows two rows that differ only
+    // in a key while the column is empty. One value for all of them makes them equal, at a customer and not in the proof.
+    test('that becomes mandatory and is part of a unique constraint or a unique index: the todo of the fill says that one value for all makes rows equal', async () => {
+        const todoOf = async (schema: typeof SCHEMA, table: string, column: string) =>
+            (await partsOf([{ kind: 'set-not-null', table, column: { ...schema.tables.find(each => each.name === table)!.columns.find(each => each.name === column)!, nullable: false } }], answers(), schema))[0].todo;
+        const constrained = model([REVIEW]);
+        const indexed = model([{ ...REVIEW, uniques: [], indexes: [{ name: 'ux_review_note', unique: true, method: 'btree', columns: ['note', 'stars'] }, { name: 'ix_review_book', unique: false, method: 'btree', columns: ['book_id'] }] }]);
+
+        expect(await todoOf(constrained, 'review', 'book_id')).toBe('Choose a value for the rows of review that exist; book_id is part of the unique constraint uq_review_book, and rows that differ '
+            + 'only in book_id while it is empty get equal with one value for all, so choose values that differ, or remove such rows in a part before');
+        expect(await todoOf(indexed, 'review', 'note')).toContain('; note is part of the unique index ux_review_note, and rows');
+        expect(await todoOf(constrained, 'review', 'note')).toBe('Choose a value for the rows of review that exist');
+        expect(await todoOf(indexed, 'review', 'book_id')).toBe('Choose a value for the rows of review that exist');
+    });
+
     test('that may become empty, gets or loses a default', async () => {
         expect(await body({ kind: 'drop-not-null', table: 'customer', column: 'mail' })).toEqual([['customer-drop-not-null-mail', { do: 'alter table customer alter column mail drop not null' }]]);
         // The test data covers the table again: it needs a row in which the column is empty.

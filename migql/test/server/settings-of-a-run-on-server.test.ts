@@ -1,8 +1,8 @@
 import type pg from 'pg';
 import { describe, expect, test } from 'vitest';
-import { runScript } from '@openbrod/migace-postgresql';
+import { fingerprintOf, runScript } from '@openbrod/migace-postgresql';
 import { scriptWith } from '../script/support.js';
-import { useServer } from './support.js';
+import { executeOn, useServer } from './support.js';
 
 const { bookshop, connect } = useServer();
 
@@ -251,3 +251,25 @@ describe('One statement of a script in another session than the others', () => {
     });
 });
 
+// Found by the tester on 2 January 2027: a runner that finds its database up to date sends only the last statements of the
+// script. They took the run of another schema in the same database, which does nothing between two of its statements, for a
+// session in which the settings of this run had stayed, and told the host to end it.
+describe('A database that is up to date, while another schema of it is upgraded', () => {
+    test('ends well and says that it is up to date: the lock of the run of another schema is none of its own', async () => {
+        const database = await bookshop();
+        const script = await scriptWith(SNIPPET);
+        const fingerprintFile = { text: JSON.stringify({ fingerprint: fingerprintOf(script), script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 3 }), script: 'migration-script-pg.sql' };
+        const mine = await connect(database);
+        await runScript(script, executeOn(mine), { parameters: { schema: 'public' } });
+        // The run of another tenant: it holds the lock of its schema and is between two of its statements.
+        const tenant = await connect(database);
+        await tenant.query("create schema tenant_b; select pg_advisory_lock((1296648001::bigint << 32) | 'tenant_b'::regnamespace::oid::bigint)");
+        const said: string[] = [];
+
+        await runScript(script, executeOn(mine), { parameters: { schema: 'public' }, fingerprintFile, onNotice: notice => said.push(notice) });
+
+        expect(said.filter(line => /up to date|another session/.test(line))).toEqual([`The database is up to date: ${fingerprintOf(script)}.`]);
+        expect((await tenant.query("select count(*)::integer as locks from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()")).rows).toEqual([{ locks: 1 }]);
+        await Promise.all([mine, tenant].map(session => session.end()));
+    });
+});

@@ -34,7 +34,9 @@ export const TODO = {
     },
     value: {
         starts: 'Choose a value for the rows of',
-        text: (owner: string) => `Choose a value for the rows of ${owner} that exist`,
+        /** `unique`: a unique constraint or index that the column is part of, as `the unique constraint <name>`. Empty values are never equal, so it allowed rows that one value for all makes equal. */
+        text: (owner: string, column?: string, unique?: string) => `Choose a value for the rows of ${owner} that exist`
+            + (unique === undefined ? '' : `; ${column} is part of ${unique}, and rows that differ only in ${column} while it is empty get equal with one value for all, so choose values that differ, or remove such rows in a part before`),
     },
     type: {
         starts: 'Confirm the new type of',

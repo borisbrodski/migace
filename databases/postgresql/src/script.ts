@@ -691,10 +691,15 @@ const OWN_SESSION = `${HERE} and coalesce(current_setting('migace.lock_taken', t
  * The sessions in which the settings of a run can have stayed, as a text of their process numbers, for a statement that
  * finds itself in another session than the one of its run: those that hold a lock of a run in this database and do
  * nothing at this moment, and the session of the statement itself where it holds one. Nothing where there is none.
+ * Where the session knows the schema of its run, from the run or from the parameter of the caller, only a lock of that
+ * schema counts: the run of another schema of the same database, which does nothing between two of its statements,
+ * is none of this run. A session that strayed and knows no schema takes every lock, as it cannot tell.
  */
+const OWN_SCHEMA = "coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), ''))";
 const LEFT_BEHIND = `(select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
+            and (${OWN_SCHEMA} is null or l.objid = to_regnamespace(quote_ident(${OWN_SCHEMA})))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'))`;
 
 /** The words about the sessions in which the settings of a run stayed; `%s` stands for their process numbers. */

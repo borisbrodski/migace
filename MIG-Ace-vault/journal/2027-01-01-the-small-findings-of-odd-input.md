@@ -150,3 +150,20 @@ The first half, an index or a unique constraint of such a column, which the rena
 - **A view behind a file of `pg_dump`** ([finding](../test-findings/2027-01-02-view-beside-a-dump-can-be-written-neither-way.md)). Every dump empties the search path of its session with `select pg_catalog.set_config('search_path', '', false)`, and the files of `schema/` run in one session, so a view in a later file found no schema to be created in, while a view with `public.` is refused by the rule that an object names no schema. The reader of `schema/` leaves exactly that statement out (`EMPTIES_THE_PATH` in `migql/generators/postgresql/schema-folder.ts`): the dump names the schema of each of its own objects and reads the same without it. Any other statement about the search path stays as the author wrote it.
 
 Breaks: `tools/break-series/breaks/t14-a-key-that-comes-late-and-the-path-of-a-dump.json`.
+
+# A fill with one value under a unique rule, and a unique rule that comes in `finish`
+
+- **A column of a unique constraint gets mandatory** ([finding](../test-findings/2027-01-02-fill-with-one-value-under-a-unique-rule-is-proven-and-stops.md), "breaks an upgrade"). `mig make` writes the fill of the empty rows with a `todo` for its value, the author takes the new default, the proof passes, and a customer with two rows that differ only in this column while it is empty stops at the unique constraint. Empty values are never equal, so the schema of before allowed such rows, and no row of the proof has them. The `todo` of the fill names the unique constraint or the unique index now and says why one value for all is not enough (`uniqueRuleOf` in `cli/src/make/parts.ts`, `TODO.value`); the page *Generated snippets* says the same. Not built: the second idea of the tester, a pair of such rows in the proof, which would find the mistake also where the author wrote the fill by hand; and the question of an author at a terminal, who gives the value before any `todo` is written, says nothing of it yet. The finding stays `new` for those two.
+- **The new version needs the unique rule that comes in `finish`** ([finding](../test-findings/2027-01-02-new-version-needs-the-unique-rule-that-comes-in-finish.md)). The page *Zero downtime* says it below its table now, with the way of a team: the constraint in one release, the statement that needs it from the next. The note in the proof that the tester proposes is not built; the finding stays `new`.
+
+Breaks: `tools/break-series/breaks/t14-a-fill-under-a-unique-rule.json`.
+
+# A database that is up to date, beside the run of another schema
+
+[Finding](../test-findings/2027-01-02-up-to-date-database-stops-beside-another-run-and-blames-a-pooler.md), "breaks an upgrade": a runner that finds the fingerprint of its script in the database sends no statement of the script but the last ones, behind `-- @migace finally`, which give the parameters of the caller back. The block among them that looks for a session in which the settings of the run stayed found the run of another schema of the same database, which holds its lock and does nothing between two of its statements, and ended with `MA007`: it told the host to end that session and to look for a pooler.
+
+A lock counts as left behind only where it is the lock of the schema of this run now (`OWN_SCHEMA`, `LEFT_BEHIND` in `databases/postgresql/src/script.ts`). The session knows that schema from its run, or, where no statement of the script ran, from the parameter `schema` of the caller. A session that strayed and knows neither takes every lock of a run as before, because it cannot tell; so the stop for a real pooler is what it was, which the older plays of `migql/test/server/settings-of-a-run-on-server.test.ts` hold. The same expression stands in the check of every statement, so a run that finds itself in another session no longer names the run of another schema either.
+
+Not changed: a caller that gives no parameter `schema` and finds its database up to date still sees the run of another schema. The Java runner and the library always give it.
+
+Breaks: `tools/break-series/breaks/t14-up-to-date-beside-another-run.json`, on a server.

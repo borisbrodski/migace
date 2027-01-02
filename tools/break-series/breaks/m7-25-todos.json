@@ -4,8 +4,8 @@
     {
       "name": "todo: the text of a kind starts with other words than its kind says",
       "file": "cli/src/make/todos.ts",
-      "text": "text: (owner: string) => `Choose a value for the rows of ${owner} that exist`",
-      "replacement": "text: (owner: string) => `Give a value for the rows of ${owner} that exist`",
+      "text": "=> `Choose a value for the rows of ${owner} that exist`",
+      "replacement": "=> `Give a value for the rows of ${owner} that exist`",
       "command": "cd cli && npx vitest run test/make/todos.test.ts"
     },
     {
