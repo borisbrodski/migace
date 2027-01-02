@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 788737a
 spec: T10
 severity: rough
-status: new
+status: in a spec
 ---
 
 # A natural key becomes a surrogate: the sequence is created after the part that fills the key

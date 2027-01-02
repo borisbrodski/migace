@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 6c646d2a (product as of 9ff06c15)
 spec: T6, T9 (an idea of my own)
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # With `force row level security` a run sees no row, changes none, drops the old column and ends well: every value is gone

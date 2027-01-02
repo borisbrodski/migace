@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 136975e
 spec: M7.41-AC-03
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A fill factor of an index makes the proof red now, and the manual says that storage settings are not compared

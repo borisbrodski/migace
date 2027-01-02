@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: f46bae9 (product as of c6eb588)
 spec: T14 (a year with Keycloak), T3
 severity: disturbs a running application
-status: new
+status: in a spec
 ---
 
 # A unique constraint comes in `finish`, as the proof asks; until then each `insert … on conflict` of the new version fails, and the proof says that it works

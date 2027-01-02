@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 72067b70 (product as of b5db15b)
 spec: T9 (an idea of my own: rules as real tables have them)
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # One table with a check on its text, and `mig make --batch` writes no snippet for any table

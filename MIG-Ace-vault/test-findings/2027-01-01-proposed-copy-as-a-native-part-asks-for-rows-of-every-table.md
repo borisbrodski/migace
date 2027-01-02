@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: eab04e0
 spec: T14, Keycloak 26.4.7 to 26.8.4
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # The copy that a `todo` proposes as a native part makes the proof ask for rows of every table

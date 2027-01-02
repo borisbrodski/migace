@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 42bd9531 (product as of 270fec6e)
 spec: T10, beside a scenario of my own
 severity: rough
-status: new
+status: in a spec
 ---
 
 # `status` ends with 0 on three databases at which the run is refused, and with 1 on a fourth

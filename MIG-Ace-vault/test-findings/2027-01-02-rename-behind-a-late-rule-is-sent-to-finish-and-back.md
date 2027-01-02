@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 04c66bf (product as of 3a6c745)
 spec: T14 (a year with Keycloak), T10 (pairs)
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A rule came in `finish`, its column is renamed a release later: the proof says "add phase: finish" to the rename, and with it the build says "leave it out"

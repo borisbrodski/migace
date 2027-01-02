@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: eab04e0
 spec: T14, Keycloak 20.0.5
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A made-up row takes the constant default of a key or of a unique column, so the second row collides

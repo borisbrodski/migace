@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 92dd9a0
 spec: M7.40-AC-15, M7.39-AC-15
 severity: disturbs a running application
-status: new
+status: in a spec
 ---
 
 # A new sequence in a rolling upgrade: the form that `mig test` asks for lets the inserts of both versions collide, and the form that holds is refused

@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 752000f1 (product as of eb9c6269)
 spec: T9 (an idea of my own)
 severity: rough
-status: new
+status: in a spec
 ---
 
 # A computed column and the column that it is made of: `mig make` writes the removal in the wrong order, and a wider type without the computed one

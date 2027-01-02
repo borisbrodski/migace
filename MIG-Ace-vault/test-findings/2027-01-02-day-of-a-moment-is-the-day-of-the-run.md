@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 72067b70 (product as of b5db15b)
 spec: T10 (types), T9
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # A moment becomes a day: a shop in Berlin gets the day before, and neither `mig make` nor a build asks for the zone

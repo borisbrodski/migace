@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: ca5d9bf
 spec: T13
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # A snippet is closed without saving, and the error of the text that was thrown away stays in the list of problems

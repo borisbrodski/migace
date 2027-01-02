@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 34be1366 (with the correction 5b63899a)
 spec: T10, a retry with more around it
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # A trigger that a host switched off is on again when a release replaces it, without a word

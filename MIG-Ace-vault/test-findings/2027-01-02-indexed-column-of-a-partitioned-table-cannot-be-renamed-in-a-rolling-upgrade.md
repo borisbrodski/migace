@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 8a5d3ab (product as of c6eb588)
 spec: T3, T6, T14
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # In a rolling project a column of a partitioned table with an index cannot be renamed; with a foreign key the partitions keep a name of MIG-Ace

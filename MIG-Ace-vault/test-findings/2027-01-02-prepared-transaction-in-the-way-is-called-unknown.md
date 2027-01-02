@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 74f454c8 (product as of 9ff06c15)
 spec: T6 (locks), a scenario of my own
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # An upgrade waits without an end for a prepared transaction, and calls it "another session: unknown", or says nothing

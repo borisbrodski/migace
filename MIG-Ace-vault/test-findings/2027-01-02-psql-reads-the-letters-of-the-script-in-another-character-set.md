@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 57ed5861 (product as of 270fec6e)
 spec: T10, a scenario of my own (settings of the host)
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # With `psql` every letter beyond ASCII in the script arrives wrong where the session is not in UTF-8: "BÃ¼cher", code 0, and the check is content

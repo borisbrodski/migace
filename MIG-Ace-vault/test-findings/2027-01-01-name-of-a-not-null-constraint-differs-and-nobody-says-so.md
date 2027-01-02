@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: ac82f09
 spec: T7, T5
 severity: rough
-status: new
+status: in a spec
 ---
 
 # PostgreSQL 18 gives every `not null` a name; an upgraded database has another one than a new database, and the proof does not say so

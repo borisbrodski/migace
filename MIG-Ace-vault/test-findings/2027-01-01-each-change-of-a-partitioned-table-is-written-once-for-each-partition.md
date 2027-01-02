@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: ac82f09
 spec: M7.41-AC-01, T5
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A change of a partitioned table is written once more for each partition, and none of these snippets is proven as `mig make` writes it

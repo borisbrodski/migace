@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 946cc20b (product as of 270fec6e)
 spec: T10 (renames)
 severity: rough
-status: new
+status: in a spec
 ---
 
 # A `serial` column gets another name in a rolling upgrade: `mig make` also renames the sequence, and the proof refuses it in both phases

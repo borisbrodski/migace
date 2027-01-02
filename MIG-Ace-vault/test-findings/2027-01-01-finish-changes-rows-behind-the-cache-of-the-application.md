@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: d450c76 (product as of 417b7e4)
 spec: T14, Keycloak 26.4.7 to 26.8.4, step 4
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # Rows that `finish` copies are there, and the running application answers from its cache as if they were not

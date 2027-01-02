@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: c8b41bb (product as of 5031f46)
 spec: T10, two changes of one column in two releases
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A rolling upgrade over two releases runs the newer `start` before the older `finish`; no page tells it, and each message leads to the other red

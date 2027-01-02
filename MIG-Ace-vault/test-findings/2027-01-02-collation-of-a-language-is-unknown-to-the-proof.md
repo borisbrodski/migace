@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 7bdb998e (product as of 5bfc8dd)
 spec: T9 (an idea of my own), T14
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A column sorted in German or Swedish cannot be used: the proof does not know the collations of the languages

@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: ac82f09
 spec: T14, Spring PetClinic
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # Rows in `schema/` bring their keys, and the identity still stands at 1: a new installation refuses its first saves, `mig test` proves it, and `mig baseline` meets it and points elsewhere

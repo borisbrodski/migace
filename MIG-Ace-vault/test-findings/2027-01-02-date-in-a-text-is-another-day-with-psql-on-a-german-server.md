@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 62003012 (product as of 270fec6e)
 spec: T10, a scenario of my own (settings of the host)
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # One proven script, the same rows: on a server with a German or a British locale `psql` makes the second of January the first of February

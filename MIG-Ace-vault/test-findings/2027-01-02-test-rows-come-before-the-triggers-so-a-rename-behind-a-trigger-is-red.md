@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 9e1d2102
 spec: T10 (renames), met at a retry
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A column that a trigger names in its body gets another name: the snippet of `mig make` is red, because the proof inserts its test rows before it renews the trigger

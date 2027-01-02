@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 0ad5a5de (product as of 9ff06c15)
 spec: T10 (renames)
 severity: rough
-status: new
+status: in a spec
 ---
 
 # Two renames in one rolling upgrade get the same trigger name: `order_item.price` and `order.item_price`, and names in Cyrillic

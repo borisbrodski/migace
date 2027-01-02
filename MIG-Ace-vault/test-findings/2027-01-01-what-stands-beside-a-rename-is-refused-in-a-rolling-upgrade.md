@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 22c694d
 spec: T10, pairs of changes
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A rename and one more change at the same column, in a project with rolling upgrades: five snippets of `mig make` are refused, though each has a form that is proven

@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: e9a7e0e (product as of bcb7ebe)
 spec: T10 (an idea of my own), T14
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # A history trigger with `select old.*` writes into the wrong columns after an upgrade, and the proof says nothing

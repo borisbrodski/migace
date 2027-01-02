@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 22c694d
 spec: M7.40-AC-09, T10
 severity: disturbs a running application
-status: new
+status: in a spec
 ---
 
 # With two users the application cannot read the large objects that the upgrade wrote, and the upgrade cannot read those of the application

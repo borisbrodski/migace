@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: d450c76 (product as of 417b7e4)
 spec: T14, Keycloak 26.4.7 to 26.8.4, step 4; T10, key-embedded-id
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A key or a unique constraint that gets one column more has no way through a rolling upgrade, though it is safe

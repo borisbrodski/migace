@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: ec5bc8c0 (product as of 270fec6e)
 spec: T10, a scenario of my own (surroundings of the host)
 severity: breaks an upgrade
-status: new
+status: in a spec
 ---
 
 # The proof runs as a superuser: four things are proven that the user of an ordinary host may not do, and the host stops where neither version starts

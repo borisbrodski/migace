@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 6ae7842b (product as of 9ff06c15)
 spec: T10 (renames)
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # Where a trigger protects rows, `finish` of a rename names the wrong cause, and the way that it tells does not work

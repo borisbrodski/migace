@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 544097e (product as of b8e28a2)
 spec: T14, T5
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A table whose partitions the application makes cannot be changed with a proof: the proof asks for a row that no partition takes

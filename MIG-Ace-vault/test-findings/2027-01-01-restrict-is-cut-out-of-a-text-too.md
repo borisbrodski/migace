@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: eab04e0
 spec: T14, retry of 2027-01-01-schema-file-of-pg-dump-stops-at-restrict
 severity: rough
-status: new
+status: in a spec
 ---
 
 # The line `\restrict` is left out inside a text as well, and the value is another one, without a word

@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: d38c2620 (with the correction dc83d951)
 spec: T10, a retry with more around it
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # A proven rolling upgrade: `finish` takes a trigger away while the application writes, and what the trigger had to do for these writes is missing for good

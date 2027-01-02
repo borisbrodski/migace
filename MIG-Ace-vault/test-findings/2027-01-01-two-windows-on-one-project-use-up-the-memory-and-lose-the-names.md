@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: ca5d9bf
 spec: T13
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # Work in two windows on one project: a language server grows from 700 MB to over 2 GB and stops checking names until the editor is started again

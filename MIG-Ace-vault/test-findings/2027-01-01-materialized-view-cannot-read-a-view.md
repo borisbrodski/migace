@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 90394fb (product as of b8e28a2)
 spec: T14, tricky shapes around the materialized views of Mastodon
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A materialized view that reads a view cannot be installed, and no page says so

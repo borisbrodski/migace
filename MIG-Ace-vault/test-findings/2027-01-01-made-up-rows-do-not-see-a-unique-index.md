@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: cfd59a1 (product as of 417b7e4)
 spec: T14, Mastodon 3.5.19 to 4.2.29
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # The made-up rows of two releases are equal where a unique index stands in place of a unique constraint

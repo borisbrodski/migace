@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: cfd59a1 (product as of 417b7e4)
 spec: T14, Mastodon 4.0.15
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # `insert` with `rows` takes no `current_timestamp`, and the message sends to a form that does not exist there

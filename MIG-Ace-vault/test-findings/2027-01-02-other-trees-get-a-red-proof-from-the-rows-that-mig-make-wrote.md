@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: ca0d3a59 (with the correction 270fec6e)
 spec: T9, a retry with more around it
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # Four other forms of a tree: the snippet of `mig make` is red at its own test rows, and for an identity the message advises what PostgreSQL refuses

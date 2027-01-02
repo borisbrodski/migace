@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: acdd7ed (the same on 8cfdb90)
 spec: T14, T5
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A view with `select *` does not get the new column of its table, and `mig make` calls it a defect of its own

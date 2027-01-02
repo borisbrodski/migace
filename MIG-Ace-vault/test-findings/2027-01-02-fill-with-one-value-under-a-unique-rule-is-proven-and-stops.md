@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: f46bae9 (product as of c6eb588)
 spec: T14 (a year with Keycloak), T6
 severity: breaks an upgrade
-status: new
+status: in a spec
 ---
 
 # A column of a unique constraint gets mandatory: the fill that `mig make` writes is proven and makes rows equal at a customer

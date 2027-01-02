@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 63dc9b5 (product as of e51fd6d)
 spec: M7.41-AC-06, retry of 2027-01-01-options-of-an-identity-are-lost-and-proven
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # An identity whose sequence has a name of its own gets another name by the upgrade, and that is proven

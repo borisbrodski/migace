@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 1008808 (product as of 23f15b5)
 spec: T10 (renames), T3
 severity: loses or damages data
-status: new
+status: in a spec
 ---
 
 # Rows that arrive by replication between the phases of a rename lose the value, and `finish` says nothing

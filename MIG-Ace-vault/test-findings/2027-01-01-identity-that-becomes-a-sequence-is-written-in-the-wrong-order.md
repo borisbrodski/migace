@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: ac82f09
 spec: T5
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A key that was an identity and becomes a sequence: `mig make` writes the two parts in the order that PostgreSQL refuses

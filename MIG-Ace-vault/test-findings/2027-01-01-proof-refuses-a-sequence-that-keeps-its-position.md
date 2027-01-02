@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 8cfdb90
 spec: M7.40-AC-15, T10
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # The new check of sequences refuses three right changes, one of them as `mig make` writes it

@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: cfd59a1 (product as of 417b7e4)
 spec: T14, Mastodon 3.5.19
 severity: stops a developer
-status: new
+status: in a spec
 ---
 
 # A default that calls a function of the project stops the first `mig baseline`, and the way around is not told

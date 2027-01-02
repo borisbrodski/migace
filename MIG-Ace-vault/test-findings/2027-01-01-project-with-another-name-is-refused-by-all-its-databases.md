@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 8cfdb90
 spec: M7.40-AC-12, M7.38-AC-07
 severity: breaks an upgrade
-status: new
+status: in a spec
 ---
 
 # `name` in `migace.yaml` is changed, and the next release is refused by every database that the project has

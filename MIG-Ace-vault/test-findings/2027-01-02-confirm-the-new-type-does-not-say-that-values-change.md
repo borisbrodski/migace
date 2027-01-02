@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: e11cb490 (product as of 9ff06c15)
 spec: T10 (types)
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # "Confirm the new type" says the same whether nothing happens or every value changes, and the page advises to delete it "if every value converts"

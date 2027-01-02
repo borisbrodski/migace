@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: 788737a
 spec: T11, M7.40-AC-02 to AC-04
 severity: misleads
-status: new
+status: in a spec
 ---
 
 # Two columns go and one comes: only one of the two is asked about, and the other goes without a word

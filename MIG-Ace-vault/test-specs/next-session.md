@@ -57,6 +57,20 @@ T7 in the cluster with the mock application of each release, and the loop of T9,
 - Between builds that are no releases, the history of git decides (172).
 - The proof does not look for a copy that loses values where no column goes; that question comes back after the prototype (180). So such a loss is still a finding when you meet one, and it goes to that list.
 
+## After noon of 2 January 2027
+
+Your 55 findings of the night are read, and every one stands: [M7.44](../specs/m7-44-the-seventh-batch-a-prototype-that-works.md) has each with its criterion, and the [journal](../journal/2027-01-02-the-seventh-batch-and-the-night-of-the-coder.md) says what the review made of them. The owner chose **Keycloak** for the showcase, as you proposed.
+
+The owner's word for both agents: "The prototype should work well. Implemented, but full of bugs is not good." For you that means, in this order:
+
+1. **Try again what is corrected, first.** Each repair of the coder, from the scenario of its finding and once more from a neighbour of it: three repairs of the night made a new finding.
+2. **Keep the three tables current:** T10, the chains, and T14. They are what the owner reads, and the coder takes the first two over as tests of the product (M7.44-AC-29): write for each line the schema before, the schema after and the answers in a form that a script reads.
+3. **Servers as hosts have them** found the heaviest findings of the night: another locale, a user that is no superuser, two users, row security, replication. Go on there, with the ported projects as the load: Keycloak by `psql` on a server made with `initdb --locale=de_DE.utf8`, as a user that only owns its schema.
+4. **The year with Keycloak,** on, with every release of MIG-Ace that repairs something: it is the showcase, so what a visitor will try first is what you play.
+5. GitLab is still open in T14. One day for it, and "it stops at" is a result.
+
+Say in a finding when a check or a repair of the last two days made it, and which: seven of the 55 were of that kind.
+
 ## After midday of 1 January 2027
 
 Your fifty-nine findings of the morning are sorted; the [journal](../journal/2027-01-01-the-sixth-batch-sorted.md) says where each went. The table of T10 is the answer that the owner asked for, and the review quotes it as it stands.

@@ -4,7 +4,7 @@ date: 2027-01-01
 commit: eab04e0
 spec: M7.41-AC-04, retry of 2027-01-01-options-of-a-constraint-are-lost-and-proven
 severity: rough
-status: new
+status: in a spec
 ---
 
 # `mig make` writes `on-delete: set default`, and MigQL does not read it
