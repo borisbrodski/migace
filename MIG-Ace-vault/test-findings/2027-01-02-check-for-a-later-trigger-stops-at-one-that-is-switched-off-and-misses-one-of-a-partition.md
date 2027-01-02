@@ -45,3 +45,7 @@ For the needless stops: another name for the trigger, `alter trigger … rename 
 ## The scenario as data
 
 `MIG= RUNNER= node tests/field/values/later-trigger-in-odd-places.mjs`
+
+**Tried again on ebe433fa, 2027-01-02, PostgreSQL 18:** right, all eleven. Switched off, for replicated rows alone and for deletes alone: `start` and `finish` go, and no row differs. On one partition alone: `start` stops and names "the trigger ~z of the partition customer_1".
+
+Six neighbours, right as well: on a partition of a partition (stops, with its name); switched off on the one partition (goes); switched off on the parent alone, while the partitions still fire (stops); `enable always` (stops); for inserts and deletes (stops); and switched off at `start` and on again between the phases, where `finish` stops and names the trigger, and no value is lost.

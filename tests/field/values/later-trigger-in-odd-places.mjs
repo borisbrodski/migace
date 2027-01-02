@@ -9,8 +9,9 @@ const wanted = process.argv[2] ?? '';
 const server = new Server(Number(process.env.V ?? 18), `oddp-${process.pid}`);
 const plain = column => `create table customer (id bigint primary key, name varchar(40), ${column} varchar(60));\n`;
 const parts = column => `create table customer (id bigint not null, name varchar(40), ${column} varchar(60), primary key (id)) partition by range (id);\ncreate table customer_1 partition of customer for values from (0) to (1000);\ncreate table customer_rest partition of customer default;\n`;
-const fn = "create function small() returns trigger language plpgsql as $$ begin new.mail := lower(new.mail); return new; end $$;\ncreate function nothing() returns trigger language plpgsql as $$ begin return null; end $$;\n";
+const fn = "create function small() returns trigger language plpgsql as $$ begin new.mail := lower(new.mail); return new; end $$;\ncreate function small_or_gone() returns trigger language plpgsql as $$ begin if tg_op = 'DELETE' then return old; end if; new.mail := lower(new.mail); return new; end $$;\ncreate function nothing() returns trigger language plpgsql as $$ begin return null; end $$;\n";
 const before = (name, on, more = '') => `create trigger "${name}" before insert or update on ${on} for each row ${more}execute function small();\n`;
+const deep = column => `create table customer (id bigint not null, name varchar(40), ${column} varchar(60), primary key (id)) partition by range (id);\ncreate table customer_1 partition of customer for values from (0) to (1000) partition by range (id);\ncreate table customer_1a partition of customer_1 for values from (0) to (500);\ncreate table customer_rest partition of customer default;\n`;
 // changes: whether the trigger writes into the column at all. `harmless` ones should not stop a run.
 const stories = {
     'partitioned, on the parent, sorts later': { table: parts, host: fn + before('~z', 'customer') },
@@ -18,6 +19,12 @@ const stories = {
     'partitioned, on one partition alone, sorts before': { table: parts, host: fn + before('a', 'customer_1'), harmless: true },
     'partitioned, a new partition between the phases, with a trigger of its own': { table: parts, host: fn, between: `create table customer_2 partition of customer for values from (2000) to (3000);\n${before('~z', 'customer_2')}` },
     'partitioned, a new partition between the phases': { table: parts, host: 'select 1', between: 'create table customer_2 partition of customer for values from (2000) to (3000)', harmless: true },
+    'partitioned twice, on a partition of a partition': { table: deep, host: fn + before('~z', 'customer_1a') },
+    'partitioned, on one partition, and switched off there': { table: parts, host: `${fn}${before('~z', 'customer_1')}alter table customer_1 disable trigger "~z"`, harmless: true },
+    'partitioned, on the parent, switched off on the parent alone': { table: parts, host: `${fn}${before('~z', 'customer')}alter table only customer disable trigger "~z"` },
+    'switched off, and on again between the phases': { host: `${fn}${before('~z', 'customer')}alter table customer disable trigger "~z"`, between: 'alter table customer enable trigger "~z"' },
+    'enabled always': { host: `${fn}${before('~z', 'customer')}alter table customer enable always trigger "~z"` },
+    'for inserts and deletes': { host: `${fn}create trigger "~z" before insert or delete on customer for each row execute function small_or_gone()` },
     'switched off': { host: `${fn}${before('~z', 'customer')}alter table customer disable trigger "~z"`, harmless: true },
     'for replicated rows alone': { host: `${fn}${before('~z', 'customer')}alter table customer enable replica trigger "~z"`, harmless: true },
     'after the row': { host: `${fn}create trigger "~z" after insert or update on customer for each row execute function nothing()`, harmless: true },

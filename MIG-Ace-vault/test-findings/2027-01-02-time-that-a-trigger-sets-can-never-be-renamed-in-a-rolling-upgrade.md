@@ -46,3 +46,5 @@ None in a rolling upgrade that I know: the advice in the message, to read the co
 ## The scenario as data
 
 `MIG= RUNNER= node tests/field/values/proof-that-changes-its-mind.mjs`
+
+**Tried again on ebe433fa, 2027-01-02:** right. `now()` and `clock_timestamp()`, the trigger called `set_time` and `a_touch`: proven 3 of 3 each, and on the server 2020 and 2021 stay, in one run and in two phases. But a neighbour of it is a new finding: where the trigger changes a value and the team copies in `start` alone, [the loss is proven](2027-01-02-proof-no-longer-sees-a-loss-behind-a-trigger-that-changes-the-value.md).
