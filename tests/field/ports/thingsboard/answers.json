@@ -87,7 +87,37 @@
  "3.6.4+": [
   [
    "values-of-3-6",
-   "  - alarms-without-a-tenant:\n      doc: Removes alarms whose tenant is gone.\n      do: |\n        delete from alarm where tenant_id is not null and not exists (select 1 from tenant where tenant.id = alarm.tenant_id)\n\n  - alarm-types-fill:\n      doc: The types that there are.\n      native:\n        postgresql: |\n          insert into alarm_types (tenant_id, type) select distinct tenant_id, type from alarm on conflict do nothing\n\n  - tbel-as-js:\n      doc: The state of TBEL starts as that of JavaScript.\n      do: |\n        update api_usage_state set tbel_exec = js_exec where tbel_exec is null\n\n  - attribute-nodes:\n      doc: The rule nodes that save attributes get their two new settings.\n      native:\n        postgresql: |\n          update rule_node set configuration = (configuration::jsonb || jsonb_build_object('notifyDevice', coalesce(configuration::jsonb ->> 'notifyDevice', '') <> 'false', 'sendAttributesUpdatedNotification', coalesce(configuration::jsonb ->> 'sendAttributesUpdatedNotification', '') = 'true', 'updateAttributesOnlyOnValueChange', false))::varchar, configuration_version = 2 where type = 'org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode'\n\n"
+   "  - alarms-without-a-tenant:\n      doc: Removes alarms whose tenant is gone.\n      do: |\n        delete from alarm where tenant_id is not null and not exists (select 1 from tenant where tenant.id = alarm.tenant_id)\n\n  - alarm-types-fill:\n      doc: The types that there are.\n      native:\n        postgresql: |\n          insert into alarm_types (tenant_id, type) select distinct tenant_id, type from alarm where tenant_id is not null and type is not null on conflict do nothing\n\n  - tbel-as-js:\n      doc: The state of TBEL starts as that of JavaScript.\n      do: |\n        update api_usage_state set tbel_exec = js_exec where tbel_exec is null\n\n  - attribute-nodes:\n      doc: The rule nodes that save attributes get their two new settings.\n      native:\n        postgresql: |\n          update rule_node set configuration = (configuration::jsonb || jsonb_build_object('notifyDevice', coalesce(configuration::jsonb ->> 'notifyDevice', '') <> 'false', 'sendAttributesUpdatedNotification', coalesce(configuration::jsonb ->> 'sendAttributesUpdatedNotification', '') = 'true', 'updateAttributesOnlyOnValueChange', false))::varchar, configuration_version = 2 where type = 'org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode'\n\n"
+  ]
+ ],
+ "3.7?": [
+  [
+   "\\[[yY]/[nN]\\]",
+   "y"
+  ]
+ ],
+ "3.7": [
+  [
+   "^(  - attribute-kv-drop-attribute-kv-pkey:)$",
+   "  - attribute-keys-into-the-dictionary:\n      doc: Every key of an attribute gets its number.\n      native:\n        postgresql: |\n          insert into key_dictionary (key) select distinct attribute_key from attribute_kv on conflict do nothing\n\n  - attribute-key-as-its-number:\n      doc: The key gives way to its number, still as a text.\n      native:\n        postgresql: |\n          update attribute_kv set attribute_key = d.key_id::text from key_dictionary d where d.key = attribute_kv.attribute_key\n\n$1"
+  ],
+  [
+   "^      do: (alter table attribute_kv alter column attribute_type type \\w+)$",
+   "      native:\n        postgresql: $1 using case attribute_type when 'CLIENT_SCOPE' then 1 when 'SERVER_SCOPE' then 2 when 'SHARED_SCOPE' then 3 else 0 end"
+  ],
+  [
+   "^      do: (alter table attribute_kv alter column attribute_key type \\w+)$",
+   "      native:\n        postgresql: $1 using attribute_key::integer"
+  ],
+  [
+   "^(  - customer-add-customer-title-unq-key:)$",
+   "  - customer-public:\n      doc: The customer for what everybody may see.\n      native:\n        postgresql: |\n          update customer set is_public = case when title = 'Public' then true else false end\n\n  - customer-titles:\n      doc: Each further customer of one title gets a number behind it, or the key where that title is taken.\n      native:\n        postgresql: |\n          update customer c set title = case when exists (select 1 from customer o where o.tenant_id = c.tenant_id and o.title = c.title || ' ' || d.n) then c.title || '_' || c.id else c.title || ' ' || d.n end from (select id, row_number() over (partition by tenant_id, title order by created_time, id) as n from customer where tenant_id is not null and title is not null) d where d.id = c.id and d.n > 1\n\n$1"
+  ]
+ ],
+ "3.7+": [
+  [
+   "values-of-3-7",
+   "  - queues-into-queue-stats:\n      doc: The numbers of a queue hung at an asset whose name is queue_service.\n      native:\n        postgresql: |\n          insert into queue_stats (id, created_time, tenant_id, queue_name, service_id) select id, created_time, tenant_id, split_part(name, '_', 1), substring(name from position('_' in name) + 1) from asset where type = 'TbServiceQueue' and name like '%\\_%' and tenant_id is not null\n\n  - assets-of-queues-go:\n      doc: They are in queue_stats now.\n      do: |\n        delete from asset where type = 'TbServiceQueue'\n\n  - asset-profiles-of-queues-go:\n      doc: They have no asset any more.\n      do: |\n        delete from asset_profile where name = 'TbServiceQueue'\n\n  - executions-per-message:\n      doc: The limit was without a meaning at 0.\n      native:\n        postgresql: |\n          update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration,maxRuleNodeExecutionsPerMessage}', '1000') where profile_data -> 'configuration' is not null and coalesce(profile_data #>> '{configuration,maxRuleNodeExecutionsPerMessage}', '0') = '0'\n\n  - limits-of-a-gateway:\n      doc: A gateway starts with the limits of a device.\n      native:\n        postgresql: |\n          update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration}', jsonb_strip_nulls(jsonb_build_object('transportGatewayMsgRateLimit', profile_data #> '{configuration,transportDeviceMsgRateLimit}', 'transportGatewayDeviceMsgRateLimit', profile_data #> '{configuration,transportDeviceMsgRateLimit}', 'transportGatewayTelemetryMsgRateLimit', profile_data #> '{configuration,transportDeviceTelemetryMsgRateLimit}', 'transportGatewayDeviceTelemetryMsgRateLimit', profile_data #> '{configuration,transportDeviceTelemetryMsgRateLimit}', 'transportGatewayTelemetryDataPointsRateLimit', profile_data #> '{configuration,transportDeviceTelemetryDataPointsRateLimit}', 'transportGatewayDeviceTelemetryDataPointsRateLimit', profile_data #> '{configuration,transportDeviceTelemetryDataPointsRateLimit}')) || jsonb_strip_nulls(profile_data -> 'configuration')) where profile_data -> 'configuration' is not null\n\n"
   ]
  ],
  "baseline": [

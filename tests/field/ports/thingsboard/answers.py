@@ -34,9 +34,27 @@ before(V, 'widget-type-drop-column-alias', ('widget-type-fill-fqn', 'The full na
 before(V, 'widget-type-drop-column-bundle-alias', ('widget-type-into-bundles', 'A widget is in the bundle that it named.', "insert into widgets_bundle_widget (widgets_bundle_id, widget_type_id) select wb.id, wt.id from widget_type wt join widgets_bundle wb on wt.bundle_alias = wb.alias and wt.tenant_id = wb.tenant_id on conflict do nothing", True))
 snippet(V, 'values-of-3-6', [
     ('alarms-without-a-tenant', 'Removes alarms whose tenant is gone.', "delete from alarm where tenant_id is not null and not exists (select 1 from tenant where tenant.id = alarm.tenant_id)"),
-    ('alarm-types-fill', 'The types that there are.', "insert into alarm_types (tenant_id, type) select distinct tenant_id, type from alarm on conflict do nothing", True),
+    ('alarm-types-fill', 'The types that there are.', "insert into alarm_types (tenant_id, type) select distinct tenant_id, type from alarm where tenant_id is not null and type is not null on conflict do nothing", True),
     ('tbel-as-js', 'The state of TBEL starts as that of JavaScript.', "update api_usage_state set tbel_exec = js_exec where tbel_exec is null"),
     ('attribute-nodes', 'The rule nodes that save attributes get their two new settings.', "update rule_node set configuration = (configuration::jsonb || jsonb_build_object('notifyDevice', coalesce(configuration::jsonb ->> 'notifyDevice', '') <> 'false', 'sendAttributesUpdatedNotification', coalesce(configuration::jsonb ->> 'sendAttributesUpdatedNotification', '') = 'true', 'updateAttributesOnlyOnValueChange', false))::varchar, configuration_version = 2 where type = 'org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode'", True)])
+
+V = '3.7'
+say(V)
+before(V, 'attribute-kv-drop-attribute-kv-pkey',
+    ('attribute-keys-into-the-dictionary', 'Every key of an attribute gets its number.', "insert into key_dictionary (key) select distinct attribute_key from attribute_kv on conflict do nothing", True),
+    ('attribute-key-as-its-number', 'The key gives way to its number, still as a text.', "update attribute_kv set attribute_type = case attribute_type when 'CLIENT_SCOPE' then '1' when 'SERVER_SCOPE' then '2' when 'SHARED_SCOPE' then '3' else '0' end, attribute_key = d.key_id::text from key_dictionary d where d.key = attribute_kv.attribute_key", True))
+# Two views read the table, and only a part in MigQL takes them out of the way: so the numbers are written as texts first.
+using(V, 'attribute_kv', 'attribute_type', 'cast(attribute_type as integer)'); using(V, 'attribute_kv', 'attribute_key', 'cast(attribute_key as integer)')
+before(V, 'customer-add-customer-title-unq-key',
+    ('customer-public', 'The customer for what everybody may see.', "update customer set is_public = case when title = 'Public' then true else false end", True),
+    ('customer-titles', 'Each further customer of one title gets a number behind it, or the key where that title is taken.', "update customer c set title = case when exists (select 1 from customer o where o.tenant_id = c.tenant_id and o.title = c.title || ' ' || d.n) then c.title || '_' || c.id else c.title || ' ' || d.n end from (select id, row_number() over (partition by tenant_id, title order by created_time, id) as n from customer where tenant_id is not null and title is not null) d where d.id = c.id and d.n > 1", True))
+LIMITS = [(f'transportGateway{g}{k}RateLimit', f'transportDevice{k}RateLimit') for k in ('Msg', 'TelemetryMsg', 'TelemetryDataPoints') for g in ('', 'Device')]
+snippet(V, 'values-of-3-7', [
+    ('queues-into-queue-stats', 'The numbers of a queue hung at an asset whose name is queue_service.', "insert into queue_stats (id, created_time, tenant_id, queue_name, service_id) select id, created_time, tenant_id, split_part(name, '_', 1), substring(name from position('_' in name) + 1) from asset where type = 'TbServiceQueue' and name like '%\\_%' and tenant_id is not null", True),
+    ('assets-of-queues-go', 'They are in queue_stats now.', "delete from asset where type = 'TbServiceQueue'"),
+    ('asset-profiles-of-queues-go', 'They have no asset any more.', "delete from asset_profile where name = 'TbServiceQueue'"),
+    ('executions-per-message', 'The limit was without a meaning at 0.', "update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration,maxRuleNodeExecutionsPerMessage}', '1000') where profile_data -> 'configuration' is not null and coalesce(profile_data #>> '{configuration,maxRuleNodeExecutionsPerMessage}', '0') = '0'", True),
+    ('limits-of-a-gateway', 'A gateway starts with the limits of a device.', "update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration}', jsonb_strip_nulls(jsonb_build_object(" + ', '.join(f"'{g}', profile_data #> '{{configuration,{d}}}'" for g, d in LIMITS) + ")) || jsonb_strip_nulls(profile_data -> 'configuration')) where profile_data -> 'configuration' is not null", True)])
 
 # The rows that mig baseline makes up hold words where the application writes base64 and JSON; --rows does not replace them, so the file of the baseline is edited.
 ANSWERS['baseline'] = [["^(INSERT INTO public\\.resource VALUES .*)'data[a-z]*\\d*'", "$1'aGFsbG8='"], ["^(INSERT INTO public\\.user_settings VALUES .*)'settings[a-z]*\\d*'", "$1'{}'"]]
