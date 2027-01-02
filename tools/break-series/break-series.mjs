@@ -52,7 +52,7 @@ export const BREAKS = [
     ['an object that the script no longer has stays', "        v_views := array(select o.identity from ${t('object')} o where o.kind = 'view' and ('view ' || o.identity) <> all(p_script) order by o.identity);", "        v_views := array[]::text[];"],
     ['an object of an administrator is not listed', "        raise notice 'Left alone, not installed by MIG-Ace: %', v_unknown;", '        null;'],
     ['the views on a changed column stay', '                perform pg_temp.migace_clear_views(p_snippet, p_part, p_columns);', '                null;'],
-    ['the permissions of a view on a changed column are lost', "            insert into ${t('object')} (kind, identity, checksum, saved_grants) values ('view', v_view.relname, null, pg_temp.migace_grants(v_view.oid))", "            insert into ${t('object')} (kind, identity, checksum, saved_grants) values ('view', v_view.relname, null, null)"],
+    ['the permissions of a view on a changed column are lost', "nullif(concat_ws(E'\\\\n', pg_temp.migace_grants(v_view.oid), pg_temp.migace_owner('pg_class'::regclass, v_view.oid)), '')", "pg_temp.migace_owner('pg_class'::regclass, v_view.oid)"],
     ['a ledger of format 1 is not upgraded', '        if v_format < 2 then', '        if false then'],
     // M4.7
     ['expect-rows is not checked', '                if v_rows < p_min or v_rows > coalesce(p_max, v_rows) then', '                if false then'],

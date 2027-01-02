@@ -209,7 +209,7 @@ The fifth, of the middle size, a server for devices: v3.5.1 to v4.3.1.9, MIG-Ace
 |---|---|---|
 | 3.6.4 | 82 parts, 11 `todo`, ten of them for the default partitions | equal titles of customers; the kinds of alarm get their own table |
 | 3.7 | 14 parts | a word becomes a number in the key of a table; `ts_kv_dictionary` became `key_dictionary`, found with its constraint and its sequence |
-| 3.8.1 | 65 parts, 7 `todo` | three tables got another name, [written before `mig make`](2027-01-01-second-candidate-of-a-rename-is-dropped.md); one row of switches goes to each login |
+| 3.8.1 | 65 parts, 7 `todo` | three tables got another name, [written before `mig make`](2027-01-01-second-candidate-of-a-rename-is-dropped-without-a-question.md); one row of switches goes to each login |
 | 3.9.1 | 29 parts, 2 `todo` | one more name; an app of two systems becomes two apps and a bundle |
 | 4.0.2 | 27 parts, 1 `todo` | a switch becomes JSON |
 | 4.1 | 2 parts | limits that say the same twice |
