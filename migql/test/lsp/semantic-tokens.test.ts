@@ -67,6 +67,31 @@ describe('The colours of the names that are checked', () => {
         expect(together.map(each => [...each.data])).toEqual([alone, alone, alone]);
     });
 
+    test('the colours of a range and the change against an earlier answer wait their turn too, and each is what it is alone', async () => {
+        const document = await parse(lines('migration: 20260302-0900-y', 'parts:', '  - first:', '      do: update orders set note = 1', '  - second:', '      native:',
+            '        postgresql: update orders set note = null'));
+        const uri = document.uri.toString();
+        const part = (line: number) => ({ start: { line, character: 2 }, end: { line: line + 2, character: 200 } });
+        services.migql.lsp.NamesOfParts.set(uri, { parts: [part(2), part(4)], before: [BEFORE, BEFORE], after: [BEFORE, BEFORE] });
+        const provider = services.migql.lsp.SemanticTokenProvider!;
+        const range = { start: { line: 0, character: 0 }, end: { line: 4, character: 0 } };
+        const whole = await provider.semanticHighlight(document, { textDocument: { uri } });
+        const alone = [...(await provider.semanticHighlightRange(document, { textDocument: { uri }, range })).data];
+
+        const [first, inRange, change] = await Promise.all([
+            provider.semanticHighlight(document, { textDocument: { uri } }),
+            provider.semanticHighlightRange(document, { textDocument: { uri }, range }),
+            provider.semanticHighlightDelta(document, { textDocument: { uri }, previousResultId: whole.resultId! }),
+        ]);
+
+        expect([...first.data]).toEqual([...whole.data]);
+        expect(alone.length).toBeGreaterThan(0);
+        expect(alone.length).toBeLessThan(whole.data.length);
+        expect([...inRange.data]).toEqual(alone);
+        // Nothing changed since the answer that it is held against.
+        expect('edits' in change ? change.edits.flatMap(edit => edit.data ?? []) : [...change.data]).toEqual('edits' in change ? [] : [...whole.data]);
+    });
+
     test('a part that the run did not reach has no colours, though completion still offers the names that were known before', async () => {
         const document = await parse(lines('migration: 20260302-0900-y', 'parts:', '  - first:', '      do: update orders set nte = 1', '  - second:', '      do: update orders set note = null'));
         const uri = document.uri.toString();

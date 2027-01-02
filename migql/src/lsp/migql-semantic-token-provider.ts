@@ -7,6 +7,8 @@ import type { NamesOfParts } from './names-of-parts.js';
 import { nativeColours } from './native-colours.js';
 import { tablesAround } from './tables-around.js';
 
+const SETTLED = () => undefined;
+
 /**
  * The colours of the names that are checked: a table or a column that exists when a run reaches its part, or behind
  * the part, as somebody has worked it out for the file. So an author sees in the text itself how far the support is:
@@ -33,7 +35,8 @@ export class MigqlSemanticTokenProvider extends AbstractSemanticTokenProvider {
 
     private inTurn<T>(answer: () => Promise<T>): Promise<T> {
         const next = this.last.then(answer, answer);
-        this.last = next.catch(() => undefined);
+        // The next answer waits for this one, whether it was given or failed.
+        this.last = next.then(SETTLED, SETTLED);
         return next;
     }
 
