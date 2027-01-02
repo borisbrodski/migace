@@ -51,3 +51,14 @@ Each time that a statement fails in a walk and names a table into which the proo
 `MIG= RUNNER= node tests/field/make/it-is-about-a-test-row.mjs`: three mistakes, each in both kinds of project, and what a server with ordinary rows says to each.
 
 **Played again on 1e43668, 2027-01-02 (product as of 78c639a):** it reaches further now. The sentence comes in a project without rolling upgrades too, where it was not before: below `column "rack" does not exist`, a typing mistake, and below a cast that stops at a real `A-12` as at the made-up value. For a unique rule the new words name both ways out, which is the form that the other errors need as well.
+
+**Met again on 1e43668, 2027-01-02,** with a check that the older version may break (`tests/field/ground/releases2.sh`, release 1.4.0). Here the two explanations of one failure say the opposite of each other, four lines apart:
+
+```text
+ERROR: check constraint "ck_order_item_price" of relation "order_item" is violated by some row
+This proof wrote test rows into order_item, and the statement failed at a row of them: it is about a test row, not about the rows of an installation.
+…
+The release 1.3.0 allows that, and the check ck_order_item_price refuses it. Such rows are there at an installation when the phase finish begins.
+```
+
+The second is right, and it names the repair. Where it is there, the first has to go.
