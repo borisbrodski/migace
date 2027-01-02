@@ -63,3 +63,5 @@ The constructs of a rolling upgrade do not ask whether the table is partitioned.
 ## The scenario as data
 
 `MIG= node tests/field/make/partitioned-rename.mjs`, with `WAYS=1` only the ways round; `partitioned-foreign-key.mjs` for the servers.
+
+**Played again on 1e43668, 2027-01-02:** the foreign key is right: the partitions carry its name after `finish`, in the proof and on PostgreSQL 16 on a partition that only the server has. The index and the unique constraint are as before.

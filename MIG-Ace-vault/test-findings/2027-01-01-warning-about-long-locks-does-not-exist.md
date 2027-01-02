@@ -59,3 +59,15 @@ An `update … batch` has the same result without the lock, so a refusal, or a h
 ## The scenario as data
 
 `node tests/field/manual/pages.mjs '^locks'` with `MIG`, and `tests/field/values/same-type.sh` with `MIG` and `RUNNER`.
+
+**Played again on 1e43668, 2027-01-02, with `add column`** (`tests/field/make/stored-column-writes-the-table.mjs`). Nobody expects it of this statement, and *Zero downtime* has it in its table with "yes". A rolling project, `start` on PostgreSQL 18 with a million small books, and one reader of one row:
+
+| New column | The table | The reader waited at most |
+|---|---|---|
+| plain; with a constant default; `generated always as (…) virtual` | stays | 0.15 s |
+| `generated always as (…) stored` | written again | 2.3 s |
+| `default gen_random_uuid()` | written again | 3.1 s |
+| `default clock_timestamp()` | written again | 2.6 s |
+| `generated always as identity` | written again | 2.6 s |
+
+All seven are proven, and no build says a word. All of them come from `mig make` as they are. For the two defaults there is a way without the lock: the column without a default, the default, `update … batch`. An identity has none in one step, and for a computed column `virtual` is one, from PostgreSQL 18 on.

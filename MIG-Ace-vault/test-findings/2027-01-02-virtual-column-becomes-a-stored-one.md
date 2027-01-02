@@ -44,3 +44,5 @@ The model reads the expression, and not `pg_attribute.attgenerated`, which is `s
 ## The scenario as data
 
 `MIG= RUNNER= POSTGRESQL=18 node tests/field/make/older-postgresql.mjs 'computed when'`
+
+**Tried again on 1e43668, 2027-01-02:** right. `virtual`, and no word behind it, stays virtual, in a new column and in a new table, with and without rolling upgrades; `stored` stays stored. From one to the other `mig make` writes a `todo` that says what PostgreSQL cannot do.

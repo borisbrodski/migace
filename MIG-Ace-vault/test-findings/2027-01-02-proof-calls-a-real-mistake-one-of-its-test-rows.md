@@ -49,3 +49,5 @@ Each time that a statement fails in a walk and names a table into which the proo
 ## The scenario as data
 
 `MIG= RUNNER= node tests/field/make/it-is-about-a-test-row.mjs`: three mistakes, each in both kinds of project, and what a server with ordinary rows says to each.
+
+**Played again on 1e43668, 2027-01-02 (product as of 78c639a):** it reaches further now. The sentence comes in a project without rolling upgrades too, where it was not before: below `column "rack" does not exist`, a typing mistake, and below a cast that stops at a real `A-12` as at the made-up value. For a unique rule the new words name both ways out, which is the form that the other errors need as well.
