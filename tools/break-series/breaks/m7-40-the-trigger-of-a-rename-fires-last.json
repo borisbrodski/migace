@@ -1,0 +1,47 @@
+{
+    "command": "cd databases/postgresql && npx vitest run test/reader.test.ts && cd ../../migql && npx vitest run test/script/rename-in-phases.test.ts test/plan/ha-columns.test.ts",
+    "breaks": [
+        {
+            "name": "the trigger of a rename has the name of its function and fires before set_…",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "    return `~${sync}`;",
+            "replacement": "    return sync;"
+        },
+        {
+            "name": "start does not look for a trigger that fires later",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "            ...firesLast(what, relation, trigger, syncTrigger(`${prefix}sync_`), 'v_excluded'),\n",
+            "replacement": ""
+        },
+        {
+            "name": "finish does not look again",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "                ...firesLast(what, relation, trigger, syncTrigger(`${prefix}sync_`), 'v_name'),\n",
+            "replacement": ""
+        },
+        {
+            "name": "the trigger of another rename of the table counts as one of the application",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "        `        and left(g.tgname::text, ${own.length}) <> ${text(own)}`,\n",
+            "replacement": ""
+        },
+        {
+            "name": "a trigger for statements counts",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "(g.tgtype & 3) = 3`,",
+            "replacement": "true`,"
+        },
+        {
+            "name": "finish leaves the trigger of an older start",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "                `    drop trigger if exists ${name(sync)} on ${name(table)};`,\n",
+            "replacement": ""
+        },
+        {
+            "name": "the reader takes the trigger of a rename for one of the application",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "text(row.name).replace(/^~/, '').startsWith(this.ledgerPrefix)",
+            "replacement": "text(row.name).startsWith(this.ledgerPrefix)"
+        }
+    ]
+}

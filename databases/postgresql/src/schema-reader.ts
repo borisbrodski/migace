@@ -84,7 +84,8 @@ export class PostgresqlSchemaReader implements SchemaReader {
         const indexes = (await inSchema(catalog.INDEXES)).filter(ofApplication);
         // A trigger of MIG-Ace keeps the two columns of a rename the same between the phases of a rolling upgrade. It and
         // its function carry the prefix of the ledger and are no part of the schema; the pair of columns is.
-        const ofMigAce = (row: Row) => text(row.name).startsWith(this.ledgerPrefix);
+        // The trigger has a sign before the prefix, with which its name sorts behind those of the application: it fires last.
+        const ofMigAce = (row: Row) => text(row.name).replace(/^~/, '').startsWith(this.ledgerPrefix);
         const allTriggers = (await inSchema(catalog.TRIGGERS)).filter(ofApplication);
         const triggers = allTriggers.filter(row => !ofMigAce(row));
         const synced = allTriggers.filter(ofMigAce).map(row => ({ table: text(row.table), arguments: row.arguments ? list(row.arguments) : [] }))

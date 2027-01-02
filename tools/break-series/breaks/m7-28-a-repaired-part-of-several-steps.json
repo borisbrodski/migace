@@ -151,7 +151,7 @@
         {
             "name": "undo: the trigger of a rename stays",
             "file": "migql/generators/postgresql/rename-in-phases.ts",
-            "text": "            undo: `drop trigger if exists ${name(sync)} on ${name(table)}`,\n",
+            "text": "            undo: `drop trigger if exists ${name(trigger)} on ${name(table)}`,\n",
             "replacement": "",
             "command": "cd migql && npx vitest run test/generator/postgresql.test.ts test/plan/ha-columns.test.ts test/script/behaviour.test.ts test/script/rename-in-phases.test.ts"
         },

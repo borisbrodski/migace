@@ -221,7 +221,7 @@ describe('column-rename in a project with rolling upgrades', () => {
         expect(steps.map(step => `${step.phase ?? 'start'}${step.outsideTransaction ? ', outside a transaction' : ''}: ${firstOf(step.sql)}`)).toEqual([
             "start: execute format('alter table %s add column %I %s%s', 'custome",
             'start: create function mig_sync_customer_mail() returns trigger lan',
-            'start: create trigger mig_sync_customer_mail before insert or updat',
+            'start: create trigger "~mig_sync_customer_mail" before insert or up',
             "start: execute format('alter table %s add constraint %I foreign key",
             'start, outside a transaction: update customer set email = mail where row(email)::record *<',
             "start: execute format('alter table %s validate constraint %I', 'cus",
@@ -275,7 +275,7 @@ describe('column-rename in a project with rolling upgrades', () => {
         const steps = await described({ ha: true });
 
         expect(steps.slice(0, 3).map(step => step.undo)).toEqual([
-            'alter table customer drop column if exists email', 'drop function if exists mig_sync_customer_mail()', 'drop trigger if exists mig_sync_customer_mail on customer',
+            'alter table customer drop column if exists email', 'drop function if exists mig_sync_customer_mail()', 'drop trigger if exists "~mig_sync_customer_mail" on customer',
         ]);
     });
 
@@ -445,7 +445,7 @@ describe('column-rename in a project with rolling upgrades', () => {
     test('names the trigger and its function with the prefix of the ledger, and gives the trigger the two columns', async () => {
         const steps = await stepsOf({ ha: true, ledgerPrefix: 'shop_' });
 
-        expect(steps[2].sql).toBe("create trigger shop_sync_customer_mail before insert or update on customer for each row execute function shop_sync_customer_mail('mail', 'email')");
+        expect(steps[2].sql).toBe("create trigger \"~shop_sync_customer_mail\" before insert or update on customer for each row execute function shop_sync_customer_mail('mail', 'email')");
         expect(steps[1].sql).toContain('create function shop_sync_customer_mail() returns trigger');
     });
 
@@ -475,17 +475,18 @@ describe('column-rename in a project with rolling upgrades', () => {
 
         const [one, two] = [await nameOf('first_column'), await nameOf('second_column')];
 
-        expect(one).toMatch(/^mig_sync_a_table_of_the_shop_with_a_name_that_\w*_[0-9a-f]{8}$/);
-        expect(one).toHaveLength(56);
+        // The sign before it lets the trigger fire last; the name of its function is the same without the sign.
+        expect(one).toMatch(/^"~mig_sync_a_table_of_the_shop_with_a_name_that_\w*_[0-9a-f]{8}"$/);
+        expect(one).toHaveLength(56 + 3);
         expect(two).not.toBe(one);
         // The names that are made from it stay below the 63 characters of PostgreSQL too.
-        expect(`${one}_set`.length).toBeLessThanOrEqual(63);
+        expect(`${one.slice(2, -1)}_set`.length).toBeLessThanOrEqual(63);
     });
 
     test('quotes names that need it, in the statements and in what it asks the catalog', async () => {
         const steps = (await partOf(['column-rename: { table: "Order", from: "Mail", to: "E mail" }'], { ha: true }) as { steps: Array<{ sql: string }> }).steps;
 
-        expect(steps[2].sql).toBe(`create trigger "mig_sync_Order_Mail" before insert or update on "Order" for each row execute function "mig_sync_Order_Mail"('Mail', 'E mail')`);
+        expect(steps[2].sql).toBe(`create trigger "~mig_sync_Order_Mail" before insert or update on "Order" for each row execute function "mig_sync_Order_Mail"('Mail', 'E mail')`);
         expect(steps[0].sql).toContain(`where a.attrelid = '"Order"'::regclass and a.attname = 'Mail'`);
         expect(steps[4].sql).toContain('update "Order" set "E mail" = "Mail"');
     });

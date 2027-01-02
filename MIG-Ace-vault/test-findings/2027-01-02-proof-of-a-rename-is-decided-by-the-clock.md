@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: a5dc7ec5 (product as of 9ff06c15)
 spec: T10 (renames)
 severity: breaks an upgrade
-status: new
+status: corrected
 ---
 
 # The same project is proven five times of six, and its release stops on every server: the clock decides, and the old times are gone

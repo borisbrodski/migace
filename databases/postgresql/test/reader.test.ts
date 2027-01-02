@@ -243,6 +243,16 @@ describe('Reading a table whose column a rolling upgrade renames', () => {
         expect(await modelOf('create table customer (id bigint primary key, mail text)')).not.toHaveProperty('synced');
     });
 
+    // M7.40-AC-16: the trigger has a sign before the prefix, with which it fires behind the triggers of the application.
+    test('knows the trigger of MIG-Ace under the name that sorts last, as under the name of before', async () => {
+        const last = BETWEEN.map(statement => statement.replace('create trigger mig_sync_customer_mail ', 'create trigger "~mig_sync_customer_mail" '));
+
+        const model = await modelOf(...last);
+
+        expect(model.tables[0].triggers.map(trigger => trigger.name)).toEqual(['customer_audit']);
+        expect(model.synced).toEqual([{ table: 'customer', from: 'mail', to: 'email' }]);
+    });
+
     // Found by the tester on 1 January 2027: the catalog keeps the names with a zero byte behind each, and the letter p is
     // the byte 70. Who looks for 00 in the digits finds it one digit too early in "…7000", and the rest cannot be read.
     test.each([['zip', 'postal_code'], ['shop', 'step'], ['line10', 'voilà'], ['p', '0'], ['a0', 'àp']])('reads the two names whatever their last byte is: %s and %s', async (from, to) => {

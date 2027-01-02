@@ -70,7 +70,7 @@ describe('The rename of a column in the phase start', () => {
 
         await run(await upgrade(), phase('start'));
 
-        expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'trigger mig_sync_shop_customer_mail']);
+        expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'trigger ~mig_sync_shop_customer_mail']);
     });
 
     // M7.21-AC-11
@@ -107,7 +107,7 @@ describe('The rename of a column in the phase start', () => {
         expect(steps).toEqual([
             'do $migace$ …',
             'create function mig_sync_shop_customer_mail() returns trigger language plpgsql as $migace_sync$ …',
-            "create trigger mig_sync_shop_customer_mail before insert or update on shop_customer for each row execute function mig_sync_shop_customer_mail('mail', 'email')",
+            "create trigger \"~mig_sync_shop_customer_mail\" before insert or update on shop_customer for each row execute function mig_sync_shop_customer_mail('mail', 'email')",
             // The names of the list that the old column has, kept for the phase finish.
             'do $migace$ …',
             'create index concurrently if not exists mig_n_… on shop_customer (email desc, note)',
@@ -145,6 +145,68 @@ describe('The rename of a column in the phase start', () => {
             { id: 1002, mail: 'new@example.org', email: 'new@example.org' },
         ]);
         expect(await differing()).toBe(0);
+    });
+
+    // M7.40-AC-16: PostgreSQL fires the before triggers of a row in the order of their names, and the trigger of MIG-Ace came
+    // before set_…, trg_… and update_…: it carried a value over, and then the trigger of the application changed one of the two.
+    test('its trigger fires behind the triggers of the application, whatever their names are: what such a trigger makes of a row is in both columns', async () => {
+        const LOWER = ["create function lower_mail() returns trigger language plpgsql as $$ begin new.mail := lower(new.mail); return new; end $$",
+            'create trigger set_lower_mail before insert or update on shop_customer for each row execute function lower_mail()'];
+        await finishedBefore(...TABLES, ...LOWER);
+        await run(await upgrade(), phase('start'));
+
+        await exec("update shop_customer set mail = 'LOUD@EXAMPLE.ORG' where id = 1");
+        await exec("insert into shop_customer (id, mail) values (1001, 'NEW@EXAMPLE.ORG')");
+
+        expect(await rows('select id, mail, email from shop_customer where id in (1, 1001) order by id')).toEqual([
+            { id: 1, mail: 'loud@example.org', email: 'loud@example.org' }, { id: 1001, mail: 'new@example.org', email: 'new@example.org' }]);
+        expect(await differing()).toBe(0);
+        // The order in which PostgreSQL fires them is that of their names as bytes.
+        expect((await rows(`select tgname::text as name from pg_trigger where tgrelid = 'shop_customer'::regclass and not tgisinternal order by tgname collate "C"`)).map(row => row.name).at(-1))
+            .toBe('~mig_sync_shop_customer_mail');
+    });
+
+    test('stops before it changes anything where a trigger of the application would still fire later, and names it', async () => {
+        await finishedBefore(...TABLES, "create function noted() returns trigger language plpgsql as $$ begin return new; end $$",
+            'create trigger "~~last" before update on shop_customer for each row execute function noted()');
+
+        const { error } = await runFailing(await upgrade(), phase('start'));
+
+        expect(error.replace(/^.*?: column-rename/, 'column-rename')).toBe('column-rename shop_customer.mail to email: the trigger ~~last of the table fires behind the trigger with which the rename keeps its two columns the same, '
+            + 'because PostgreSQL fires the triggers of a row in the order of their names. What it writes into one of the two columns would not reach the other. Give it a name that sorts before ~mig_sync_shop_customer_mail.');
+        expect(await columns()).not.toContain("email not null default 'none'::character varying");
+    });
+
+    test('the phase finish looks again: a trigger that came to the table between the phases and fires later stops it before the old column goes', async () => {
+        await finishedBefore();
+        await run(await upgrade(), phase('start'));
+        await exec("create function noted() returns trigger language plpgsql as $$ begin return new; end $$");
+        await exec('create trigger "~~late" before update on shop_customer for each row execute function noted()');
+
+        const { error } = await runFailing(await upgrade(), phase('finish'));
+
+        expect(error).toContain('the trigger ~~late of the table fires behind the trigger with which the rename keeps its two columns the same');
+        expect(await columns()).toContain("mail not null default 'none'::character varying");
+    });
+
+    test('a trigger that fires for a statement, or after the row is written, changes no column and stops nothing, whatever its name is', async () => {
+        await finishedBefore(...TABLES, "create function noted() returns trigger language plpgsql as $$ begin return null; end $$",
+            'create trigger "~~statement" before update on shop_customer for each statement execute function noted()',
+            'create trigger "~~after" after update on shop_customer for each row execute function noted()');
+
+        await run(await upgrade(), phase('start'));
+
+        expect((await columns()).filter(column => column.startsWith('email'))).toHaveLength(1);
+    });
+
+    test('the phase finish takes the trigger away also under the name that a start of an older build gave it, without the sign', async () => {
+        await finishedBefore();
+        await run(await upgrade(), phase('start'));
+        await exec('alter trigger "~mig_sync_shop_customer_mail" on shop_customer rename to mig_sync_shop_customer_mail');
+
+        await run(await upgrade(), phase('finish'));
+
+        expect(await ownObjects()).toEqual([]);
     });
 
     test('can be run again: a second start finds nothing to do', async () => {
@@ -195,7 +257,7 @@ describe('A rename whose phase start stops at a step', () => {
         const notices = await run(await upgrade(CHECKED), phase('start'));
 
         expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
-        expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'trigger mig_sync_shop_customer_mail']);
+        expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'trigger ~mig_sync_shop_customer_mail']);
         expect(await differing()).toBe(0);
         expect((await run(await upgrade(CHECKED), phase('finish'))).filter(notice => /FAILED/.test(notice))).toEqual([]);
         expect(await columns()).toEqual(['id not null', 'note', 'r', "email not null default 'none'::character varying"]);
@@ -210,7 +272,7 @@ describe('A rename whose phase start stops at a step', () => {
 
         expect(notices.filter(notice => /taken away/.test(notice))).toEqual([expect.stringMatching(
             /^20260302-0900-a, part rename: what its steps before had made could not be taken away \(cannot drop column email of table shop_customer because other objects depend on it\)\. It stays, and the part goes on at this step when it runs again\.$/)]);
-        expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'trigger mig_sync_shop_customer_mail']);
+        expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'trigger ~mig_sync_shop_customer_mail']);
         expect(await rows("select event from mig_log where event in ('undone', 'not undone')")).toEqual([{ event: 'not undone' }]);
 
         await exec("update shop_customer set mail = 'customer7@example.org' where id = 7");
@@ -232,7 +294,7 @@ describe('A rename whose phase start stops at a step', () => {
         const { notices } = await runFailing(await upgrade(), phase('finish'));
 
         expect(notices.filter(notice => /taken away again/.test(notice))).toEqual([]);
-        expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'function note_it', 'trigger mig_sync_shop_customer_mail', 'trigger watches_mail']);
+        expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'function note_it', 'trigger watches_mail', 'trigger ~mig_sync_shop_customer_mail']);
         expect(await rows('select mail, email from shop_customer where id = 1002')).toEqual([{ mail: 'new@example.org', email: 'new@example.org' }]);
         expect(await rows("select count(*)::integer as n from mig_log where event = 'undone'")).toEqual([{ n: 0 }]);
     });
@@ -302,7 +364,8 @@ describe('The rename of a column in the phase finish', () => {
 
         expect(error.replace(/^.*?: column-rename/, 'column-rename')).toBe('column-rename shop_customer.mail to email: in 3 rows of the table the columns mail and email differ. '
             + 'Something wrote between the phases without the trigger that keeps them the same, as replication does and a load with the triggers off. '
-            + 'The old column stays, and nothing was changed: which of the two values is the right one, only you know. Make them the same in those rows and run the phase finish again.');
+            + 'The old column stays, and this step changed nothing: which of the two values is the right one, only you know. '
+            + 'Make them the same in those rows, with the triggers of the table off where one of them writes such a column again, and run the phase finish again.');
         expect(await columns()).toContain("mail not null default 'none'::character varying");
         expect(await ownObjects()).not.toEqual([]);
 
@@ -871,7 +934,7 @@ describe('A rename that was repaired after it stopped half-way', () => {
         // The check of the description does not hold for the rows: the rename stops at its copy, with the new column, the trigger and the check in place.
         const { error } = await runFailing(leavingWhatItMade(await upgrade(withCheck("email like '%@example.com'"))), phase('start'));
         expect(error).toContain('check constraint');
-        expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'trigger mig_sync_shop_customer_mail']);
+        expect(await ownObjects()).toEqual(['function mig_sync_shop_customer_mail', 'trigger ~mig_sync_shop_customer_mail']);
 
         // The upgrade failed, so its repair runs with the application stopped: all of it in one run.
         const notices = await run(await upgrade(withCheck("email like '%@example.org'")), { schema: schema() });

@@ -211,3 +211,18 @@ Test: `cli/test/sequence-behind-the-rows.slow.test.ts`, with the built command. 
 [Finding](../test-findings/2027-01-01-proof-refuses-a-sequence-that-keeps-its-position.md), a few hours after the check was pushed. One sequence for two tables became one for each, `mig make` renamed the old one, and the proof took the renamed sequence for a new one: it asked which names the database had before. It asks now what the sequences are, by their number in the catalog, which a rename keeps (`BeforeTheUpgrade.sequences` in `cli/src/sequence-behind-the-rows.ts`). A test plays the rename with the built command.
 
 The two other cases, a new sequence that starts at a chosen number and a sequence named after its table that numbers another column, come from measuring with the made-up keys of a proof. They are question 197, with three ways.
+
+## AC-16: the trigger of a rename fires last
+
+Built on 2 January 2027, after the tester's [finding](../test-findings/2027-01-02-proof-of-a-rename-is-decided-by-the-clock.md) showed what the look of the phase `finish` for rows that differ, built the same day, does to a project with a trigger of the application on the renamed column: the upgrade stops on every server, and the proof in memory passes five times of six, because its clock has whole milliseconds and the two times of a row are mostly equal there. The criterion had been in the order since 1 January and I had overlooked it.
+
+- **The name.** The trigger is called `~<prefix>sync_<table>_<column>`: the name of its function behind a tilde (`syncTrigger` in `migql/generators/postgresql/rename-in-phases.ts`). PostgreSQL fires the `before` triggers of a row in the order of their names as bytes, and the tilde stands behind every letter and digit, so the trigger sees the row as `set_…`, `trg_…` and `update_…` leave it. The function keeps its name. The reader knows the trigger under both names (`ofMigAce` in `schema-reader.ts`).
+- **The look at `start`.** The first step of the rename asks the catalog for a `before` trigger for rows of the table whose name sorts still later, and stops before it changes anything, with that name and what to do. A trigger for a statement and a trigger that fires after the row is written change no column and count for nothing. The trigger of another rename of the same table is one of MIG-Ace and is left out.
+- **The look at `finish`.** The same look again, before the old column goes, for a trigger that came to the table between the phases.
+- **A rename that an older build started** has its trigger under the name without the sign. The phase `finish` drops the trigger under both names.
+
+The message of the rows that differ says "this step changed nothing" now, since the copy of the phase `start` did change rows, and names the triggers of the table for the repair.
+
+Not built: a dry run and `status` do not make the look; the criterion asks for it. And the proof in memory still has a clock of whole milliseconds, so two times of one statement can be equal there that never are on a server; with this criterion the rename no longer depends on it.
+
+Tests: `migql/test/script/rename-in-phases.test.ts`, `migql/test/plan/ha-columns.test.ts`, `databases/postgresql/test/reader.test.ts`. Breaks: `tools/break-series/breaks/m7-40-the-trigger-of-a-rename-fires-last.json`.

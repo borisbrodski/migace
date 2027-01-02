@@ -27,6 +27,7 @@ import { dropConstraint, indexWhileWriting, names, type Step } from './statement
  */
 export function renameColumnInPhases(table: string, from: string, to: string, prefix: string, described?: NewColumn): Step[] {
     const sync = syncName(prefix, table, from);
+    const trigger = syncTrigger(sync);
     const relation = `${text(name(table))}::regclass`;
     const alter = `alter table ${name(table)}`;
     const [a, b] = [name(from), name(to)];
@@ -94,6 +95,7 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
             `    if exists (select 1 from pg_constraint c where c.confrelid = ${relation} and c.contype = 'f' and v_old.number = any(c.confkey)) then`,
             `        raise exception ${text(`${what}: a foreign key of another table refers to the column. A rolling upgrade cannot rename it by way of a second column. Rename it with the application stopped, in a native part.`)};`,
             '    end if;',
+            ...firesLast(what, relation, trigger, syncTrigger(`${prefix}sync_`), 'v_excluded'),
             // An exclusion constraint goes with the old column, and the description of the new column has no words for one.
             `    select c.conname into v_excluded from pg_constraint c where c.conrelid = ${relation} and c.contype = 'x' and v_old.number = any(c.conkey) order by c.conname limit 1;`,
             '    if v_excluded is not null then',
@@ -162,8 +164,8 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
             ].join('\n'),
         },
         {
-            sql: `create trigger ${name(sync)} before insert or update on ${name(table)} for each row execute function ${name(sync)}(${text(from)}, ${text(to)})`,
-            undo: `drop trigger if exists ${name(sync)} on ${name(table)}`,
+            sql: `create trigger ${name(trigger)} before insert or update on ${name(table)} for each row execute function ${name(sync)}(${text(from)}, ${text(to)})`,
+            undo: `drop trigger if exists ${name(trigger)} on ${name(table)}`,
         },
         // Which names of the description the table has now, on the old column: the phase finish has to know. A part of a
         // later release may drop one of them between the phases, and then the new column does not get it either. The
@@ -312,9 +314,10 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
                 '    -- The old column goes for good in this step. What wrote between the phases without the trigger of the rename, as',
                 '    -- replication does and a load with the triggers off, left rows in which the two columns differ: the value of the',
                 '    -- old one would be lost without a word. Which of the two is right, the run cannot know, so it stops before it drops.',
+                ...firesLast(what, relation, trigger, syncTrigger(`${prefix}sync_`), 'v_name'),
                 `    select count(*) into v_differ from ${name(table)} where ${writtenAgain(b, a)};`,
                 '    if v_differ > 0 then',
-                `        raise exception ${text(`${what}: in % row% of the table the columns ${from.replace(/%/g, '%%')} and ${to.replace(/%/g, '%%')} differ. Something wrote between the phases without the trigger that keeps them the same, as replication does and a load with the triggers off. The old column stays, and nothing was changed: which of the two values is the right one, only you know. Make them the same in those rows and run the phase finish again.`)}, v_differ, case when v_differ = 1 then '' else 's' end;`,
+                `        raise exception ${text(`${what}: in % row% of the table the columns ${from.replace(/%/g, '%%')} and ${to.replace(/%/g, '%%')} differ. Something wrote between the phases without the trigger that keeps them the same, as replication does and a load with the triggers off. The old column stays, and this step changed nothing: which of the two values is the right one, only you know. Make them the same in those rows, with the triggers of the table off where one of them writes such a column again, and run the phase finish again.`)}, v_differ, case when v_differ = 1 then '' else 's' end;`,
                 '    end if;',
                 '    -- The index by which a replica finds a row of the table, and the one by which the table is clustered, where the old',
                 '    -- column is in it: the mark goes with that index, and the index of the same name has it again at the end.',
@@ -350,7 +353,9 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
                     `        ${alter} rename constraint ${name(before(each.name))} to ${meanwhile(each.name)};`,
                     '    end if;',
                 ]),
-                `    drop trigger ${name(sync)} on ${name(table)};`,
+                // The trigger under the name that sorts last, and under the name without the sign, which a start of a script before 2 January 2027 gave it.
+                `    drop trigger if exists ${name(trigger)} on ${name(table)};`,
+                `    drop trigger if exists ${name(sync)} on ${name(table)};`,
                 `    drop function ${name(sync)}();`,
                 ...(described?.default !== undefined ? [`    ${alter} alter column ${b} set default ${described.default};`] : [
                     `    select pg_get_expr(d.adbin, d.adrelid) into v_default from pg_attrdef d where d.adrelid = ${relation} and d.adnum = v_old;`,
@@ -596,7 +601,33 @@ const LOCK_PAUSE = '5s';
 const COPY_BLOCKS = 64;
 
 /**
- * The name of the trigger that keeps the two columns of a rename the same, and of its function: the prefix of the
+ * The name of the trigger of a rename: that of its function behind a sign that sorts behind every letter and digit.
+ * PostgreSQL fires the `before` triggers of a row in the order of their names, as bytes, and this one has to see the
+ * row as the triggers of the application leave it: what one of them writes into one of the two columns reaches the other.
+ */
+export function syncTrigger(sync: string): string {
+    return `~${sync}`;
+}
+
+/**
+ * The look of a step of the rename for a trigger of the application that would fire behind the trigger of the rename
+ * all the same: a `before` trigger for rows whose name sorts later. The step stops before it changes anything. `own`
+ * is how the names of the triggers of MIG-Ace begin, and `into` a variable of the block for a text.
+ */
+function firesLast(what: string, relation: string, trigger: string, own: string, into: string): string[] {
+    return [
+        // The trigger of another rename of the same table is one of MIG-Ace too, and writes neither column of this one.
+        `    select g.tgname::text into ${into} from pg_trigger g where g.tgrelid = ${relation} and not g.tgisinternal and (g.tgtype & 3) = 3`,
+        `        and left(g.tgname::text, ${own.length}) <> ${text(own)}`,
+        `        and g.tgname::text collate "C" > ${text(trigger)} collate "C" order by g.tgname::text collate "C" limit 1;`,
+        `    if ${into} is not null then`,
+        `        raise exception ${text(`${what}: the trigger % of the table fires behind the trigger with which the rename keeps its two columns the same, because PostgreSQL fires the triggers of a row in the order of their names. What it writes into one of the two columns would not reach the other. Give it a name that sorts before ${trigger.replace(/%/g, '%%')}.`)}, ${into};`,
+        '    end if;',
+    ];
+}
+
+/**
+ * The name of the function of the trigger that keeps the two columns of a rename the same: the prefix of the
  * ledger, the table and the old column. PostgreSQL takes 63 characters of a name, so a longer one ends with a digest.
  */
 export function syncName(prefix: string, table: string, from: string): string {
