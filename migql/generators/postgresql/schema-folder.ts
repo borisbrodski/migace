@@ -63,6 +63,13 @@ export function readSchemaFolder(folder: string): SchemaFolder {
     return result;
 }
 
+/**
+ * The statement with which every `pg_dump` empties the search path of its session. The files of `schema/` run in one
+ * session, so it would hold for every file behind the dump, where a view is written without a schema and then finds
+ * none to be created in. The dump names the schema of each of its own objects, so it reads the same without it.
+ */
+const EMPTIES_THE_PATH = /select\s+pg_catalog\.set_config\(\s*'search_path'\s*,\s*''\s*,\s*false\s*\)\s*;?\s*$/i;
+
 /** Reads the statements of one text, as a file of `schema/` has them, and adds them to what was read before. `file` names the text in a message. */
 export function readSchemaText(result: SchemaFolder, file: string, text: string): void {
     let order = result.install.length + result.objects.length + result.objects.reduce((sum, object) => sum + object.extras.length, 0) + result.extensions.length;
@@ -75,6 +82,9 @@ export function readSchemaText(result: SchemaFolder, file: string, text: string)
         return;
     }
     for (const { line, sql: written, stmt } of statements) {
+        if (EMPTIES_THE_PATH.test(written)) {
+            continue;
+        }
         const sql = written.replace(PHASE_FINISH, '');
         const statement: SchemaStatement = { file, line, order: order++, sql, checksum: objectChecksum(sql), ...(sql === written ? {} : { phase: 'finish' as const }) };
         const objects = result.objects.length;

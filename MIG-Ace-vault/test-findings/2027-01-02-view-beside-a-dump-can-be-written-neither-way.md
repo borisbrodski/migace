@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 8a5d3ab (product as of c6eb588)
 spec: T14 (a year with Keycloak)
 severity: rough
-status: new
+status: corrected
 ---
 
 # Behind a file of `pg_dump` a view can be written neither with `public.` nor without it

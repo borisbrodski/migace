@@ -229,7 +229,8 @@ describe('column-rename in a project with rolling upgrades', () => {
             'start: alter table customer validate constraint mig_sync_customer_m',
             'start: alter table customer alter column email set not null;',
             'start: alter table customer drop constraint mig_sync_customer_mail_',
-            'finish: alter table customer drop column mail;',
+            // The phase finish begins with the copy of a foreign key that the old column got after the phase start, where it has one.
+            "finish: execute format('alter table %s add constraint %I foreign key",
         ]);
     });
 
@@ -435,6 +436,10 @@ describe('column-rename in a project with rolling upgrades', () => {
         expect(steps[3].sql).toContain("then '' else ' not valid' end");
         expect(steps[5].sql).toContain("'alter table %s validate constraint %I'");
         expect(steps[4].sql).toContain('update customer set email = mail');
+    });
+
+    test('drops the old column in its step of the phase finish', async () => {
+        expect((await stepsOf({ ha: true })).filter(step => step.phase === 'finish').map(step => /^\s*alter table customer drop column mail;$/m.test(step.sql))).toEqual([true]);
     });
 
     test('names the trigger and its function with the prefix of the ledger, and gives the trigger the two columns', async () => {

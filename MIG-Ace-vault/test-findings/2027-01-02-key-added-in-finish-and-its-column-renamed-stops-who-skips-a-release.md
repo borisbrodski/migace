@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 8a5d3ab (product as of c6eb588)
 spec: T7, T14 (a year with Keycloak)
 severity: stops a developer
-status: new
+status: corrected
 ---
 
 # A foreign key that one release adds in `finish`, and the next release renames its column: who skips the first cannot finish

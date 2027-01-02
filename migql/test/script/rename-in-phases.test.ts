@@ -450,6 +450,26 @@ describe('The rename of a column with more to it', () => {
         expect(await keys()).toEqual(['fk_customer_group: FOREIGN KEY (customer_group) REFERENCES shop_group(code) ON DELETE CASCADE']);
     });
 
+    // Found by the tester on 2 January 2027: one release adds a foreign key in its phase finish, the next one renames the column.
+    // Who skips the first release gets the key between the two phases of the rename, when the copies are made already, and the
+    // phase finish looked for a copy that nobody had made.
+    test('makes a foreign key again in the phase finish that the old column got after the phase start', async () => {
+        const tables = ['create table shop_group (code text primary key)', "insert into shop_group values ('a')",
+            'create table shop_customer (id bigint primary key, group_code text)', "insert into shop_customer values (1, 'a')"];
+        const snippets = { ...BEFORE, '20260302-0900-a': ['parts:', '  - rename:', '      column-rename: { table: shop_customer, from: group_code, to: customer_group }'] };
+        const keys = async () => (await rows("select conname, pg_get_constraintdef(oid) as definition from pg_constraint where conrelid = 'shop_customer'::regclass and contype = 'f' order by 2"))
+            .map(row => `${row.conname}: ${row.definition}`);
+        const LATE = 'alter table shop_customer add constraint fk_customer_group foreign key (group_code) references shop_group (code) on delete cascade';
+
+        await finishedBefore(...tables);
+        await run(await upgrade(snippets), phase('start'));
+        await exec(LATE);
+        await run(await upgrade(snippets), phase('finish'));
+
+        expect(await keys()).toEqual(['fk_customer_group: FOREIGN KEY (customer_group) REFERENCES shop_group(code) ON DELETE CASCADE']);
+        expect(await rows('select customer_group from shop_customer')).toEqual([{ customer_group: 'a' }]);
+    });
+
     test('copies the values in portions, each committed on its own: the rows of a table of many blocks are written by more than one transaction', async () => {
         await finishedBefore('create table shop_customer (id bigint primary key, mail text not null, note text)',
             "insert into shop_customer (id, mail, note) select n, 'customer ' || n, repeat('x', 100) from generate_series(1, 20000) as n");

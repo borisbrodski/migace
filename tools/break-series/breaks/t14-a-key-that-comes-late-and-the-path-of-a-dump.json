@@ -1,0 +1,29 @@
+{
+    "command": "cd migql && npx vitest run test/script/rename-in-phases.test.ts test/plan/schema-folder.test.ts",
+    "breaks": [
+        {
+            "name": "the phase finish makes no copy of a key that came late",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "        if not exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${copyName('v_each.conname')}) then`,\n                `            execute format('alter table %s add constraint %I foreign key (%s)%s', ",
+            "replacement": "        if false then`,\n                `            execute format('alter table %s add constraint %I foreign key (%s)%s', "
+        },
+        {
+            "name": "the phase finish makes a second copy of a key that has one",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "        if not exists (select 1 from pg_constraint c where c.conrelid = ${relation} and c.conname = ${copyName('v_each.conname')}) then`,\n                `            execute format('alter table %s add constraint %I foreign key (%s)%s', ",
+            "replacement": "        if true then`,\n                `            execute format('alter table %s add constraint %I foreign key (%s)%s', "
+        },
+        {
+            "name": "the line of pg_dump that empties the search path stays",
+            "file": "migql/generators/postgresql/schema-folder.ts",
+            "text": "        if (EMPTIES_THE_PATH.test(written)) {",
+            "replacement": "        if (false) {"
+        },
+        {
+            "name": "every statement that sets the search path is left out",
+            "file": "migql/generators/postgresql/schema-folder.ts",
+            "text": "/select\\s+pg_catalog\\.set_config\\(\\s*'search_path'\\s*,\\s*''\\s*,\\s*false\\s*\\)\\s*;?\\s*$/i",
+            "replacement": "/search_path/i"
+        }
+    ]
+}

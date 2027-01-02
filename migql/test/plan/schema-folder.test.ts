@@ -45,6 +45,27 @@ describe('The files of schema/', () => {
         expect(read.install.map(statement => [statement.line, statement.sql.split(' ')[0]])).toEqual([[7, 'SET'], [8, 'CREATE']]);
     });
 
+    // Found by the tester on 2 January 2027: pg_dump empties the search path of its session, and the files of schema/ run in one
+    // session. A view in a file behind the dump could then be written neither with its schema nor without it.
+    test('the statement with which pg_dump empties the search path is left out, so that a file behind the dump finds the schema of the migration', () => {
+        const folder = folderWith({
+            '101-schema.sql': ['SET statement_timeout = 0;', "SELECT pg_catalog.set_config('search_path', '', false);", 'CREATE TABLE public.book (id bigint NOT NULL);', ''].join('\n'),
+            '200-views.sql': 'create view dear as select id from book;\n',
+        });
+
+        const read = readSchemaFolder(folder);
+
+        expect(read.problems).toEqual([]);
+        expect(read.install.map(statement => [statement.line, statement.sql.split(' ')[0]])).toEqual([[1, 'SET'], [3, 'CREATE']]);
+        expect(read.objects.map(object => object.identity)).toEqual(['dear']);
+    });
+
+    test('another statement that sets the search path, or a value in it, stays as it is written', () => {
+        const read = readSchemaFolder(folderWith({ '10.sql': "select pg_catalog.set_config('search_path', 'public', false);\nset search_path = '';\ncreate table book (id bigint);\n" }));
+
+        expect(read.install).toHaveLength(3);
+    });
+
     test('another command of psql in a schema file is still a problem, which names the line', () => {
         expect(readSchemaFolder(folderWith({ '10.sql': 'create table book (id bigint);\n\\connect other\n' })).problems).toHaveLength(1);
     });
