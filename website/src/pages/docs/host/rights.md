@@ -18,6 +18,8 @@ audience: host
 
 No user of MIG-Ace has to be a superuser, and none needs a right on another schema, or the right to create a role or an extension. What MIG-Ace never does is on [the first page](/docs/host/#what-it-never-does).
 
+That holds for what MIG-Ace does itself. A release can still ask for more: a statement or a function of the product that only a superuser may run stops the upgrade for an ordinary user. Four such things are known: `alter table … disable trigger all`, which also switches off the triggers that PostgreSQL keeps for foreign keys (`disable trigger user` is allowed); `set session_replication_role`, in a statement of the upgrade or in a function; and a function that is declared `leakproof`. The developers of the product do not see this in their proof, which runs with every right, and a dry run does not say it either. If an upgrade stops with "permission denied" at one of these, it is a matter for the makers of the product, not of your database.
+
 ## One user or two
 
 The user that migrates and the user of the application can be the same one. Both ways are supported.

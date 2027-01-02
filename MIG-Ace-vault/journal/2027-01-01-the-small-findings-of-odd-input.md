@@ -256,3 +256,7 @@ Tests: `core/test/rings.test.ts`, `databases/postgresql/test/test-rows.test.ts`,
 - **What the host had set on the trigger was lost**: switched off, firing always, or for a replica alone. The state is kept with the ledger row of the trigger when it is taken away and set again when it is made again (`saved_grants`, which the stage of the objects runs behind every object). A comment is what `schema/` says, as for every object.
 
 Tests: `migql/test/script/objects.test.ts`; breaks added to `tools/break-series/breaks/t14-a-trigger-that-names-a-column.json`.
+
+# Proven with rights that the user of a host does not have
+
+[Finding](../test-findings/2027-01-02-proven-with-rights-that-the-user-of-a-host-does-not-have.md), "breaks an upgrade": the databases of the proof have one user, a superuser, so a release can do in the proof what an owner of the schema may not do on a server. It is question 206: as whom does the proof run. What is written is the paragraph on the host page *Rights*, which names the four things that are known and says that neither the proof of the makers nor a dry run shows them. The finding stays `new`.
