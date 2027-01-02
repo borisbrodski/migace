@@ -157,7 +157,18 @@ The ledger of Liquibase has to be brought up to date between `start` and the fir
 
 **Not ported,** because the filled database has no row for it: two consents of one user for one client, attributes of federated users longer than 2,024 characters, the setting `kc.org.broker.public`, and the routing of the domains of an organization. A port for real customers needs them.
 
+**At a host in Germany,** 2 January 2027, MIG-Ace ebe433fa, the history made again with it: nine releases, proven each time. The filled database on a server with German messages, dates and sorting (`de_DE.UTF-8`, what `initdb` writes for it set on the database), by a user that is no superuser and owns only its schema. The measure is the superuser on a plain server.
+
+| | the runner | `psql`, UTF-8 | `psql`, ISO-8859-1 |
+|---|---|---|---|
+| 20.0.5 to 26.8.4 in one step, PostgreSQL 17 and 18 | the same | the same | the same |
+| release by release, eight upgrades, PostgreSQL 18 | the same | the same | the same |
+| 26.2.5 to 26.4.7 to 26.8.4, each in `start` and `finish`, PostgreSQL 18 | the same | the same | the same |
+
+"The same" is the schema as `pg_dump` writes it and every row of 99 tables, about 2,550 rows. The longest upgrade took 3.7 s, and `check` passes as that user. What it cannot show: the scripts have no letter beyond ASCII and no date in a text, so the two findings about `psql` have nothing to go wrong in them; the history renames no column; and no server of Keycloak ran here.
+
 To play it again, with the images at hand: `states.mjs`, `fill.mjs`, `../replay.mjs`, `../real-baseline.mjs`, `../replay.mjs` with `BASELINE=`, `upgrade.mjs`; ten minutes.
+The German host needs no image, only what `fill.mjs` and `../replay.mjs` wrote: `host-of-its-own-kind.mjs`, with `STEPS=yes` and `HA=1`.
 
 ## Mastodon
 
