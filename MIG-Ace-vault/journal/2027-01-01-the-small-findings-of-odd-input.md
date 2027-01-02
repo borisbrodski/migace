@@ -179,3 +179,11 @@ The first version set it before the lock, so that the wait for the lock of anoth
 `raise info`, the other way that the tester names, would change the word before every line of `psql` and with it every page that shows one.
 
 Tests: `migql/test/script/behaviour.test.ts`; breaks: `tools/break-series/breaks/t14-a-session-without-notices.json`.
+
+# A unique column whose made-up values run out
+
+[Finding](../test-findings/2027-01-02-baseline-never-ends-with-a-unique-hash-or-enum.md): the writer of a generated row asks for the next value of a unique column until the table does not have it, and for an enum, a boolean, a `bytea` and a `jsonb` every next value was the same one. `mig baseline` and `mig test` never ended and said nothing.
+
+A unique `bytea` and a unique `json` or `jsonb` get another value in each row now. Where the next value is the one of before, the writer stops and refuses the row with a sentence that names the table, the column and its type and says to give the value in the entry (`unique` in `databases/postgresql/src/test-rows.ts`); `mig baseline` leaves such a row out and names it, as it does for a check that it cannot read. An enum has more labels than the first, and a key of a reference and an enum could take them in turn; that belongs to what is still to do of M7.41-AC-16, "the values in turn".
+
+The refusal has no break of its own in the series: without it the tests do not end, which the tool counts as noticed only after its limit of fifteen minutes. Tests: `databases/postgresql/test/test-rows.test.ts`, `cli/test/first-baseline.slow.test.ts`. Breaks for the two types: `tools/break-series/breaks/t14-values-that-run-out.json`.

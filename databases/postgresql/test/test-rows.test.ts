@@ -135,6 +135,32 @@ describe('A generated value differs from row to row', () => {
     });
 });
 
+// Found by the tester on 2 January 2027: the writer asked for the next value of a unique column until the table did not have it,
+// and for an enum, a bytea, a boolean and a jsonb every next value was the same one. mig baseline never ended, and said nothing.
+describe('A unique column of a type whose made-up values run out', () => {
+    test('a bytea and a jsonb get another value in each row', async () => {
+        const target = await database('create table token (id bigint primary key, hash bytea unique, claims jsonb unique)');
+        const writer = rowWriter(target, 'shop');
+
+        const rows = [await writer.insert(row('token', 'all')), await writer.insert(row('token', 'all')), await writer.insert(row('token', 'all'))];
+
+        expect(new Set(rows.map(each => Buffer.from(each.hash as Uint8Array).toString('hex'))).size).toBe(3);
+        expect(new Set(rows.map(each => JSON.stringify(each.claims))).size).toBe(3);
+    });
+
+    test.each([
+        ['an enum', "create type kind as enum ('mail', 'sms'); create table notice (id bigint primary key, kind kind unique)", 'notice', 'kind', 'shop.kind'],
+        ['a boolean', 'create table setting (id bigint primary key, main boolean not null unique)', 'setting', 'main', 'boolean'],
+    ])('%s has one made-up value: the second row is refused with a sentence, and the writer ends', async (_, schema, table, column, type) => {
+        const target = await database(schema);
+        const writer = rowWriter(target, 'shop');
+        await writer.insert(row(table, 'all'));
+
+        await expect(writer.insert(row(table, 'all'))).rejects.toThrow(
+            `The table ${table} has a row with the one value that MIG-Ace makes up for the column ${column} (${type}), and a key or a unique rule of the table takes each value once. Give ${column} a value in the entry, under "row:".`);
+    });
+});
+
 describe('A column of a domain', () => {
     test('that does not allow empty values is mandatory: with fill: required it has a value too', async () => {
         const target = await database('create domain points as integer not null', 'create domain note as varchar(5)', 'create table customer (id bigint primary key, score points, remark note)');

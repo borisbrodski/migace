@@ -180,8 +180,15 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
     /** A value of the column that no row of the table has: it counts down from the largest value of the type, or ends with a number. */
     const unique = async (table: string, column: ColumnFacts, value: (count: number) => string): Promise<string> => {
         const counter = `${table}.${column.name}`;
+        let before: string | undefined;
         for (let count = taken.get(counter) ?? 0; ; count++) {
             const candidate = value(count);
+            // A type with one made-up value, such as an enum or a boolean: the next value is the one that the table has.
+            if (candidate === before) {
+                throw new RowRefused(`The table ${table} has a row with the one value that MIG-Ace makes up for the column ${column.name} (${column.type}), `
+                    + `and a key or a unique rule of the table takes each value once. Give ${column.name} a value in the entry, under "row:".`);
+            }
+            before = candidate;
             const [{ found }] = await database.query(`select exists (select 1 from ${quoted(schema)}.${quoted(table)} where ${quoted(column.name)} = ${candidate}) as found`);
             if (found !== true) {
                 taken.set(counter, count + 1);
@@ -405,8 +412,8 @@ function plainValue(column: ColumnFacts, table: string, fill: 'all' | 'required'
         case 'timetz': return `${typed('00:00:00')} + interval '${((nth ?? 1) - 1) % 86400} seconds'`;
         case 'uuid': return typed(`00000000-0000-4000-8000-${String(unique ? count + 1 : nth ?? row).padStart(12, '0')}`);
         case 'json':
-        case 'jsonb': return typed('{}');
-        case 'bytea': return typed('\\x00');
+        case 'jsonb': return typed(unique ? `{"n": ${count + 1}}` : '{}');
+        case 'bytea': return typed(unique ? `\\x${(count + 1).toString(16).padStart(8, '0')}` : '\\x00');
         // The type of one byte of PostgreSQL's catalogs, which is written "char": a letter.
         case 'char': return typed(String.fromCharCode(97 + (unique ? count % 26 : 0)));
         // A real large object, as Hibernate writes one for a @Lob: a number that names none is proven by a cast that keeps the

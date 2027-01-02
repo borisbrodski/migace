@@ -103,6 +103,19 @@ describe('A check that mig baseline cannot read', () => {
         expect(rowsOf(dump(folder, '1.0.0'), 'guest')).toBe(1);
     }, 300_000);
 
+    // Found by the tester on 2 January 2027: with a unique enum, boolean, bytea or jsonb the command never ended and said nothing.
+    test('ends where a unique column has a type with one made-up value: the second row of that table is named, and a unique bytea and jsonb get two rows', async () => {
+        const folder = project(["create type kind as enum ('mail', 'sms', 'post');", 'create table notice (id bigint primary key, kind kind not null unique, note varchar(10));',
+            'create table token (id bigint primary key, hash bytea unique, claims jsonb unique);', ''].join('\n'));
+
+        const made = await run(['baseline', '1.0.0'], folder);
+
+        expect(made.code).toBe(0);
+        expect(made.stderr).toContain('  notice: The table notice has a row with the one value that MIG-Ace makes up for the column kind (kind)');
+        expect(made.stderr).not.toContain('token');
+        expect([rowsOf(dump(folder, '1.0.0'), 'notice'), rowsOf(dump(folder, '1.0.0'), 'token')]).toEqual([1, 2]);
+    }, 120_000);
+
     test('with --rows the rows of the file are inserted first, a generated row refers to them, and nothing is left to say', async () => {
         const folder = project(TABLES);
         fs.writeFileSync(path.join(folder, 'rows.yaml'), ['testdata:', '  - table: room', '    as: hall', '    fill: all', "    row: { code: 'HALL' }",

@@ -1,0 +1,17 @@
+{
+    "command": "cd databases/postgresql && timeout 120 npx vitest run test/test-rows.test.ts -t \"made-up values run out\"",
+    "breaks": [
+        {
+            "name": "a unique bytea has one value",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "typed(unique ? `\\\\x${(count + 1).toString(16).padStart(8, '0')}` : '\\\\x00')",
+            "replacement": "typed('\\\\x00')"
+        },
+        {
+            "name": "a unique jsonb has one value",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "typed(unique ? `{\"n\": ${count + 1}}` : '{}')",
+            "replacement": "typed('{}')"
+        }
+    ]
+}

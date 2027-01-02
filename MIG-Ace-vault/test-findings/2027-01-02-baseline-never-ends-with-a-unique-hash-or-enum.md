@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 7bdb998e (product as of 5bfc8dd); the same on 8cfdb90
 spec: T9 (an idea of my own), T14
 severity: stops a developer
-status: new
+status: corrected
 ---
 
 # `mig baseline` never ends where a hash, an enum or a `jsonb` is unique, and says nothing
