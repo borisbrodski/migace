@@ -1,6 +1,6 @@
 // what-hangs-on-the-column.mjs — a column goes, gets a wider type or another name, and an object of schema/ that names it goes or changes along.
 // Three ways to the release: the proof, the whole run, and start with finish.
-//   MIG= RUNNER= node what-hangs-on-the-column.mjs [part of a name]
+//   [ONLY='part of an object'] MIG= RUNNER= node what-hangs-on-the-column.mjs [part of a name]
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Customer, Project } from '../stories/book.mjs';
@@ -16,6 +16,11 @@ const objects = {
     'a view': column => column ? `create view cheap as select id, ${column} from book where ${column} < 10;\n` : 'create view cheap as select id from book;\n',
     'a view over a view': column => column ? `create view cheap as select id, ${column} from book;\ncreate view cheaper as select id, ${column} from cheap where ${column} < 5;\n` : 'create view cheap as select id from book;\n',
     'a function "begin atomic"': column => column ? `create function total() returns bigint language sql begin atomic select sum(${column})::bigint from book; end;\n` : '',
+    'a computed column': column => column ? `alter table book add column twice bigint generated always as (${column} * 2) stored;\n` : '',
+    'a check over two columns': column => column ? `alter table book add constraint cheap_or_named check (${column} < 100 or title is not null);\n` : '',
+    'a partial index': column => column ? `create index book_cheap on book (title) where ${column} < 10;\n` : '',
+    'an index on an expression': column => column ? `create index book_price on book ((${column} / 10));\n` : '',
+    'a reference from another table': column => column ? `alter table book add constraint u unique (${column});\ncreate table tag (id bigint primary key, p integer, constraint f foreign key (p) references book (${column}));\n` : 'create table tag (id bigint primary key, p integer);\n',
 };
 const table = (column, type = 'integer') => `create table book (id bigint primary key, ${column ? `${column} ${type}, ` : ''}title varchar(40));\n`;
 const changes = {
@@ -31,7 +36,7 @@ try {
         for (const [change, [[before, one], [after, two]]] of Object.entries(changes)) {
             for (const [name, object] of Object.entries(objects)) {
                 const title = `${ha ? 'rolling' : 'plain'}, ${change}, ${name}`;
-                if (!title.includes(wanted)) { continue; }
+                if (!title.includes(wanted) || !(process.env.ONLY ?? name).split('|').some(each => name.includes(each))) { continue; }
                 const p = new Project('bookshop', { ha });
                 try {
                     p.schema(before + object(one)).baseline('1.0.0').release('1.0.0', { prove: false });

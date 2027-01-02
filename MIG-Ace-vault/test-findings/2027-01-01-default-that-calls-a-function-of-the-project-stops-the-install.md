@@ -45,3 +45,5 @@ The order is fixed, tables first and functions behind them, because functions ma
 ## The scenario as data
 
 `schema/101.sql`: `create function next_nr(t text) returns bigint language sql as 'select 1'; create table book (id bigint default next_nr('book') primary key);`. Mastodon: `tests/field/ports/mastodon/states.mjs`, then `replay.mjs` with `STATES=` its folder; `ready.mjs` writes the expression, and `CHECK=1` compares the numbers.
+
+**Met again on 752000f1, 2027-01-02,** and played for what was a guess above: a check, an index, a computed column and a default with a function of `schema/` all meet the same wall, 20 stories of 20 (`tests/field/make/own-function-in-a-table.mjs`). In a project that exists already, where such a use comes with a release, `mig make` ends with code 3: "the written snippets do not compile; this is a defect of MIG-Ace. Please report it." It is the known limit, and the snippet that it wrote stays in `migrations/`, so `mig test` and `mig release` stop as well until the developer finds the reason and removes it. The sentence of the warning, "a snippet cannot use them", with the way around, would be the right end, and no snippet.
