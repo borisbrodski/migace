@@ -49,3 +49,5 @@ Every time. One such table stops a project at its first command.
 ## The scenario as data
 
 `MIG= RUNNER= node tests/field/make/tree-with-a-root.mjs`
+
+**Tried again on ca0d3a59, 2027-01-02:** right. The baseline has its rows, `--rows` with the root goes, a new column is proven and arrives on a server. Five of nine forms of such a table go as well; the others have a way and [a finding of their own](2027-01-02-other-trees-get-a-red-proof-from-the-rows-that-mig-make-wrote.md).
