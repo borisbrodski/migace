@@ -69,6 +69,8 @@ PostgreSQL fires `update of amount` only where the statement itself names `amoun
 
 The plan of a whole run takes the objects that are no longer in `schema/` away behind the snippets, the plan of `finish` before its parts.
 
+The same root without rolling upgrades, for a column that goes or gets a wider type: [no way is left](2027-01-02-column-that-a-trigger-names-cannot-go-and-no-way-is-left.md).
+
 That the message does not name the trigger is [known](2026-12-31-failed-part-does-not-say-what-uses-the-column.md).
 
 ## The scenario as data
