@@ -62,3 +62,5 @@ ERROR: The last statements of this run reached another session of the database t
 ```
 
 The lock that it meets is of its own schema here, held by the run that did the work and has not given it back yet. What tells the two apart is not the schema but that this runner sent no statement of a run. To play it: `play.mjs` with `{"install": "1.3.0"}, {"seed": true}` and the phases `start` and `finish` of 1.4.0, each with `"runs": 5`; about one play in four.
+
+**Met again on 0b0a33b7, 2027-01-02,** without looking for it: 1 of 20 plays of `all-at-once.mjs` (seed 88, PostgreSQL 16, 1.1.0 to 2.2.0, `finish`), one schema, five programs, one runner at code 1 with the sentence about the pooler. The schema and the rows were those of one run.
