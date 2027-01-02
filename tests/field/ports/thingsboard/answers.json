@@ -138,6 +138,10 @@
   [
    "values-of-3-6",
    "  - alarms-without-a-tenant:\n      doc: Removes alarms whose tenant is gone.\n      do: |\n        delete from alarm where tenant_id is not null and not exists (select 1 from tenant where tenant.id = alarm.tenant_id)\n\n  - alarm-types-fill:\n      doc: The types that there are.\n      native:\n        postgresql: |\n          insert into alarm_types (tenant_id, type) select distinct tenant_id, type from alarm where tenant_id is not null and type is not null on conflict do nothing\n\n  - tbel-as-js:\n      doc: The state of TBEL starts as that of JavaScript.\n      do: |\n        update api_usage_state set tbel_exec = js_exec where tbel_exec is null\n\n  - attribute-nodes:\n      doc: The rule nodes that save attributes get their two new settings.\n      native:\n        postgresql: |\n          update rule_node set configuration = (configuration::jsonb || jsonb_build_object('notifyDevice', coalesce(configuration::jsonb ->> 'notifyDevice', '') <> 'false', 'sendAttributesUpdatedNotification', coalesce(configuration::jsonb ->> 'sendAttributesUpdatedNotification', '') = 'true', 'updateAttributesOnlyOnValueChange', false))::varchar, configuration_version = 2 where type = 'org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode'\n\n"
+  ],
+  [
+   "version-3-6-4",
+   "  - version-3-6-4:\n      doc: The version of the database as ThingsBoard reads it.\n      do: |\n        update tb_schema_settings set schema_version = 3006004 where schema_version = (select max(schema_version) from tb_schema_settings)\n\n"
   ]
  ],
  "3.7?": [
@@ -168,6 +172,14 @@
   [
    "values-of-3-7",
    "  - queues-into-queue-stats:\n      doc: The numbers of a queue hung at an asset whose name is queue_service.\n      native:\n        postgresql: |\n          insert into queue_stats (id, created_time, tenant_id, queue_name, service_id) select id, created_time, tenant_id, split_part(name, '_', 1), substring(name from position('_' in name) + 1) from asset where type = 'TbServiceQueue' and name like '%\\_%' and tenant_id is not null\n\n  - assets-of-queues-go:\n      doc: They are in queue_stats now.\n      do: |\n        delete from asset where type = 'TbServiceQueue'\n\n  - asset-profiles-of-queues-go:\n      doc: They have no asset any more.\n      do: |\n        delete from asset_profile where name = 'TbServiceQueue'\n\n  - executions-per-message:\n      doc: The limit was without a meaning at 0.\n      native:\n        postgresql: |\n          update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration,maxRuleNodeExecutionsPerMessage}', '1000') where profile_data -> 'configuration' is not null and coalesce(profile_data #>> '{configuration,maxRuleNodeExecutionsPerMessage}', '0') = '0'\n\n  - limits-of-a-gateway:\n      doc: A gateway starts with the limits of a device.\n      native:\n        postgresql: |\n          update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration}', jsonb_strip_nulls(jsonb_build_object('transportGatewayMsgRateLimit', profile_data #> '{configuration,transportDeviceMsgRateLimit}', 'transportGatewayDeviceMsgRateLimit', profile_data #> '{configuration,transportDeviceMsgRateLimit}', 'transportGatewayTelemetryMsgRateLimit', profile_data #> '{configuration,transportDeviceTelemetryMsgRateLimit}', 'transportGatewayDeviceTelemetryMsgRateLimit', profile_data #> '{configuration,transportDeviceTelemetryMsgRateLimit}', 'transportGatewayTelemetryDataPointsRateLimit', profile_data #> '{configuration,transportDeviceTelemetryDataPointsRateLimit}', 'transportGatewayDeviceTelemetryDataPointsRateLimit', profile_data #> '{configuration,transportDeviceTelemetryDataPointsRateLimit}')) || jsonb_strip_nulls(profile_data -> 'configuration')) where profile_data -> 'configuration' is not null\n\n"
+  ],
+  [
+   "nothing-goes-to-the-edges",
+   "  - nothing-goes-to-the-edges:\n      doc: What is there is not sent to the edges, as before.\n      do: |\n        update oauth2_params set edge_enabled = false where edge_enabled is null\n\ntestdata:\n  - table: oauth2_params\n    fill: required\n"
+  ],
+  [
+   "version-3-7",
+   "  - version-3-7:\n      doc: The version of the database as ThingsBoard reads it.\n      do: |\n        update tb_schema_settings set schema_version = 3007000 where schema_version = (select max(schema_version) from tb_schema_settings)\n\n"
   ]
  ],
  "3.8.1-": [
@@ -220,6 +232,10 @@
   [
    "values-of-3-8",
    "  - images-are-images:\n      doc: The kind of a picture is a column now.\n      do: |\n        update resource set resource_sub_type = 'IMAGE' where resource_type = 'IMAGE'\n\n  - invitations-end:\n      doc: An invitation that is open ends in a day.\n      native:\n        postgresql: |\n          update user_credentials set activate_token_exp_time = (extract(epoch from now()) * 1000)::bigint + 86400000 where activate_token is not null and activate_token_exp_time is null\n\n  - resets-end:\n      doc: The same for a new password.\n      native:\n        postgresql: |\n          update user_credentials set reset_token_exp_time = (extract(epoch from now()) * 1000)::bigint + 86400000 where reset_token is not null and reset_token_exp_time is null\n\n  - hours-of-the-links:\n      doc: How long such links hold.\n      native:\n        postgresql: |\n          update admin_settings set json_value = (json_value::jsonb || '{\"userActivationTokenTtl\": 24, \"passwordResetTokenTtl\": 24}')::varchar where key = 'securitySettings'\n\n  - profile-nodes:\n      doc: A node that does not keep the state of its rules does not fetch it either.\n      native:\n        postgresql: |\n          update rule_node set configuration = case when configuration::jsonb ->> 'persistAlarmRulesState' = 'false' then (configuration::jsonb || '{\"fetchAlarmRulesStateOnStart\": \"false\"}')::varchar else configuration end, configuration_version = 1 where type = 'org.thingsboard.rule.engine.profile.TbDeviceProfileNode' and configuration_version < 1\n\n"
+  ],
+  [
+   "version-3-8-1",
+   "  - version-3-8-1:\n      doc: The version of the database as ThingsBoard reads it.\n      do: |\n        update tb_schema_settings set schema_version = 3008001 where schema_version = (select max(schema_version) from tb_schema_settings)\n\n"
   ]
  ],
  "3.9.1-": [
@@ -272,6 +288,10 @@
   [
    "values-of-3-9",
    "  - last-logins:\n      doc: The last login and the failed ones stood in the notes of a person.\n      native:\n        postgresql: |\n          update user_credentials c set last_login_ts = (u.additional_info::jsonb ->> 'lastLoginTs')::bigint, failed_login_attempts = (u.additional_info::jsonb ->> 'failedLoginAttempts')::integer from tb_user u where u.id = c.user_id and c.last_login_ts is null and u.additional_info::jsonb ->> 'lastLoginTs' is not null\n\n  - notes-without-logins:\n      doc: They leave the notes.\n      native:\n        postgresql: |\n          update tb_user set additional_info = (additional_info::jsonb - 'lastLoginTs' - 'failedLoginAttempts' - 'userCredentialsEnabled')::text where jsonb_typeof(additional_info::jsonb) = 'object'\n\n  - modules-are-extensions:\n      doc: The kind of a module in JavaScript.\n      do: |\n        update resource set resource_sub_type = 'EXTENSION' where resource_type = 'JS_MODULE' and resource_sub_type is null\n\n"
+  ],
+  [
+   "version-3-9-1",
+   "  - version-3-9-1:\n      doc: The version of the database as ThingsBoard reads it.\n      do: |\n        update tb_schema_settings set schema_version = 3009001 where schema_version = (select max(schema_version) from tb_schema_settings)\n\n"
   ]
  ],
  "4.0.2?": [
@@ -349,6 +369,10 @@
   [
    "values-of-4-0",
    "  - nodes-that-save-numbers:\n      doc: What a node does with a number is a setting of three strategies now.\n      native:\n        postgresql: |\n          update rule_node set configuration = ((configuration::jsonb - 'skipLatestPersistence') || jsonb_build_object('processingSettings', case when configuration::jsonb ->> 'skipLatestPersistence' = 'true' then '{\"type\": \"ADVANCED\", \"timeseries\": {\"type\": \"ON_EVERY_MESSAGE\"}, \"latest\": {\"type\": \"SKIP\"}, \"webSockets\": {\"type\": \"ON_EVERY_MESSAGE\"}, \"calculatedFields\": {\"type\": \"ON_EVERY_MESSAGE\"}}'::jsonb else '{\"type\": \"ON_EVERY_MESSAGE\"}'::jsonb end))::text, configuration_version = 1 where type = 'org.thingsboard.rule.engine.telemetry.TbMsgTimeseriesNode' and configuration_version = 0\n\n  - nodes-that-save-attributes:\n      doc: The same for attributes.\n      native:\n        postgresql: |\n          update rule_node set configuration = (configuration::jsonb || '{\"processingSettings\": {\"type\": \"ON_EVERY_MESSAGE\"}}')::text, configuration_version = 3 where type = 'org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode' and configuration_version = 2\n\n  - limits-of-calculated-fields:\n      doc: The limits of the new fields, where a profile has none.\n      native:\n        postgresql: |\n          update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration}', '{\"maxCalculatedFieldsPerEntity\": 5, \"maxArgumentsPerCF\": 10, \"maxDataPointsPerRollingArg\": 1000, \"maxStateSizeInKBytes\": 32, \"maxSingleValueArgumentSizeInKBytes\": 2}' || (profile_data -> 'configuration')) where profile_data -> 'configuration' is not null\n\n  - minutes-of-debugging:\n      doc: How long a node may debug.\n      native:\n        postgresql: |\n          update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration,maxDebugModeDurationMinutes}', '15') where profile_data -> 'configuration' is not null and coalesce((profile_data #>> '{configuration,maxDebugModeDurationMinutes}')::integer, 0) = 0\n\n"
+  ],
+  [
+   "version-4-0-2",
+   "  - version-4-0-2:\n      doc: The version of the database as ThingsBoard reads it.\n      do: |\n        update tb_schema_settings set schema_version = 4000002 where schema_version = (select max(schema_version) from tb_schema_settings)\n\n"
   ]
  ],
  "4.1?": [
@@ -365,6 +389,10 @@
   [
    "values-of-4-1",
    "  - one-limit-becomes-four:\n      doc: Reading and writing have limits of their own.\n      native:\n        postgresql: |\n          update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration}', ((profile_data -> 'configuration') - 'cassandraQueryTenantRateLimitsConfiguration') || jsonb_build_object('cassandraReadQueryTenantCoreRateLimits', profile_data #> '{configuration,cassandraQueryTenantRateLimitsConfiguration}', 'cassandraWriteQueryTenantCoreRateLimits', profile_data #> '{configuration,cassandraQueryTenantRateLimitsConfiguration}', 'cassandraReadQueryTenantRuleEngineRateLimits', profile_data #> '{configuration,cassandraQueryTenantRateLimitsConfiguration}', 'cassandraWriteQueryTenantRuleEngineRateLimits', profile_data #> '{configuration,cassandraQueryTenantRateLimitsConfiguration}')) where profile_data -> 'configuration' ? 'cassandraQueryTenantRateLimitsConfiguration'\n\n  - rules-for-that-limit:\n      doc: And a rule that told of the one tells of all.\n      native:\n        postgresql: |\n          update notification_rule set trigger_config = replace(trigger_config, '\"CASSANDRA_QUERIES\"', '\"CASSANDRA_WRITE_QUERIES_CORE\",\"CASSANDRA_READ_QUERIES_CORE\",\"CASSANDRA_WRITE_QUERIES_RULE_ENGINE\",\"CASSANDRA_READ_QUERIES_RULE_ENGINE\",\"CASSANDRA_WRITE_QUERIES_MONOLITH\",\"CASSANDRA_READ_QUERIES_MONOLITH\"') where trigger_type = 'RATE_LIMITS'\n\n  - chains-that-use-a-chain:\n      doc: A chain that hands over to another one is related to it.\n      native:\n        postgresql: |\n          insert into relation (from_id, from_type, to_id, to_type, relation_type_group, relation_type) select distinct rule_chain_id, 'RULE_CHAIN', (configuration::jsonb ->> 'ruleChainId')::uuid, 'RULE_CHAIN', 'COMMON', 'Uses' from rule_node where type = 'org.thingsboard.rule.engine.flow.TbRuleChainInputNode' and configuration::jsonb ->> 'ruleChainId' is not null and rule_chain_id is not null on conflict do nothing\n\n"
+  ],
+  [
+   "version-4-1",
+   "  - version-4-1:\n      doc: The version of the database as ThingsBoard reads it.\n      do: |\n        update tb_schema_settings set schema_version = 4001000 where schema_version = (select max(schema_version) from tb_schema_settings)\n\n"
   ]
  ],
  "4.2.2.9?": [
@@ -391,6 +419,10 @@
   [
    "values-of-4-3",
    "  - more-limits-of-calculated-fields:\n      doc: Eight new limits, where a profile has none.\n      native:\n        postgresql: |\n          update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration}', '{\"minAllowedScheduledUpdateIntervalInSecForCF\": 10, \"maxRelationLevelPerCfArgument\": 2, \"maxRelatedEntitiesToReturnPerCfArgument\": 100, \"minAllowedDeduplicationIntervalInSecForCF\": 10, \"minAllowedAggregationIntervalInSecForCF\": 60, \"intermediateAggregationIntervalInSecForCF\": 300, \"cfReevaluationCheckInterval\": 60, \"alarmsReevaluationInterval\": 60}' || jsonb_strip_nulls(profile_data -> 'configuration')) where profile_data -> 'configuration' is not null\n\n  - output-to-the-chain:\n      doc: The result of a field goes through the rule chain, as it did.\n      native:\n        postgresql: |\n          update calculated_field set configuration = jsonb_set(configuration::jsonb, '{output,strategy}', '{\"type\": \"RULE_CHAIN\"}') where configuration::jsonb -> 'output' is not null and configuration::jsonb #> '{output,strategy}' is null\n\n"
+  ],
+  [
+   "version-4-3-1-9",
+   "  - version-4-3-1-9:\n      doc: The version of the database as ThingsBoard reads it.\n      do: |\n        update tb_schema_settings set schema_version = 4003001009 where schema_version = (select max(schema_version) from tb_schema_settings)\n\n"
   ]
  ],
  "4.1": [
@@ -562,6 +594,12 @@
    "^[\\s\\S]*$",
    "",
    "- ts-kv-indefinite-"
+  ]
+ ],
+ "4.2.2.9+": [
+  [
+   "version-4-2-2-9",
+   "  - version-4-2-2-9:\n      doc: The version of the database as ThingsBoard reads it.\n      do: |\n        update tb_schema_settings set schema_version = 4002002009 where schema_version = (select max(schema_version) from tb_schema_settings)\n\n"
   ]
  ],
  "baseline": [

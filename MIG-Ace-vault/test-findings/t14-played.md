@@ -7,23 +7,23 @@ spec: T14
 
 Nothing of a project is in this repository, only the scripts in `tests/field/ports/<project>/`, which fetch it. The data is made up, and made by the application itself.
 
-| | Spring PetClinic | The sample application of JHipster | Keycloak | Mastodon |
-|---|---|---|---|---|
-| Licence, what of it | Apache License 2.0; 43beff9 (6 January 2022) to 3be767b (14 December 2026) | Apache License 2.0; v2.20.0 (25 August 2015) to v10.0.0-beta.0 (2026) | Apache License 2.0; 20.0.5 (March 2023) to 26.8.4, source 25276df | AGPL-3.0; v3.5.19 (the line of 2022) to v5.0.4, source ba8e15a |
-| Tables, migrations | 7 tables; no migration tool: a `schema.sql` with `if not exists`, run at every start | 10 tables, later 7; Liquibase, whose six files are written anew in every version | 90 tables, later 99; Liquibase, 17 files in this stretch and 19 classes in Java | 84 tables, later 125, 357 indexes, 94 of them unique and not one a constraint, three materialized views; 268 migrations of Rails in this stretch, about 64 of them change rows |
-| Releases replayed | 4, which are all states of its schema for PostgreSQL | 10 | 9 of 10; 22.0.5 has the schema of 21.1.2 | 9 of 10; 4.1.25 has the schema of 4.0.15 |
-| 1. The first hour | its two files taken as they are, 0 statements refused; rows in 1 of 7 tables until [the sequences stand behind its rows](2027-01-01-rows-of-schema-with-their-keys-leave-the-sequence-at-one.md) | the file of `pg_dump` taken as it is, but for [two lines](2027-01-01-schema-file-of-pg-dump-stops-at-restrict.md); rows in all tables | the file of `pg_dump` taken as it is; rows of the baseline written by the server itself | the file of `pg_dump` needed four changes, see below; 31 entries of test data by hand |
-| 2. The history | 3 steps, 10 parts, no `todo`; 2 steps right, 1 [right by hand](2027-01-01-unique-constraint-stops-at-the-rows-that-the-tool-wrote-before.md) | 9 steps, 64 parts, 20 `todo`; 3 steps right as made or with "yes" to each `todo`, 6 right by hand, 0 not possible | 8 steps, 173 parts, 4 `todo`; 1 step right as made, 7 right by hand, 0 not possible | 8 steps, 462 parts, 33 `todo`; 0 steps right as made, 8 right by hand, **1 change not possible**: a value that the application encrypts |
-| 3. The real upgrade | right, PostgreSQL 15 and 18: every row, and the schema of a new database | the same | right, PostgreSQL 17 and 18: schema and every row as by its own way | right, PostgreSQL 17 and 18: every row but one flaw of its own way; the newest server serves on both |
-| 4. Rolling | not played: no middle size | not played | right for two steps, 7,896 requests, 1 wrong answer; one change [has no way](2027-01-01-wider-key-has-no-way-through-a-rolling-upgrade.md) | not played |
-| 5. A year | not played | not played | not played | not played |
-| Product, my time | ac82f09, a quarter of an hour | ac82f09, 25 minutes | eab04e0 to 417b7e4, about two hours | d450c76, most of an evening |
+| | Spring PetClinic | The sample application of JHipster | Keycloak | Mastodon | ThingsBoard |
+|---|---|---|---|---|---|
+| Licence, what of it | Apache License 2.0; 43beff9 (6 January 2022) to 3be767b (14 December 2026) | Apache License 2.0; v2.20.0 (25 August 2015) to v10.0.0-beta.0 (2026) | Apache License 2.0; 20.0.5 (March 2023) to 26.8.4, source 25276df | AGPL-3.0; v3.5.19 (the line of 2022) to v5.0.4, source ba8e15a | Apache License 2.0 (from 4.4 on partly BUSL-1.1, so nothing newer); v3.5.1 (May 2023) to v4.3.1.9 (November 2026), source d13c25a6f7 |
+| Tables, migrations | 7 tables; no migration tool: a `schema.sql` with `if not exists`, run at every start | 10 tables, later 7; Liquibase, whose six files are written anew in every version | 90 tables, later 99; Liquibase, 17 files in this stretch and 19 classes in Java | 84 tables, later 125, 357 indexes, 94 of them unique and not one a constraint, three materialized views; 268 migrations of Rails in this stretch, about 64 of them change rows | 56 tables, later 67, ten of them partitioned, later eleven, 19 views and routines; files of SQL for a new database, others for each upgrade, and Java between them |
+| Releases replayed | 4, which are all states of its schema for PostgreSQL | 10 | 9 of 10; 22.0.5 has the schema of 21.1.2 | 9 of 10; 4.1.25 has the schema of 4.0.15 | 9 |
+| 1. The first hour | its two files taken as they are, 0 statements refused; rows in 1 of 7 tables until [the sequences stand behind its rows](2027-01-01-rows-of-schema-with-their-keys-leave-the-sequence-at-one.md) | the file of `pg_dump` taken as it is, but for [two lines](2027-01-01-schema-file-of-pg-dump-stops-at-restrict.md); rows in all tables | the file of `pg_dump` taken as it is; rows of the baseline written by the server itself | the file of `pg_dump` needed four changes, see below; 31 entries of test data by hand | its four files of SQL taken as they are, after the views got names for their columns; partitions that the application makes [leave no proof](2027-01-02-partitions-that-the-application-makes-leave-no-proof.md) without a default partition |
+| 2. The history | 3 steps, 10 parts, no `todo`; 2 steps right, 1 [right by hand](2027-01-01-unique-constraint-stops-at-the-rows-that-the-tool-wrote-before.md) | 9 steps, 64 parts, 20 `todo`; 3 steps right as made or with "yes" to each `todo`, 6 right by hand, 0 not possible | 8 steps, 173 parts, 4 `todo`; 1 step right as made, 7 right by hand, 0 not possible | 8 steps, 462 parts, 33 `todo`; 0 steps right as made, 8 right by hand, **1 change not possible**: a value that the application encrypts | 8 steps, 243 parts, 22 `todo`, 39 parts by hand; 1 step right as made, 7 right by hand, 0 not possible |
+| 3. The real upgrade | right, PostgreSQL 15 and 18: every row, and the schema of a new database | the same | right, PostgreSQL 17 and 18: schema and every row as by its own way | right, PostgreSQL 17 and 18: every row but one flaw of its own way; the newest server serves on both | right, PostgreSQL 17 and 18: every value of the tenants as by its own way; the newest server serves on both |
+| 4. Rolling | not played: no middle size | not played | right for two steps, 7,896 requests, 1 wrong answer; one change [has no way](2027-01-01-wider-key-has-no-way-through-a-rolling-upgrade.md) | not played | not played |
+| 5. A year | not played | not played | not played | not played | not played |
+| Product, my time | ac82f09, a quarter of an hour | ac82f09, 25 minutes | eab04e0 to 417b7e4, about two hours | d450c76, most of an evening | 3b0138e to d1fccef, most of a day |
 
 ## Spring PetClinic
 
 Its oldest application for PostgreSQL made the database, and forty owners with eighty pets were put in through its forms. Then the same database went two ways to the schema of today:
 
-| | By MIG-Ace, 1.0.0 to 1.3.0 | By PetClinic itself: its newest application starts on it | Mastodon |
+| | By MIG-Ace, 1.0.0 to 1.3.0 | By PetClinic itself: its newest application starts on it |
 |---|---|---|
 | Rows | all there, unchanged | all there, unchanged |
 | The schema, against a new database | the same | **seven indexes twice**, because they got names and `create index if not exists` makes them again; **two columns still mandatory**, because `create table if not exists` changes no table |
@@ -193,6 +193,67 @@ After seven more parts there was one difference left, and it is Mastodon's: its 
 
 To play it again: `states.mjs`, `ready.mjs`, `fill.mjs`, `answers.py`, `../replay.mjs` with `ROWS=`, `upgrade.mjs`; about fifteen minutes with the images at hand.
 
+## ThingsBoard
+
+The fifth, of the middle size, a server for devices: v3.5.1 to v4.3.1.9, MIG-Ace 3b0138e to d1fccef. Its schema is in files of SQL for a new database; a second set of files and Java code upgrade one that exists. So each release says twice what the schema is, and nothing compares the two.
+
+**The first hour.** `fill.mjs` starts 3.5.1 on an empty database and fills it through the API: two tenants, 80 devices that send 1,250 numbers, alarms, rule chains, firmware, logins of other providers, a customer of the public. Three things stood in the way:
+
+1. Ten tables are partitioned, and the application makes the partitions while it runs. A database that MIG-Ace builds has none, so no test row goes in: [[2027-01-02-partitions-that-the-application-makes-leave-no-proof]]. Each got a default partition in `schema/`.
+2. Views with `select *` [do not get the new column](2027-01-02-view-with-select-star-does-not-get-the-new-column.md). `named-views.mjs` writes the names.
+3. The made-up rows are no JSON and no base64, where a later release reads such a text. Three edits of the file of the baseline, and `rows.yaml`.
+
+**The history:** 243 parts from `mig make`, 39 by hand. `mig test` took 6 seconds at the start and 34 at the end.
+
+| Step | `mig make` | By hand |
+|---|---|---|
+| 3.6.4 | 82 parts, 11 `todo`, ten of them for the default partitions | equal titles of customers; the kinds of alarm get their own table |
+| 3.7 | 14 parts | a word becomes a number in the key of a table; `ts_kv_dictionary` became `key_dictionary`, found with its constraint and its sequence |
+| 3.8.1 | 65 parts, 7 `todo` | three tables got another name, [written before `mig make`](2027-01-01-second-candidate-of-a-rename-is-dropped.md); one row of switches goes to each login |
+| 3.9.1 | 29 parts, 2 `todo` | one more name; an app of two systems becomes two apps and a bundle |
+| 4.0.2 | 27 parts, 1 `todo` | a switch becomes JSON |
+| 4.1 | 2 parts | limits that say the same twice |
+| 4.2.2.9 | 17 parts | nothing but the number of the version |
+| 4.3.1.9 | 7 parts, 1 `todo` | the links of the calculated fields; [the table with one row](2027-01-01-no-way-through-the-proof-for-email-or-phone.md) without its index |
+
+Two `todo` were the best help: "Copy the rows first if their values move", at `oauth2_params` and at `mobile_app.oauth2_enabled`. Both times they did.
+
+**What the proof found in ThingsBoard.** Its upgrade to 3.6 fills the kinds of alarm with `insert into alarm_types select distinct tenant_id, type from alarm`. `alarm.tenant_id` may be empty, `alarm_types.tenant_id` may not, and the proof stopped at the made-up alarm without a tenant. I have not seen the application write such an alarm.
+
+**What the proof did not find,** and the newest server did: with everything green the page of the domains answered `500 … "this.propagateToEdge" is null`. ThingsBoard adds `edge_enabled` with `default false` in its upgrade, and its schema for a new database has no default. `mig make` reads the second, so the old rows stayed empty. That column may be empty by the schema, and the application cannot bear it. One `update`. At Mastodon too a value for the rows that exist was what got lost.
+
+**The upgrade.**
+
+| | By MIG-Ace | By ThingsBoard itself |
+|---|---|---|
+| Steps | one script from 3.5.1 | nine images, one after the other: 3.6.0, 3.7.0, 3.8.1, 3.9.0, 4.0.0, 4.1.0, 4.2.0, 4.2.2.9, 4.3.1.9. Image 3.8.1 takes "3.5.1" as a version it knows and then stops in the middle of its work |
+| Time, PostgreSQL 18 | 8 s, and 30 s in which the newest image loads its widgets | 303 s, 27 to 73 s for each image |
+| Against the schema of a new database | no difference | 24 of 976 things: names, defaults, columns that may be empty, an index with another fill factor, two routines left over |
+| Rows | 6,918 compared; of the tenants' own, every value is the same | |
+| The newest server | serves: 80 devices, 240 numbers, 640 attributes, alarms, chains, dashboards, domains, apps; a new number, a new device; no error in its log | the same numbers |
+
+What differs in the rows, all of it known: keys that an upgrade makes up (a bundle, the app for iOS and its secret, the cluster); the time until which a rule logs, one hour from the upgrade; five limits with the value 0 that Java writes into a profile, where the newest server reads a missing one as 0; the addresses for devices in the settings, and four templates and four rules for news of the edges, which Java writes in the upgrades of 2023 and 2024; and the widgets, which every version loads anew.
+
+**Not ported:** those addresses, templates and rules, whose texts are in Java. So the two old tenants get no news when an edge goes off.
+
+**For the host:** to PostgreSQL 15 and 16 this upgrade does not go: [[2027-01-02-statement-of-postgresql-18-is-written-for-an-older-one]], an identity column on a table with partitions.
+
+To play it again: `states.mjs`, `../named-views.mjs`, `rest.py`, `fill.mjs`, `answers.py`, `../replay.mjs`, `upgrade.mjs`; about twenty minutes with the images at hand.
+
 ## For the showcase
 
-Not yet a proposal: four of five projects, one of them large. **Keycloak is still ahead,** because its licence allows to show parts of the schema, its history has all kinds of changes, and the result is the same to the last row. **Mastodon has the best story:** the proof finds on the first day what its team found after six weeks. But it is under the AGPL, so its schema cannot stand in an example under Apache 2.0, and a good half of the work are moves of data that one has to know of. It is the better blog article than example. The sample of JHipster has eleven years, renames that come back, a key that gets shorter, and a newest application that refuses its own older database. PetClinic has something to show, because its own upgrade leaves a database on which its newest application cannot save a pet. It is small, and it has no change with data in its history.
+Five projects are played, one of them large. **The proposal is Keycloak.**
+
+- People who run software know it, and its upgrades are known to need care.
+- MIG-Ace carries it honestly: the schema was right in every step, and every one of 2,287 rows was as by its own way.
+- It has something to see: text that becomes numbers, a column that moves into a new table with its rows, 101 parts in one release, and a rolling upgrade with 7,896 requests while two versions served.
+- Its licence, Apache 2.0, is that of an example here.
+- What an honest page has to say as well: four moves of data that no comparison of schemas shows, and the one change [without a way](2027-01-01-wider-key-has-no-way-through-a-rolling-upgrade.md) through a rolling upgrade.
+
+**The second choice is ThingsBoard**, up to 4.3.1.9, also Apache 2.0. Its story is shorter to tell: nine images and five minutes, or one script and eight seconds, and the same values. Three things speak against the first place: the partitions made at run time need a default partition that the project does not have, the newest releases are no longer under Apache 2.0 alone, and it was not played rolling.
+
+**Mastodon has the best story**, because the proof finds on the first day what its team found after six weeks. It is under the AGPL, so its schema cannot stand in an example here. A page can tell it in words.
+
+Too small for the first place: PetClinic, a good first page of a manual, and the sample of JHipster, whose history is none of a real database.
+
+Step 5, a year on MIG-Ace, is next, with Keycloak.

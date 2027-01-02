@@ -139,6 +139,12 @@ snippet(V, 'values-of-4-3', [
     ('output-to-the-chain', 'The result of a field goes through the rule chain, as it did.', "update calculated_field set configuration = jsonb_set(configuration::jsonb, '{output,strategy}', '{\"type\": \"RULE_CHAIN\"}') where configuration::jsonb -> 'output' is not null and configuration::jsonb #> '{output,strategy}' is null", True)])
 for v in ('4.0.2', '4.1', '4.2.2.9', '4.3.1.9'): without_rest(v)
 
+# The own upgrade of ThingsBoard adds this column with "default false"; the schema for a new database has no default, so the plan cannot know that the old rows need a value.
+snippet('3.7', 'nothing-goes-to-the-edges', [('nothing-goes-to-the-edges', 'What is there is not sent to the edges, as before.', 'update oauth2_params set edge_enabled = false where edge_enabled is null')], row('oauth2_params', 'required'))
+
+# ThingsBoard reads in this row which version the database has.
+for v, number in (('3.6.4', 3006004), ('3.7', 3007000), ('3.8.1', 3008001), ('3.9.1', 3009001), ('4.0.2', 4000002), ('4.1', 4001000), ('4.2.2.9', 4002002009), ('4.3.1.9', 4003001009)): snippet(v, 'version-' + v.replace('.', '-'), [('version-' + v.replace('.', '-'), 'The version of the database as ThingsBoard reads it.', f'update tb_schema_settings set schema_version = {number} where schema_version = (select max(schema_version) from tb_schema_settings)')])
+
 # The rows that mig baseline makes up hold words where the application writes base64 and JSON; --rows does not replace them, so the file of the baseline is edited.
 ANSWERS['baseline'] = [["^(INSERT INTO public\\.tb_user VALUES .*)'additional_info[a-z_]*\\d*'", "$1'{}'"], ["^(INSERT INTO public\\.resource VALUES .*)'data[a-z]*\\d*'", "$1'aGFsbG8='"], ["^(INSERT INTO public\\.user_settings VALUES .*)'settings[a-z]*\\d*'", "$1'{}'"], ["^(INSERT INTO public\\.oauth2_registration VALUES .*)'additional_info[a-z_]*\\d*'", "$1'{\"providerName\":\"Books\"}'"]]
 
