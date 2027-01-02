@@ -56,7 +56,7 @@ It does not say that the writes in between went without it, and nobody can tell 
 
 In a rolling upgrade the application runs during both phases; that is their purpose. So a trigger may not be away in a moment that others can see. The part that needs it away runs in a transaction: the trigger can go, the column can go, and the trigger of `schema/` can come back before the same transaction ends. The lock that the part takes keeps every writer out until then. For a trigger of 1.1.0 that fits the table right after the part, as here, nothing stands against it.
 
-Where that does not go, a red proof, or a stop, is better than this.
+Where that does not go, a red proof, or a stop, is better than this. So it is with a view and with a function in the form `begin atomic` that reads `isbn`: I tried both with the same drop, and the proof is red, "has another definition than in the release 1.0.0".
 
 ## How often
 
