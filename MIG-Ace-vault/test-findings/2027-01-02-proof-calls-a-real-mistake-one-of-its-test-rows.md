@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: f46bae9 (product as of c6eb588)
 spec: T14 (a year with Keycloak)
 severity: misleads
-status: new
+status: corrected
 ---
 
 # The proof stops at a real mistake and says "it is about a test row, not about the rows of an installation"

@@ -166,3 +166,9 @@ A plain upgrade of `mig test` did not name its written rows at all, only a walk 
 **Not built of this sentence of the criterion:** the rows of the baseline. The message says that they count and are not listed. To name them, and to say which of them are made up, it needs the note of M7.43-AC-09, which is not built. The message names the rows of the table and not only those with the equal value; which value repeats is in the detail of PostgreSQL, which the failure of a run does not carry for a unique index that cannot be built.
 
 **Still to do of AC-16:** a boolean and a column whose check allows a list take their values in turn, and the row that cannot keep a unique rule for that reason.
+
+## The words below a failed part no longer say what the proof cannot know
+
+[Finding](../test-findings/2027-01-02-proof-calls-a-real-mistake-one-of-its-test-rows.md) of the tester, a day after the message of M7.32-AC-21 reached every upgrade: the words said "it is about a test row, not about the rows of an installation" below every failure in a table with test rows, also below a fill that makes rows equal at a customer and below a column that does not exist. Who believes it changes the test row until the proof is green, and ships the mistake.
+
+The words leave it open now: the statement may have failed at a test row or at a row that an installation can have as well; where an installation can have such a row the part is wrong, where none can, the test row gets other values. Below a name that PostgreSQL does not know and below a syntax error they say nothing, because no row has anything to do with either (`NEVER_A_ROW` in `cli/src/test-rows-behind.ts`). A failure of a run carries the message and not the class of the error, so the two are told by the words of PostgreSQL.

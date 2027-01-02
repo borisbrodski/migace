@@ -76,8 +76,8 @@
         {
             "name": "words: every table of the proof counts",
             "file": "cli/src/test-rows-behind.ts",
-            "text": "    const rows = written.filter(row => named(row.table));",
-            "replacement": "    const rows = written;"
+            "text": "written.filter(row => named(row.table));",
+            "replacement": "written;"
         },
         {
             "name": "words: a table is found inside a longer name",

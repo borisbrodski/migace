@@ -24,6 +24,18 @@
             "file": "cli/src/test-command.ts",
             "text": "texts.where, 'written' in run ? run.written : []) || undefined;",
             "replacement": "texts.where) || undefined;"
+        },
+        {
+            "name": "the words stand below a name that PostgreSQL does not know",
+            "file": "cli/src/test-rows-behind.ts",
+            "text": "/does not exist$|^syntax error /",
+            "replacement": "/^syntax error /"
+        },
+        {
+            "name": "the words stand below a statement that PostgreSQL cannot read",
+            "file": "cli/src/test-rows-behind.ts",
+            "text": "/does not exist$|^syntax error /",
+            "replacement": "/does not exist$/"
         }
     ]
 }
