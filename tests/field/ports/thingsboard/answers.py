@@ -21,6 +21,10 @@ PARTITIONED = ('alarm_comment', 'audit_log', 'edge_event', 'error_event', 'lc_ev
 def rest(t): return t + ('_indefinite' if t == 'ts_kv' else '_rest')
 def without_rest(version): [edit(version, r"^[\s\S]*$", "", f"- {rest(t).replace('_', '-')}-") for t in PARTITIONED]
 
+# A text that holds JSON gets some in the full test row.
+def value(table, column, text): ANSWERS.setdefault('*', []).extend([[f"^(  - table: {table}\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)", f"$1    row: {{ {column}: {text} }}\n"], [f"^(  - table: {table}\\n(?:    as: \\w+\\n)?    fill: all\\n    row: {{ )(?!.*{column}:)", f"$1{column}: {text}, "]])
+for t, c in (('tb_user', 'additional_info'), ('oauth2_registration', 'additional_info'), ('oauth2_client', 'additional_info'), ('mobile_app_settings', 'android_config'), ('mobile_app_settings', 'ios_config'), ('calculated_field', 'configuration')): value(t, c, "'{}'")
+
 V = '3.6.4'
 say(V, ("rename of", "n"))
 # The first snippet makes the ten partitions, each with its two test rows, and the snippets that mig make wrote for them go.
@@ -56,7 +60,86 @@ snippet(V, 'values-of-3-7', [
     ('executions-per-message', 'The limit was without a meaning at 0.', "update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration,maxRuleNodeExecutionsPerMessage}', '1000') where profile_data -> 'configuration' is not null and coalesce(profile_data #>> '{configuration,maxRuleNodeExecutionsPerMessage}', '0') = '0'", True),
     ('limits-of-a-gateway', 'A gateway starts with the limits of a device.', "update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration}', jsonb_strip_nulls(jsonb_build_object(" + ', '.join(f"'{g}', profile_data #> '{{configuration,{d}}}'" for g, d in LIMITS) + ")) || jsonb_strip_nulls(profile_data -> 'configuration')) where profile_data -> 'configuration' is not null", True)])
 
+V = '3.8.1'
+# Three tables get other names, and mig make pairs each with a wrong one: so the renames come first, by hand.
+ANSWERS[V + '-'] = [['tables-of-the-logins-elsewhere', ''.join(part(f"{a}-is-{b}".replace('_', '-'), f'The table {a} is {b} now.', f"alter table {a} rename to {b}", True) for a, b in (('oauth2_mobile', 'mobile_app'), ('oauth2_domain', 'domain'), ('oauth2_registration', 'oauth2_client')))]]
+say(V, ("domain.domain_name to (domain.)?name", "y"), ("rename of", "n"))
+SYSTEM = "'13814000-1dd2-11b2-8080-808080808080'"
+edit(V, r"^  - [a-z-]+-version-seq-start-behind-the-rows:\n(?:    .*\n?)+\n*", "")          # a counter of changes, no key: the rows start with the version 0 and 1
+edit(V, r"set tenant_id = \?", "set tenant_id = " + SYSTEM)
+edit(V, r"^      do: update oauth2_client set title = \? where title is null$", "      native:\n        postgresql: update oauth2_client set title = coalesce(nullif(additional_info, '')::jsonb ->> 'providerName', login_button_label, client_id, id::text) where title is null")
+edit(V, r"^      todo: Copy the rows first if their values move\. oauth2_params .*\n", "")
+before(V, 'mobile-app-add-mobile-app-pkg-name-key', ('mobile-app-once', 'One application for each package, the oldest stays.', "delete from mobile_app where exists (select 1 from mobile_app older where older.pkg_name = mobile_app.pkg_name and (older.created_time, older.id) < (mobile_app.created_time, mobile_app.id))", True))
+before(V, 'mobile-app-drop-column-oauth2-params-id',
+    ('domain-once', 'One domain for each name, the oldest stays.', "delete from domain where exists (select 1 from domain older where older.domain_name = domain.domain_name and (older.created_time, older.id) < (domain.created_time, domain.id))", True),
+    ('domain-switches', 'What was switched on for all of them is a switch of each now.', "update domain set oauth2_enabled = p.enabled, edge_enabled = p.edge_enabled from oauth2_params p where p.id = domain.oauth2_params_id", True),
+    ('mobile-app-switches', 'The same for the applications.', "update mobile_app set oauth2_enabled = p.enabled, tenant_id = " + SYSTEM + " from oauth2_params p where p.id = mobile_app.oauth2_params_id", True),
+    ('clients-of-a-domain', 'Each domain keeps the services that it had.', "insert into domain_oauth2_client (domain_id, oauth2_client_id) select d.id, c.id from domain d join oauth2_client c on c.oauth2_params_id = d.oauth2_params_id where c.platforms is null or c.platforms in ('', 'WEB')", True),
+    ('clients-of-an-application', 'And each application.', "insert into mobile_app_oauth2_client (mobile_app_id, oauth2_client_id) select m.id, c.id from mobile_app m join oauth2_client c on c.oauth2_params_id = m.oauth2_params_id where c.platforms is null or c.platforms in ('', 'ANDROID', 'IOS')", True))
+snippet(V, 'values-of-3-8', [
+    ('images-are-images', 'The kind of a picture is a column now.', "update resource set resource_sub_type = 'IMAGE' where resource_type = 'IMAGE'"),
+    ('invitations-end', 'An invitation that is open ends in a day.', "update user_credentials set activate_token_exp_time = (extract(epoch from now()) * 1000)::bigint + 86400000 where activate_token is not null and activate_token_exp_time is null", True),
+    ('resets-end', 'The same for a new password.', "update user_credentials set reset_token_exp_time = (extract(epoch from now()) * 1000)::bigint + 86400000 where reset_token is not null and reset_token_exp_time is null", True),
+    ('hours-of-the-links', 'How long such links hold.', "update admin_settings set json_value = (json_value::jsonb || '{\"userActivationTokenTtl\": 24, \"passwordResetTokenTtl\": 24}')::varchar where key = 'securitySettings'", True),
+    ('profile-nodes', 'A node that does not keep the state of its rules does not fetch it either.', "update rule_node set configuration = case when configuration::jsonb ->> 'persistAlarmRulesState' = 'false' then (configuration::jsonb || '{\"fetchAlarmRulesStateOnStart\": \"false\"}')::varchar else configuration end, configuration_version = 1 where type = 'org.thingsboard.rule.engine.profile.TbDeviceProfileNode' and configuration_version < 1", True)])
+
+V = '3.9.1'
+ANSWERS[V + '-'] = [['settings-of-the-qr-code', part('settings-of-the-qr-code', 'The table held the settings of the QR code and is called so now.', 'alter table mobile_app_settings rename to qr_code_settings', True)]]
+say(V, ("mobile_app_oauth2_client to mobile_app_bundle_oauth2_client|mobile_app_id to ", "y"), ("rename of", "n"))
+edit(V, r"set product = \?", "set product = 'CE'")
+edit(V, r"^      todo: Copy the rows first if their values move\. mobile_app loses .*\n", "")
+# The bundle takes the key of its application, so the rows that named the application name the bundle already.
+before(V, 'mobile-app-bundle-oauth2-client-add-fk-domain',
+    ('applications-are-for-android', 'What there was is the application for Android, and a draft.', "update mobile_app set platform_type = 'ANDROID', status = 'DRAFT' where platform_type is null", True),
+    ('applications-for-ios', 'Each has a twin for iOS.', "insert into mobile_app (id, created_time, tenant_id, pkg_name, app_secret, platform_type, status) select gen_random_uuid(), created_time, tenant_id, pkg_name, app_secret, 'IOS', status from mobile_app where platform_type = 'ANDROID' and pkg_name is not null", True),
+    ('applications-in-a-bundle', 'And both are in a bundle, which has the switch now.', "insert into mobile_app_bundle (id, created_time, tenant_id, title, android_app_id, ios_app_id, oauth2_enabled) select a.id, a.created_time, a.tenant_id, left(a.pkg_name, 239) || ' (autogenerated)', a.id, i.id, a.oauth2_enabled from mobile_app a left join mobile_app i on i.pkg_name = a.pkg_name and i.platform_type = 'IOS' where a.platform_type = 'ANDROID'", True))
+before(V, 'qr-code-settings-drop-column-android-config',
+    ('qr-code-android-application', 'The application that the QR code names is there, as a draft if it is new.', "insert into mobile_app (id, created_time, tenant_id, pkg_name, platform_type, status) select gen_random_uuid(), (extract(epoch from now()) * 1000)::bigint, q.tenant_id, q.android_config::jsonb ->> 'appPackage', 'ANDROID', 'DRAFT' from qr_code_settings q where q.android_config::jsonb ->> 'appPackage' is not null on conflict (pkg_name, platform_type) do nothing", True),
+    ('qr-code-ios-application', 'The same for iOS, without the team in front of the name.', "insert into mobile_app (id, created_time, tenant_id, pkg_name, platform_type, status) select gen_random_uuid(), (extract(epoch from now()) * 1000)::bigint, q.tenant_id, substring(q.ios_config::jsonb ->> 'appId' from position('.' in q.ios_config::jsonb ->> 'appId') + 1), 'IOS', 'DRAFT' from qr_code_settings q where q.ios_config::jsonb ->> 'appId' is not null on conflict (pkg_name, platform_type) do nothing", True),
+    ('qr-code-android-shop', 'What the shop of Android needs goes to the application.', "update mobile_app m set store_info = (q.android_config::jsonb - 'appPackage' - 'enabled')::text from qr_code_settings q where m.platform_type = 'ANDROID' and m.pkg_name = q.android_config::jsonb ->> 'appPackage'", True),
+    ('qr-code-ios-shop', 'And that of iOS.', "update mobile_app m set store_info = (q.ios_config::jsonb - 'enabled')::text from qr_code_settings q where m.platform_type = 'IOS' and m.pkg_name = substring(q.ios_config::jsonb ->> 'appId' from position('.' in q.ios_config::jsonb ->> 'appId') + 1)", True),
+    ('qr-code-bundle', 'An application of the QR code without a bundle gets one, with the one for iOS if that has none either.', "insert into mobile_app_bundle (id, created_time, tenant_id, title, android_app_id, ios_app_id) select a.id, a.created_time, a.tenant_id, left(a.pkg_name, 239) || ' (autogenerated)', a.id, (select i.id from mobile_app i where i.platform_type = 'IOS' and i.pkg_name = substring(q.ios_config::jsonb ->> 'appId' from position('.' in q.ios_config::jsonb ->> 'appId') + 1) and not exists (select 1 from mobile_app_bundle b where b.ios_app_id = i.id)) from qr_code_settings q join mobile_app a on a.platform_type = 'ANDROID' and a.pkg_name = q.android_config::jsonb ->> 'appPackage' where not exists (select 1 from mobile_app_bundle b where b.android_app_id = a.id)", True),
+    ('qr-code-switches', 'The two switches and the bundle are columns now.', "update qr_code_settings q set android_enabled = (android_config::jsonb ->> 'enabled')::boolean, ios_enabled = (ios_config::jsonb ->> 'enabled')::boolean, mobile_app_bundle_id = (select b.id from mobile_app_bundle b join mobile_app a on a.id = b.android_app_id where a.pkg_name = q.android_config::jsonb ->> 'appPackage')", True))
+before(V, 'rule-node-drop-column-debug-mode', ('rule-node-debug-settings', 'Who debugs goes on for a quarter of an hour.', "update rule_node set debug_settings = '{\"failuresEnabled\": true, \"allEnabledUntil\": ' || ((extract(epoch from now()) + 900) * 1000)::bigint || '}' where debug_mode", True))
+# Each application is in one bundle only, and those that are there have theirs: the full test row brings two of its own.
+edit(V, r"^  - table: mobile_app_bundle\n    fill: all\n(?:    row: .*\n)?", "  - table: mobile_app\n    as: for_android\n    fill: required\n  - table: mobile_app\n    as: for_ios\n    fill: required\n  - table: mobile_app_bundle\n    fill: all\n    row: { android_app_id: for_android.id, ios_app_id: for_ios.id }\n")
+snippet(V, 'values-of-3-9', [
+    ('last-logins', 'The last login and the failed ones stood in the notes of a person.', "update user_credentials c set last_login_ts = (u.additional_info::jsonb ->> 'lastLoginTs')::bigint, failed_login_attempts = (u.additional_info::jsonb ->> 'failedLoginAttempts')::integer from tb_user u where u.id = c.user_id and c.last_login_ts is null and u.additional_info::jsonb ->> 'lastLoginTs' is not null", True),
+    ('notes-without-logins', 'They leave the notes.', "update tb_user set additional_info = (additional_info::jsonb - 'lastLoginTs' - 'failedLoginAttempts' - 'userCredentialsEnabled')::text where jsonb_typeof(additional_info::jsonb) = 'object'", True),
+    ('modules-are-extensions', 'The kind of a module in JavaScript.', "update resource set resource_sub_type = 'EXTENSION' where resource_type = 'JS_MODULE' and resource_sub_type is null")])
+
+V = '4.0.2'
+say(V, ("rename of", "n"))
+# A new table that is partitioned: mig make writes an ordinary one.
+edit(V, r"^      do: \|\n        create table cf_debug_event \(\n((?:          .*\n)+)        \)$", "      native:\n        postgresql: |\n          create table cf_debug_event (\n$1          ) partition by range (ts)\n\n  - cf-debug-event-rows-without-a-partition:\n      doc: The partition for the rows that no other one takes.\n      native:\n        postgresql: create table cf_debug_event_rest partition of cf_debug_event default")
+NODE = 'org.thingsboard.rule.engine.telemetry.TbMsg'
+ADVANCED = '{"type": "ADVANCED", "timeseries": {"type": "ON_EVERY_MESSAGE"}, "latest": {"type": "SKIP"}, "webSockets": {"type": "ON_EVERY_MESSAGE"}, "calculatedFields": {"type": "ON_EVERY_MESSAGE"}}'
+snippet(V, 'values-of-4-0', [
+    ('nodes-that-save-numbers', 'What a node does with a number is a setting of three strategies now.', "update rule_node set configuration = ((configuration::jsonb - 'skipLatestPersistence') || jsonb_build_object('processingSettings', case when configuration::jsonb ->> 'skipLatestPersistence' = 'true' then '" + ADVANCED + "'::jsonb else '{\"type\": \"ON_EVERY_MESSAGE\"}'::jsonb end))::text, configuration_version = 1 where type = '" + NODE + "TimeseriesNode' and configuration_version = 0", True),
+    ('nodes-that-save-attributes', 'The same for attributes.', "update rule_node set configuration = (configuration::jsonb || '{\"processingSettings\": {\"type\": \"ON_EVERY_MESSAGE\"}}')::text, configuration_version = 3 where type = '" + NODE + "AttributesNode' and configuration_version = 2", True),
+    ('limits-of-calculated-fields', 'The limits of the new fields, where a profile has none.', "update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration}', '{\"maxCalculatedFieldsPerEntity\": 5, \"maxArgumentsPerCF\": 10, \"maxDataPointsPerRollingArg\": 1000, \"maxStateSizeInKBytes\": 32, \"maxSingleValueArgumentSizeInKBytes\": 2}' || (profile_data -> 'configuration')) where profile_data -> 'configuration' is not null", True),
+    ('minutes-of-debugging', 'How long a node may debug.', "update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration,maxDebugModeDurationMinutes}', '15') where profile_data -> 'configuration' is not null and coalesce((profile_data #>> '{configuration,maxDebugModeDurationMinutes}')::integer, 0) = 0", True)])
+
+V = '4.1'
+say(V, ("rename of", "n"))
+CASSANDRA = ['cassandraReadQueryTenantCoreRateLimits', 'cassandraWriteQueryTenantCoreRateLimits', 'cassandraReadQueryTenantRuleEngineRateLimits', 'cassandraWriteQueryTenantRuleEngineRateLimits']
+snippet(V, 'values-of-4-1', [
+    ('one-limit-becomes-four', 'Reading and writing have limits of their own.', "update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration}', ((profile_data -> 'configuration') - 'cassandraQueryTenantRateLimitsConfiguration') || jsonb_build_object(" + ', '.join(f"'{c}', profile_data #> '{{configuration,cassandraQueryTenantRateLimitsConfiguration}}'" for c in CASSANDRA) + ")) where profile_data -> 'configuration' ? 'cassandraQueryTenantRateLimitsConfiguration'", True),
+    ('rules-for-that-limit', 'And a rule that told of the one tells of all.', "update notification_rule set trigger_config = replace(trigger_config, '\"CASSANDRA_QUERIES\"', '" + ','.join(f'\"CASSANDRA_{a}_QUERIES_{b}\"' for b in ('CORE', 'RULE_ENGINE', 'MONOLITH') for a in ('WRITE', 'READ')) + "') where trigger_type = 'RATE_LIMITS'", True),
+    ('chains-that-use-a-chain', 'A chain that hands over to another one is related to it.', "insert into relation (from_id, from_type, to_id, to_type, relation_type_group, relation_type) select distinct rule_chain_id, 'RULE_CHAIN', (configuration::jsonb ->> 'ruleChainId')::uuid, 'RULE_CHAIN', 'COMMON', 'Uses' from rule_node where type = 'org.thingsboard.rule.engine.flow.TbRuleChainInputNode' and configuration::jsonb ->> 'ruleChainId' is not null and rule_chain_id is not null on conflict do nothing", True)])
+
+V = '4.2.2.9'
+say(V, ("rename of", "n"))
+
+V = '4.3.1.9'
+say(V, ("rename of", "n"))
+NEW = {'minAllowedScheduledUpdateIntervalInSecForCF': 10, 'maxRelationLevelPerCfArgument': 2, 'maxRelatedEntitiesToReturnPerCfArgument': 100, 'minAllowedDeduplicationIntervalInSecForCF': 10, 'minAllowedAggregationIntervalInSecForCF': 60, 'intermediateAggregationIntervalInSecForCF': 300, 'cfReevaluationCheckInterval': 60, 'alarmsReevaluationInterval': 60}
+snippet(V, 'values-of-4-3', [
+    ('more-limits-of-calculated-fields', 'Eight new limits, where a profile has none.', "update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration}', '" + json.dumps(NEW) + "' || jsonb_strip_nulls(profile_data -> 'configuration')) where profile_data -> 'configuration' is not null", True),
+    ('output-to-the-chain', 'The result of a field goes through the rule chain, as it did.', "update calculated_field set configuration = jsonb_set(configuration::jsonb, '{output,strategy}', '{\"type\": \"RULE_CHAIN\"}') where configuration::jsonb -> 'output' is not null and configuration::jsonb #> '{output,strategy}' is null", True)])
+for v in ('4.0.2', '4.1', '4.2.2.9', '4.3.1.9'): without_rest(v)
+
 # The rows that mig baseline makes up hold words where the application writes base64 and JSON; --rows does not replace them, so the file of the baseline is edited.
-ANSWERS['baseline'] = [["^(INSERT INTO public\\.resource VALUES .*)'data[a-z]*\\d*'", "$1'aGFsbG8='"], ["^(INSERT INTO public\\.user_settings VALUES .*)'settings[a-z]*\\d*'", "$1'{}'"]]
+ANSWERS['baseline'] = [["^(INSERT INTO public\\.tb_user VALUES .*)'additional_info[a-z_]*\\d*'", "$1'{}'"], ["^(INSERT INTO public\\.resource VALUES .*)'data[a-z]*\\d*'", "$1'aGFsbG8='"], ["^(INSERT INTO public\\.user_settings VALUES .*)'settings[a-z]*\\d*'", "$1'{}'"], ["^(INSERT INTO public\\.oauth2_registration VALUES .*)'additional_info[a-z_]*\\d*'", "$1'{\"providerName\":\"Books\"}'"]]
 
 json.dump(ANSWERS, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'answers.json'), 'w'), indent=1, ensure_ascii=False)

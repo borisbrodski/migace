@@ -64,3 +64,12 @@ The coverage rule asks each changed table for its two rows, and does not know a 
 ## The scenario as data
 
 `MIG= RUNNER= node tests/field/make/run-time-partitions.mjs`; `DEFAULT=1` with a default partition, `DEFAULT=2` with its snippets deleted.
+
+**The first such table of a project, 2027-01-02, acdd7ed.** A new table with `partition by range (day)` and no partition in `schema/`: `mig make` writes an ordinary `create table sale (…)` without `partition by` and without a `todo`, and ends with
+
+```text
+  ✗ the new snippets leave 1 difference; this is a defect of MIG-Ace. Please report it. The files stay.
+    different   table sale: partitioned: expected yes, actual nothing
+```
+
+With a partition in `schema/` the part for that partition has a `todo`, and the one for the table has none either. Nothing wrong reaches a customer, as the proof is red. But the key of the partitions is the one thing that the developer has to know here, and the line "not compared: key of a partitioned table sale" stands above, so a wrong key is proven.

@@ -67,3 +67,12 @@ Added later on 1 January, product as of b268470. An optional column `name_key` t
 ```
 
 The entry that it asks for cannot help, since the trigger fills that row too. What goes is to make the column mandatory. `tests/field/stories/filled.mjs`, the four forms with an optional column.
+
+**Another shape, played on acdd7ed, 2027-01-02 (T14): a table that holds one row.** Settings of an installation stand in such a table, and a unique index on a constant keeps it at one:
+
+```sql
+create table shop (id bigint primary key, name varchar(20), city varchar(20));
+create unique index one_shop on shop ((true));
+```
+
+The rule asks for two rows, `all` and `required`, and the table takes one: `duplicate key value violates unique constraint "one_shop"`, or with one of them only, `shop has no row in which every column that may be empty is empty`. So neither the new table nor a later column of it can be proven. ThingsBoard 4.3 has it, `tb_cluster_single_row`, and I had to leave the index out of `schema/` to go on.

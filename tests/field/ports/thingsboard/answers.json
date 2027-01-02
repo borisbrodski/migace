@@ -1,4 +1,54 @@
 {
+ "*": [
+  [
+   "^(  - table: tb_user\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+   "$1    row: { additional_info: '{}' }\n"
+  ],
+  [
+   "^(  - table: tb_user\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*additional_info:)",
+   "$1additional_info: '{}', "
+  ],
+  [
+   "^(  - table: oauth2_registration\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+   "$1    row: { additional_info: '{}' }\n"
+  ],
+  [
+   "^(  - table: oauth2_registration\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*additional_info:)",
+   "$1additional_info: '{}', "
+  ],
+  [
+   "^(  - table: oauth2_client\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+   "$1    row: { additional_info: '{}' }\n"
+  ],
+  [
+   "^(  - table: oauth2_client\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*additional_info:)",
+   "$1additional_info: '{}', "
+  ],
+  [
+   "^(  - table: mobile_app_settings\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+   "$1    row: { android_config: '{}' }\n"
+  ],
+  [
+   "^(  - table: mobile_app_settings\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*android_config:)",
+   "$1android_config: '{}', "
+  ],
+  [
+   "^(  - table: mobile_app_settings\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+   "$1    row: { ios_config: '{}' }\n"
+  ],
+  [
+   "^(  - table: mobile_app_settings\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*ios_config:)",
+   "$1ios_config: '{}', "
+  ],
+  [
+   "^(  - table: calculated_field\\n(?:    as: \\w+\\n)?    fill: all\\n)(?!    row)",
+   "$1    row: { configuration: '{}' }\n"
+  ],
+  [
+   "^(  - table: calculated_field\\n(?:    as: \\w+\\n)?    fill: all\\n    row: { )(?!.*configuration:)",
+   "$1configuration: '{}', "
+  ]
+ ],
  "3.6.4?": [
   [
    "rename of",
@@ -99,15 +149,15 @@
  "3.7": [
   [
    "^(  - attribute-kv-drop-attribute-kv-pkey:)$",
-   "  - attribute-keys-into-the-dictionary:\n      doc: Every key of an attribute gets its number.\n      native:\n        postgresql: |\n          insert into key_dictionary (key) select distinct attribute_key from attribute_kv on conflict do nothing\n\n  - attribute-key-as-its-number:\n      doc: The key gives way to its number, still as a text.\n      native:\n        postgresql: |\n          update attribute_kv set attribute_key = d.key_id::text from key_dictionary d where d.key = attribute_kv.attribute_key\n\n$1"
+   "  - attribute-keys-into-the-dictionary:\n      doc: Every key of an attribute gets its number.\n      native:\n        postgresql: |\n          insert into key_dictionary (key) select distinct attribute_key from attribute_kv on conflict do nothing\n\n  - attribute-key-as-its-number:\n      doc: The key gives way to its number, still as a text.\n      native:\n        postgresql: |\n          update attribute_kv set attribute_type = case attribute_type when 'CLIENT_SCOPE' then '1' when 'SERVER_SCOPE' then '2' when 'SHARED_SCOPE' then '3' else '0' end, attribute_key = d.key_id::text from key_dictionary d where d.key = attribute_kv.attribute_key\n\n$1"
   ],
   [
-   "^      do: (alter table attribute_kv alter column attribute_type type \\w+)$",
-   "      native:\n        postgresql: $1 using case attribute_type when 'CLIENT_SCOPE' then 1 when 'SERVER_SCOPE' then 2 when 'SHARED_SCOPE' then 3 else 0 end"
+   "^(      do: alter table attribute_kv alter column attribute_type type \\w+)$",
+   "$1 using cast(attribute_type as integer)"
   ],
   [
-   "^      do: (alter table attribute_kv alter column attribute_key type \\w+)$",
-   "      native:\n        postgresql: $1 using attribute_key::integer"
+   "^(      do: alter table attribute_kv alter column attribute_key type \\w+)$",
+   "$1 using cast(attribute_key as integer)"
   ],
   [
    "^(  - customer-add-customer-title-unq-key:)$",
@@ -120,7 +170,405 @@
    "  - queues-into-queue-stats:\n      doc: The numbers of a queue hung at an asset whose name is queue_service.\n      native:\n        postgresql: |\n          insert into queue_stats (id, created_time, tenant_id, queue_name, service_id) select id, created_time, tenant_id, split_part(name, '_', 1), substring(name from position('_' in name) + 1) from asset where type = 'TbServiceQueue' and name like '%\\_%' and tenant_id is not null\n\n  - assets-of-queues-go:\n      doc: They are in queue_stats now.\n      do: |\n        delete from asset where type = 'TbServiceQueue'\n\n  - asset-profiles-of-queues-go:\n      doc: They have no asset any more.\n      do: |\n        delete from asset_profile where name = 'TbServiceQueue'\n\n  - executions-per-message:\n      doc: The limit was without a meaning at 0.\n      native:\n        postgresql: |\n          update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration,maxRuleNodeExecutionsPerMessage}', '1000') where profile_data -> 'configuration' is not null and coalesce(profile_data #>> '{configuration,maxRuleNodeExecutionsPerMessage}', '0') = '0'\n\n  - limits-of-a-gateway:\n      doc: A gateway starts with the limits of a device.\n      native:\n        postgresql: |\n          update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration}', jsonb_strip_nulls(jsonb_build_object('transportGatewayMsgRateLimit', profile_data #> '{configuration,transportDeviceMsgRateLimit}', 'transportGatewayDeviceMsgRateLimit', profile_data #> '{configuration,transportDeviceMsgRateLimit}', 'transportGatewayTelemetryMsgRateLimit', profile_data #> '{configuration,transportDeviceTelemetryMsgRateLimit}', 'transportGatewayDeviceTelemetryMsgRateLimit', profile_data #> '{configuration,transportDeviceTelemetryMsgRateLimit}', 'transportGatewayTelemetryDataPointsRateLimit', profile_data #> '{configuration,transportDeviceTelemetryDataPointsRateLimit}', 'transportGatewayDeviceTelemetryDataPointsRateLimit', profile_data #> '{configuration,transportDeviceTelemetryDataPointsRateLimit}')) || jsonb_strip_nulls(profile_data -> 'configuration')) where profile_data -> 'configuration' is not null\n\n"
   ]
  ],
+ "3.8.1-": [
+  [
+   "tables-of-the-logins-elsewhere",
+   "  - oauth2-mobile-is-mobile-app:\n      doc: The table oauth2_mobile is mobile_app now.\n      native:\n        postgresql: |\n          alter table oauth2_mobile rename to mobile_app\n\n  - oauth2-domain-is-domain:\n      doc: The table oauth2_domain is domain now.\n      native:\n        postgresql: |\n          alter table oauth2_domain rename to domain\n\n  - oauth2-registration-is-oauth2-client:\n      doc: The table oauth2_registration is oauth2_client now.\n      native:\n        postgresql: |\n          alter table oauth2_registration rename to oauth2_client\n\n"
+  ]
+ ],
+ "3.8.1?": [
+  [
+   "domain.domain_name to (domain.)?name",
+   "y"
+  ],
+  [
+   "rename of",
+   "n"
+  ],
+  [
+   "\\[[yY]/[nN]\\]",
+   "y"
+  ]
+ ],
+ "3.8.1": [
+  [
+   "^  - [a-z-]+-version-seq-start-behind-the-rows:\\n(?:    .*\\n?)+\\n*",
+   ""
+  ],
+  [
+   "set tenant_id = \\?",
+   "set tenant_id = '13814000-1dd2-11b2-8080-808080808080'"
+  ],
+  [
+   "^      do: update oauth2_client set title = \\? where title is null$",
+   "      native:\n        postgresql: update oauth2_client set title = coalesce(nullif(additional_info, '')::jsonb ->> 'providerName', login_button_label, client_id, id::text) where title is null"
+  ],
+  [
+   "^      todo: Copy the rows first if their values move\\. oauth2_params .*\\n",
+   ""
+  ],
+  [
+   "^(  - mobile-app-add-mobile-app-pkg-name-key:)$",
+   "  - mobile-app-once:\n      doc: One application for each package, the oldest stays.\n      native:\n        postgresql: |\n          delete from mobile_app where exists (select 1 from mobile_app older where older.pkg_name = mobile_app.pkg_name and (older.created_time, older.id) < (mobile_app.created_time, mobile_app.id))\n\n$1"
+  ],
+  [
+   "^(  - mobile-app-drop-column-oauth2-params-id:)$",
+   "  - domain-once:\n      doc: One domain for each name, the oldest stays.\n      native:\n        postgresql: |\n          delete from domain where exists (select 1 from domain older where older.domain_name = domain.domain_name and (older.created_time, older.id) < (domain.created_time, domain.id))\n\n  - domain-switches:\n      doc: What was switched on for all of them is a switch of each now.\n      native:\n        postgresql: |\n          update domain set oauth2_enabled = p.enabled, edge_enabled = p.edge_enabled from oauth2_params p where p.id = domain.oauth2_params_id\n\n  - mobile-app-switches:\n      doc: The same for the applications.\n      native:\n        postgresql: |\n          update mobile_app set oauth2_enabled = p.enabled, tenant_id = '13814000-1dd2-11b2-8080-808080808080' from oauth2_params p where p.id = mobile_app.oauth2_params_id\n\n  - clients-of-a-domain:\n      doc: Each domain keeps the services that it had.\n      native:\n        postgresql: |\n          insert into domain_oauth2_client (domain_id, oauth2_client_id) select d.id, c.id from domain d join oauth2_client c on c.oauth2_params_id = d.oauth2_params_id where c.platforms is null or c.platforms in ('', 'WEB')\n\n  - clients-of-an-application:\n      doc: And each application.\n      native:\n        postgresql: |\n          insert into mobile_app_oauth2_client (mobile_app_id, oauth2_client_id) select m.id, c.id from mobile_app m join oauth2_client c on c.oauth2_params_id = m.oauth2_params_id where c.platforms is null or c.platforms in ('', 'ANDROID', 'IOS')\n\n$1"
+  ]
+ ],
+ "3.8.1+": [
+  [
+   "values-of-3-8",
+   "  - images-are-images:\n      doc: The kind of a picture is a column now.\n      do: |\n        update resource set resource_sub_type = 'IMAGE' where resource_type = 'IMAGE'\n\n  - invitations-end:\n      doc: An invitation that is open ends in a day.\n      native:\n        postgresql: |\n          update user_credentials set activate_token_exp_time = (extract(epoch from now()) * 1000)::bigint + 86400000 where activate_token is not null and activate_token_exp_time is null\n\n  - resets-end:\n      doc: The same for a new password.\n      native:\n        postgresql: |\n          update user_credentials set reset_token_exp_time = (extract(epoch from now()) * 1000)::bigint + 86400000 where reset_token is not null and reset_token_exp_time is null\n\n  - hours-of-the-links:\n      doc: How long such links hold.\n      native:\n        postgresql: |\n          update admin_settings set json_value = (json_value::jsonb || '{\"userActivationTokenTtl\": 24, \"passwordResetTokenTtl\": 24}')::varchar where key = 'securitySettings'\n\n  - profile-nodes:\n      doc: A node that does not keep the state of its rules does not fetch it either.\n      native:\n        postgresql: |\n          update rule_node set configuration = case when configuration::jsonb ->> 'persistAlarmRulesState' = 'false' then (configuration::jsonb || '{\"fetchAlarmRulesStateOnStart\": \"false\"}')::varchar else configuration end, configuration_version = 1 where type = 'org.thingsboard.rule.engine.profile.TbDeviceProfileNode' and configuration_version < 1\n\n"
+  ]
+ ],
+ "3.9.1-": [
+  [
+   "settings-of-the-qr-code",
+   "  - settings-of-the-qr-code:\n      doc: The table held the settings of the QR code and is called so now.\n      native:\n        postgresql: |\n          alter table mobile_app_settings rename to qr_code_settings\n\n"
+  ]
+ ],
+ "3.9.1?": [
+  [
+   "mobile_app_oauth2_client to mobile_app_bundle_oauth2_client|mobile_app_id to ",
+   "y"
+  ],
+  [
+   "rename of",
+   "n"
+  ],
+  [
+   "\\[[yY]/[nN]\\]",
+   "y"
+  ]
+ ],
+ "3.9.1": [
+  [
+   "set product = \\?",
+   "set product = 'CE'"
+  ],
+  [
+   "^      todo: Copy the rows first if their values move\\. mobile_app loses .*\\n",
+   ""
+  ],
+  [
+   "^(  - mobile-app-bundle-oauth2-client-add-fk-domain:)$",
+   "  - applications-are-for-android:\n      doc: What there was is the application for Android, and a draft.\n      native:\n        postgresql: |\n          update mobile_app set platform_type = 'ANDROID', status = 'DRAFT' where platform_type is null\n\n  - applications-for-ios:\n      doc: Each has a twin for iOS.\n      native:\n        postgresql: |\n          insert into mobile_app (id, created_time, tenant_id, pkg_name, app_secret, platform_type, status) select gen_random_uuid(), created_time, tenant_id, pkg_name, app_secret, 'IOS', status from mobile_app where platform_type = 'ANDROID' and pkg_name is not null\n\n  - applications-in-a-bundle:\n      doc: And both are in a bundle, which has the switch now.\n      native:\n        postgresql: |\n          insert into mobile_app_bundle (id, created_time, tenant_id, title, android_app_id, ios_app_id, oauth2_enabled) select a.id, a.created_time, a.tenant_id, left(a.pkg_name, 239) || ' (autogenerated)', a.id, i.id, a.oauth2_enabled from mobile_app a left join mobile_app i on i.pkg_name = a.pkg_name and i.platform_type = 'IOS' where a.platform_type = 'ANDROID'\n\n$1"
+  ],
+  [
+   "^(  - qr-code-settings-drop-column-android-config:)$",
+   "  - qr-code-android-application:\n      doc: The application that the QR code names is there, as a draft if it is new.\n      native:\n        postgresql: |\n          insert into mobile_app (id, created_time, tenant_id, pkg_name, platform_type, status) select gen_random_uuid(), (extract(epoch from now()) * 1000)::bigint, q.tenant_id, q.android_config::jsonb ->> 'appPackage', 'ANDROID', 'DRAFT' from qr_code_settings q where q.android_config::jsonb ->> 'appPackage' is not null on conflict (pkg_name, platform_type) do nothing\n\n  - qr-code-ios-application:\n      doc: The same for iOS, without the team in front of the name.\n      native:\n        postgresql: |\n          insert into mobile_app (id, created_time, tenant_id, pkg_name, platform_type, status) select gen_random_uuid(), (extract(epoch from now()) * 1000)::bigint, q.tenant_id, substring(q.ios_config::jsonb ->> 'appId' from position('.' in q.ios_config::jsonb ->> 'appId') + 1), 'IOS', 'DRAFT' from qr_code_settings q where q.ios_config::jsonb ->> 'appId' is not null on conflict (pkg_name, platform_type) do nothing\n\n  - qr-code-android-shop:\n      doc: What the shop of Android needs goes to the application.\n      native:\n        postgresql: |\n          update mobile_app m set store_info = (q.android_config::jsonb - 'appPackage' - 'enabled')::text from qr_code_settings q where m.platform_type = 'ANDROID' and m.pkg_name = q.android_config::jsonb ->> 'appPackage'\n\n  - qr-code-ios-shop:\n      doc: And that of iOS.\n      native:\n        postgresql: |\n          update mobile_app m set store_info = (q.ios_config::jsonb - 'enabled')::text from qr_code_settings q where m.platform_type = 'IOS' and m.pkg_name = substring(q.ios_config::jsonb ->> 'appId' from position('.' in q.ios_config::jsonb ->> 'appId') + 1)\n\n  - qr-code-bundle:\n      doc: An application of the QR code without a bundle gets one, with the one for iOS if that has none either.\n      native:\n        postgresql: |\n          insert into mobile_app_bundle (id, created_time, tenant_id, title, android_app_id, ios_app_id) select a.id, a.created_time, a.tenant_id, left(a.pkg_name, 239) || ' (autogenerated)', a.id, (select i.id from mobile_app i where i.platform_type = 'IOS' and i.pkg_name = substring(q.ios_config::jsonb ->> 'appId' from position('.' in q.ios_config::jsonb ->> 'appId') + 1) and not exists (select 1 from mobile_app_bundle b where b.ios_app_id = i.id)) from qr_code_settings q join mobile_app a on a.platform_type = 'ANDROID' and a.pkg_name = q.android_config::jsonb ->> 'appPackage' where not exists (select 1 from mobile_app_bundle b where b.android_app_id = a.id)\n\n  - qr-code-switches:\n      doc: The two switches and the bundle are columns now.\n      native:\n        postgresql: |\n          update qr_code_settings q set android_enabled = (android_config::jsonb ->> 'enabled')::boolean, ios_enabled = (ios_config::jsonb ->> 'enabled')::boolean, mobile_app_bundle_id = (select b.id from mobile_app_bundle b join mobile_app a on a.id = b.android_app_id where a.pkg_name = q.android_config::jsonb ->> 'appPackage')\n\n$1"
+  ],
+  [
+   "^(  - rule-node-drop-column-debug-mode:)$",
+   "  - rule-node-debug-settings:\n      doc: Who debugs goes on for a quarter of an hour.\n      native:\n        postgresql: |\n          update rule_node set debug_settings = '{\"failuresEnabled\": true, \"allEnabledUntil\": ' || ((extract(epoch from now()) + 900) * 1000)::bigint || '}' where debug_mode\n\n$1"
+  ],
+  [
+   "^  - table: mobile_app_bundle\\n    fill: all\\n(?:    row: .*\\n)?",
+   "  - table: mobile_app\n    as: for_android\n    fill: required\n  - table: mobile_app\n    as: for_ios\n    fill: required\n  - table: mobile_app_bundle\n    fill: all\n    row: { android_app_id: for_android.id, ios_app_id: for_ios.id }\n"
+  ]
+ ],
+ "3.9.1+": [
+  [
+   "values-of-3-9",
+   "  - last-logins:\n      doc: The last login and the failed ones stood in the notes of a person.\n      native:\n        postgresql: |\n          update user_credentials c set last_login_ts = (u.additional_info::jsonb ->> 'lastLoginTs')::bigint, failed_login_attempts = (u.additional_info::jsonb ->> 'failedLoginAttempts')::integer from tb_user u where u.id = c.user_id and c.last_login_ts is null and u.additional_info::jsonb ->> 'lastLoginTs' is not null\n\n  - notes-without-logins:\n      doc: They leave the notes.\n      native:\n        postgresql: |\n          update tb_user set additional_info = (additional_info::jsonb - 'lastLoginTs' - 'failedLoginAttempts' - 'userCredentialsEnabled')::text where jsonb_typeof(additional_info::jsonb) = 'object'\n\n  - modules-are-extensions:\n      doc: The kind of a module in JavaScript.\n      do: |\n        update resource set resource_sub_type = 'EXTENSION' where resource_type = 'JS_MODULE' and resource_sub_type is null\n\n"
+  ]
+ ],
+ "4.0.2?": [
+  [
+   "rename of",
+   "n"
+  ],
+  [
+   "\\[[yY]/[nN]\\]",
+   "y"
+  ]
+ ],
+ "4.0.2": [
+  [
+   "^      do: \\|\\n        create table cf_debug_event \\(\\n((?:          .*\\n)+)        \\)$",
+   "      native:\n        postgresql: |\n          create table cf_debug_event (\n$1          ) partition by range (ts)\n\n  - cf-debug-event-rows-without-a-partition:\n      doc: The partition for the rows that no other one takes.\n      native:\n        postgresql: create table cf_debug_event_rest partition of cf_debug_event default"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- alarm-comment-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- audit-log-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- edge-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- error-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- lc-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- notification-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- rule-chain-debug-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- rule-node-debug-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- stats-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- cf-debug-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- ts-kv-indefinite-"
+  ]
+ ],
+ "4.0.2+": [
+  [
+   "values-of-4-0",
+   "  - nodes-that-save-numbers:\n      doc: What a node does with a number is a setting of three strategies now.\n      native:\n        postgresql: |\n          update rule_node set configuration = ((configuration::jsonb - 'skipLatestPersistence') || jsonb_build_object('processingSettings', case when configuration::jsonb ->> 'skipLatestPersistence' = 'true' then '{\"type\": \"ADVANCED\", \"timeseries\": {\"type\": \"ON_EVERY_MESSAGE\"}, \"latest\": {\"type\": \"SKIP\"}, \"webSockets\": {\"type\": \"ON_EVERY_MESSAGE\"}, \"calculatedFields\": {\"type\": \"ON_EVERY_MESSAGE\"}}'::jsonb else '{\"type\": \"ON_EVERY_MESSAGE\"}'::jsonb end))::text, configuration_version = 1 where type = 'org.thingsboard.rule.engine.telemetry.TbMsgTimeseriesNode' and configuration_version = 0\n\n  - nodes-that-save-attributes:\n      doc: The same for attributes.\n      native:\n        postgresql: |\n          update rule_node set configuration = (configuration::jsonb || '{\"processingSettings\": {\"type\": \"ON_EVERY_MESSAGE\"}}')::text, configuration_version = 3 where type = 'org.thingsboard.rule.engine.telemetry.TbMsgAttributesNode' and configuration_version = 2\n\n  - limits-of-calculated-fields:\n      doc: The limits of the new fields, where a profile has none.\n      native:\n        postgresql: |\n          update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration}', '{\"maxCalculatedFieldsPerEntity\": 5, \"maxArgumentsPerCF\": 10, \"maxDataPointsPerRollingArg\": 1000, \"maxStateSizeInKBytes\": 32, \"maxSingleValueArgumentSizeInKBytes\": 2}' || (profile_data -> 'configuration')) where profile_data -> 'configuration' is not null\n\n  - minutes-of-debugging:\n      doc: How long a node may debug.\n      native:\n        postgresql: |\n          update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration,maxDebugModeDurationMinutes}', '15') where profile_data -> 'configuration' is not null and coalesce((profile_data #>> '{configuration,maxDebugModeDurationMinutes}')::integer, 0) = 0\n\n"
+  ]
+ ],
+ "4.1?": [
+  [
+   "rename of",
+   "n"
+  ],
+  [
+   "\\[[yY]/[nN]\\]",
+   "y"
+  ]
+ ],
+ "4.1+": [
+  [
+   "values-of-4-1",
+   "  - one-limit-becomes-four:\n      doc: Reading and writing have limits of their own.\n      native:\n        postgresql: |\n          update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration}', ((profile_data -> 'configuration') - 'cassandraQueryTenantRateLimitsConfiguration') || jsonb_build_object('cassandraReadQueryTenantCoreRateLimits', profile_data #> '{configuration,cassandraQueryTenantRateLimitsConfiguration}', 'cassandraWriteQueryTenantCoreRateLimits', profile_data #> '{configuration,cassandraQueryTenantRateLimitsConfiguration}', 'cassandraReadQueryTenantRuleEngineRateLimits', profile_data #> '{configuration,cassandraQueryTenantRateLimitsConfiguration}', 'cassandraWriteQueryTenantRuleEngineRateLimits', profile_data #> '{configuration,cassandraQueryTenantRateLimitsConfiguration}')) where profile_data -> 'configuration' ? 'cassandraQueryTenantRateLimitsConfiguration'\n\n  - rules-for-that-limit:\n      doc: And a rule that told of the one tells of all.\n      native:\n        postgresql: |\n          update notification_rule set trigger_config = replace(trigger_config, '\"CASSANDRA_QUERIES\"', '\"CASSANDRA_WRITE_QUERIES_CORE\",\"CASSANDRA_READ_QUERIES_CORE\",\"CASSANDRA_WRITE_QUERIES_RULE_ENGINE\",\"CASSANDRA_READ_QUERIES_RULE_ENGINE\",\"CASSANDRA_WRITE_QUERIES_MONOLITH\",\"CASSANDRA_READ_QUERIES_MONOLITH\"') where trigger_type = 'RATE_LIMITS'\n\n  - chains-that-use-a-chain:\n      doc: A chain that hands over to another one is related to it.\n      native:\n        postgresql: |\n          insert into relation (from_id, from_type, to_id, to_type, relation_type_group, relation_type) select distinct rule_chain_id, 'RULE_CHAIN', (configuration::jsonb ->> 'ruleChainId')::uuid, 'RULE_CHAIN', 'COMMON', 'Uses' from rule_node where type = 'org.thingsboard.rule.engine.flow.TbRuleChainInputNode' and configuration::jsonb ->> 'ruleChainId' is not null and rule_chain_id is not null on conflict do nothing\n\n"
+  ]
+ ],
+ "4.2.2.9?": [
+  [
+   "rename of",
+   "n"
+  ],
+  [
+   "\\[[yY]/[nN]\\]",
+   "y"
+  ]
+ ],
+ "4.3.1.9?": [
+  [
+   "rename of",
+   "n"
+  ],
+  [
+   "\\[[yY]/[nN]\\]",
+   "y"
+  ]
+ ],
+ "4.3.1.9+": [
+  [
+   "values-of-4-3",
+   "  - more-limits-of-calculated-fields:\n      doc: Eight new limits, where a profile has none.\n      native:\n        postgresql: |\n          update tenant_profile set profile_data = jsonb_set(profile_data, '{configuration}', '{\"minAllowedScheduledUpdateIntervalInSecForCF\": 10, \"maxRelationLevelPerCfArgument\": 2, \"maxRelatedEntitiesToReturnPerCfArgument\": 100, \"minAllowedDeduplicationIntervalInSecForCF\": 10, \"minAllowedAggregationIntervalInSecForCF\": 60, \"intermediateAggregationIntervalInSecForCF\": 300, \"cfReevaluationCheckInterval\": 60, \"alarmsReevaluationInterval\": 60}' || jsonb_strip_nulls(profile_data -> 'configuration')) where profile_data -> 'configuration' is not null\n\n  - output-to-the-chain:\n      doc: The result of a field goes through the rule chain, as it did.\n      native:\n        postgresql: |\n          update calculated_field set configuration = jsonb_set(configuration::jsonb, '{output,strategy}', '{\"type\": \"RULE_CHAIN\"}') where configuration::jsonb -> 'output' is not null and configuration::jsonb #> '{output,strategy}' is null\n\n"
+  ]
+ ],
+ "4.1": [
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- alarm-comment-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- audit-log-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- edge-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- error-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- lc-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- notification-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- rule-chain-debug-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- rule-node-debug-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- stats-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- cf-debug-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- ts-kv-indefinite-"
+  ]
+ ],
+ "4.2.2.9": [
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- alarm-comment-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- audit-log-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- edge-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- error-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- lc-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- notification-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- rule-chain-debug-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- rule-node-debug-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- stats-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- cf-debug-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- ts-kv-indefinite-"
+  ]
+ ],
+ "4.3.1.9": [
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- alarm-comment-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- audit-log-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- edge-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- error-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- lc-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- notification-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- rule-chain-debug-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- rule-node-debug-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- stats-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- cf-debug-event-rest-"
+  ],
+  [
+   "^[\\s\\S]*$",
+   "",
+   "- ts-kv-indefinite-"
+  ]
+ ],
  "baseline": [
+  [
+   "^(INSERT INTO public\\.tb_user VALUES .*)'additional_info[a-z_]*\\d*'",
+   "$1'{}'"
+  ],
   [
    "^(INSERT INTO public\\.resource VALUES .*)'data[a-z]*\\d*'",
    "$1'aGFsbG8='"
@@ -128,6 +576,10 @@
   [
    "^(INSERT INTO public\\.user_settings VALUES .*)'settings[a-z]*\\d*'",
    "$1'{}'"
+  ],
+  [
+   "^(INSERT INTO public\\.oauth2_registration VALUES .*)'additional_info[a-z_]*\\d*'",
+   "$1'{\"providerName\":\"Books\"}'"
   ]
  ]
 }

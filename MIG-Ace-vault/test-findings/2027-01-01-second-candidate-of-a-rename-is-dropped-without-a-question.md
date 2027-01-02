@@ -61,3 +61,25 @@ Two things would help: the `todo` names every candidate ("or `customer.mail`, wh
 ## The scenario as data
 
 `MIG=<mig.mjs> SHOW=1 node tests/field/make/pairs.mjs "new length"`; the other 18 cases are in the same file.
+
+**The same with whole tables, 2027-01-02, acdd7ed (T14).** `reader` and `helper` have equal columns, and `reader` becomes `customer`:
+
+```text
+Is this a rename of table helper to customer? [y/N] n
+Remove table helper? Its data is lost. [Y/n]
+Remove table reader? Its data is lost. [Y/n]
+```
+
+The right pair is never offered. With two renames at once, `reader` to `customer` and `helper` to `staff`, both questions name the wrong pair, and two times "no" leads to the removal of both tables.
+
+ThingsBoard 3.8 does this with three tables. Offered were
+
+| `mig make` asks | what ThingsBoard did |
+|---|---|
+| `oauth2_client_registration` to `domain` | `oauth2_domain` to `domain` |
+| `oauth2_client_registration_info` to `oauth2_client` | `oauth2_registration` to `oauth2_client` |
+| `oauth2_domain` to `mobile_app` | `oauth2_mobile` to `mobile_app` |
+
+The two sources in the upper rows are tables that an older release left behind, empty at most customers. Three times "yes" is a schema that is right, a green proof, and every login through another service gone. What helps is the rename written by hand **before** `mig make`, in a snippet of its own: then it knows the tables and writes the rest. No page says so.
+
+`MIG= node tests/field/make/which-table.mjs`
