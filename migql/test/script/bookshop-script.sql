@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:4545c2d7b4a4680c2d20c24395c098f52e3b4b71d9c89de4d4c2f7476cb8c586
+-- @migace fingerprint s1:768870e0eff12a652e393a890b767b854a0ba5acc427a96dd88337fd8c9a84f4
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -1557,14 +1557,45 @@ create or replace function pg_temp.migace_uses(p_columns text[], p_what boolean)
         else case when p_what then '' else 'uses ' end || 'a table that this part drops' end
 $migace$
 ;
-create or replace function pg_temp.migace_clear_views(p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$
+do $migace_in_schema$
+begin
+    execute replace($migace_body$create or replace function pg_temp.migace_clear_views(p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$
+declare
+    v_entry text;
+    v_table text;
+    v_names text[];
+    v_name text;
 begin
     perform pg_temp.migace_take_away(p_snippet, p_part, p_snippet || ', part ' || p_part,
         array(select distinct w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_class'::regclass),
         array(select distinct w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_proc'::regclass),
         pg_temp.migace_uses(p_columns, false), pg_temp.migace_uses(p_columns, true));
+    -- A trigger that names a column, with "update of" or in its "when", hangs on that column as a view does. One that
+    -- MIG-Ace installed goes before the step, and the one of schema/ is created again at the end of the run, where the
+    -- triggers that are missing are made. A trigger of somebody else stays: a run does not know how to bring it back.
+    foreach v_entry in array p_columns loop
+        continue when left(v_entry, 1) = '+' or v_entry not like '%.%';
+        v_table := split_part(v_entry, '.', 1);
+        v_names := array(select distinct g.tgname::text from pg_trigger g
+            join pg_depend d on d.classid = 'pg_trigger'::regclass and d.objid = g.oid and d.refclassid = 'pg_class'::regclass and d.refobjid = g.tgrelid
+            join pg_attribute a on a.attrelid = g.tgrelid and a.attnum = d.refobjsubid
+            where g.tgrelid = to_regclass(pg_temp.migace_qualified(v_table)) and not g.tgisinternal and a.attname = split_part(v_entry, '.', 2)
+                and exists (select 1 from @migace_schema@.mig_object o where o.kind = 'trigger' and o.identity = g.tgname || ' on ' || v_table)
+            order by 1);
+        continue when cardinality(v_names) = 0;
+        foreach v_name in array v_names loop
+            execute format('drop trigger %I on %s', v_name, pg_temp.migace_qualified(v_table));
+        end loop;
+        perform pg_temp.migace_log('triggers dropped', p_snippet, p_part, null, array_to_string(v_names, ', '));
+        raise notice '%, part %: the trigger% % on % name% a column that this part changes. % for a time, and % of schema/ % created again at the end of the run.', p_snippet, p_part,
+            case when cardinality(v_names) = 1 then '' else 's' end, array_to_string(v_names, ', '), v_table, case when cardinality(v_names) = 1 then 's' else '' end,
+            case when cardinality(v_names) = 1 then 'It goes' else 'They go' end, case when cardinality(v_names) = 1 then 'the one' else 'those' end,
+            case when cardinality(v_names) = 1 then 'is' else 'are' end;
+    end loop;
 end
-$migace$
+$migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
+end
+$migace_in_schema$
 ;
 create or replace function pg_temp.migace_would_take_away(p_uid text, p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$
 declare

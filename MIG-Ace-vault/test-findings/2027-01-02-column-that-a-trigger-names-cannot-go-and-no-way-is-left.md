@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: cd615a33 (product as of eb9c6269)
 spec: T9, T14
 severity: breaks an upgrade
-status: new
+status: corrected
 ---
 
 # A column that a trigger names with `update of` or `when` can neither go nor get a wider type, and there is no way at all

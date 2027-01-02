@@ -214,3 +214,15 @@ The step of the phase `finish` counts the rows in which the two columns differ n
 Not built: `enable always` for the trigger at `start`, with which the difference would not arise for replication at all. It is one more statement of the step that makes the trigger, and that step is one statement today, which `psql` and the runners count; it wants a play with a publisher and a subscriber on a server first. The dry run of `finish` does not say it beforehand either. The finding stays `new` for those two.
 
 The neighbour of the same push, a history trigger with `select old.*` that writes into the wrong columns after an upgrade, is question 204.
+
+# A trigger that names a column which a part changes
+
+Two findings, both "breaks an upgrade": [a column that a trigger names can neither go nor get a wider type](../test-findings/2027-01-02-column-that-a-trigger-names-cannot-go-and-no-way-is-left.md), and [a rename of such a column in a project with rolling upgrades is never proven](../test-findings/2027-01-02-rename-of-a-column-with-a-trigger-of-its-own-is-never-proven.md), where a run in one go stopped half-way. A trigger with `update of <column>` or with the column in its `when` hangs on that column in the catalog as a view does, and the run took views and routines out of the way of a step and no trigger. A native part may not drop a trigger, so no way was left.
+
+A trigger that MIG-Ace installed, by the ledger, and that names a column of the step goes before the step now (`migace_clear_views` in `databases/postgresql/src/script.ts`), with a notice that names it and a line in the log; the stage at the end of the run makes the triggers of `schema/` that are missing, so it comes back as `schema/` has it then, or stays away where `schema/` has it no more. A trigger of somebody else stays, and the step stops with the words of PostgreSQL: a run does not know how to bring it back, and the dry run says beforehand that it would stop there.
+
+Between the step and the end of the run the table has no such trigger. In one run that is the time of the upgrade with the application stopped; in the phase `finish` of a rolling upgrade the new version runs meanwhile, for the length of the parts that follow. The rename in two phases is played in one run; its two phases apart are not.
+
+Not built: the dry run does not name the triggers of `schema/` that would go for a time.
+
+Tests: `migql/test/script/objects.test.ts`; breaks: `tools/break-series/breaks/t14-a-trigger-that-names-a-column.json`.

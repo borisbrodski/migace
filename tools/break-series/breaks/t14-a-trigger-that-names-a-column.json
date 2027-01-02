@@ -1,0 +1,23 @@
+{
+    "command": "cd migql && npx vitest run test/script/objects.test.ts",
+    "breaks": [
+        {
+            "name": "no trigger goes before a step that changes its column",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "        continue when cardinality(v_names) = 0;\n",
+            "replacement": "        continue;\n"
+        },
+        {
+            "name": "a trigger of somebody else goes too",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "                and exists (select 1 from ${t('object')} o where o.kind = 'trigger' and o.identity = g.tgname || ' on ' || v_table)\n",
+            "replacement": ""
+        },
+        {
+            "name": "every trigger of the table goes, whatever column it names",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "and not g.tgisinternal and a.attname = split_part(v_entry, '.', 2)",
+            "replacement": "and not g.tgisinternal"
+        }
+    ]
+}

@@ -170,6 +170,71 @@ describe('A function that returns the rows of a view, or takes one', () => {
     });
 });
 
+// Found by the tester on 2 January 2027, "breaks an upgrade": a trigger that names a column, with "update of" or in its "when", hangs
+// on that column as a view does. The run took views and routines out of the way of a part and no trigger, so such a column could
+// neither go nor get a wider type, and a native part may not drop a trigger.
+describe('A trigger of schema/ that names a column which a part changes', () => {
+    const BOOK = 'create table book (id bigint primary key, price integer, title varchar(50));\n';
+    const FUNCTION = 'create function noted() returns trigger language plpgsql as $$ begin return new; end $$;';
+    const OF = 'create trigger price_changed before update of price on book for each row execute function noted();';
+    const WHEN = 'create trigger price_moved before update on book for each row when (old.price is distinct from new.price) execute function noted();';
+    const withBook = (objects: string, snippets: Record<string, string[]> = {}, tables = BOOK) => scriptWith(snippets, { schemaFolder: folderWith({ '10-tables.sql': tables, '20-objects.sql': objects }) });
+    const part = (statement: string) => ({ '20260302-0900-a': ['parts:', '  - change:', `      do: ${statement}`] });
+    const triggers = async () => (await rows("select tgname::text as name from pg_trigger where tgrelid = 'book'::regclass and not tgisinternal order by 1")).map(row => row.name);
+
+    test('goes before a part that gives the column another type, and comes back at the end of the run; a trigger that names another column of the table stays', async () => {
+        const OTHER = 'create trigger title_changed before update of title on book for each row execute function noted();';
+        await bare();
+        await run(await withBook(`${FUNCTION}\n${OF}\n${WHEN}\n${OTHER}`));
+        const other = await rows("select oid::text from pg_trigger where tgname = 'title_changed' and tgrelid = 'book'::regclass");
+
+        const notices = await run(await withBook(`${FUNCTION}\n${OF}\n${WHEN}\n${OTHER}`, part('alter table book alter column price type bigint')));
+
+        expect(await rows("select oid::text from pg_trigger where tgname = 'title_changed' and tgrelid = 'book'::regclass")).toEqual(other);
+
+        expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
+        expect(notices).toContain('20260302-0900-a, part change: the triggers price_changed, price_moved on book name a column that this part changes. They go for a time, and those of schema/ are created again at the end of the run.');
+        expect(await triggers()).toEqual(['price_changed', 'price_moved', 'title_changed']);
+        expect(await rows("select format_type(atttypid, atttypmod) as type from pg_attribute where attrelid = 'book'::regclass and attname = 'price'")).toEqual([{ type: 'bigint' }]);
+    });
+
+    test('goes before a part that drops the column, and only the trigger that schema/ still has comes back', async () => {
+        await bare();
+        await run(await withBook(`${FUNCTION}\n${OF}\n${WHEN}`));
+        const TITLE = 'create trigger price_changed before update of title on book for each row execute function noted();';
+
+        await run(await withBook(`${FUNCTION}\n${TITLE}`, part('alter table book drop column price'), BOOK.replace(' price integer,', '')));
+
+        expect(await triggers()).toEqual(['price_changed']);
+        expect(await rows("select pg_get_triggerdef(oid) ~ 'UPDATE OF title' as of_title from pg_trigger where tgname = 'price_changed' and tgrelid = 'book'::regclass")).toEqual([{ of_title: true }]);
+    });
+
+    // The second finding of that day: in a project with rolling upgrades a run in one go stopped half-way at such a rename.
+    test('goes before the step of a rename in two phases that drops the old column, in a run without a phase, and the trigger of schema/ names the new column afterwards', async () => {
+        const COST = BOOK.replace(' price integer,', ' cost integer,');
+        const rename = { '20260302-0900-a': ['parts:', '  - rename:', '      column-rename: { table: book, from: price, to: cost }', '      new-column:', '        - alter table book add column cost integer'] };
+        await bare();
+        await run(await scriptWith({}, { ha: true, schemaFolder: folderWith({ '10-tables.sql': BOOK, '20-objects.sql': `${FUNCTION}\n${OF}` }) }));
+
+        const notices = await run(await scriptWith(rename, { ha: true, schemaFolder: folderWith({ '10-tables.sql': COST, '20-objects.sql': `${FUNCTION}\n${OF.replace('of price', 'of cost')}` }) }));
+
+        expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
+        expect(await rows("select pg_get_triggerdef(oid) ~ 'UPDATE OF cost' as of_cost from pg_trigger where tgname = 'price_changed' and tgrelid = 'book'::regclass")).toEqual([{ of_cost: true }]);
+        expect(await rows("select count(*)::integer as columns from pg_attribute where attrelid = 'book'::regclass and attname = 'price' and not attisdropped")).toEqual([{ columns: 0 }]);
+    });
+
+    test('a trigger that somebody else made stays, and the part stops with the words of PostgreSQL, as the dry run said', async () => {
+        await bare();
+        await run(await withBook(FUNCTION));
+        await exec(OF.replace('price_changed', 'of_an_administrator'));
+
+        const { error } = await runFailing(await withBook(FUNCTION, part('alter table book alter column price type bigint')));
+
+        expect(error).toContain('cannot alter type of a column used in a trigger definition');
+        expect(await triggers()).toEqual(['of_an_administrator']);
+    });
+});
+
 // Found by the tester on 2 January 2027: a view or a function of schema/ that a run takes away for a time came back with the
 // user of the run as its owner. A function with security definer then runs with the rights of that user.
 describe('A view or a function of schema/ that goes for a time and has an owner of its own', () => {

@@ -111,15 +111,15 @@ describe('mig test and the newest release', () => {
     });
 
     /** A project whose release 1.1.0 has an object on the total of an order, which the baseline 1.0.0 does not have; after it, the total gets another type. */
-    async function widened(object: string): Promise<string> {
+    async function widened(object: string, change: { part: string, statement: string, total: string } = { part: 'widen-total', statement: 'alter table orders alter column total type bigint', total: 'bigint' }): Promise<string> {
         const folder = folderWith({ 'migace.yaml': '', [TABLES]: orders(), [file(NOTE)]: snippet(NOTE, '01JG0000000000000000000001', ...part('add-note', 'alter table orders add column note varchar(200)')) });
         const done = async (...args: string[]) => expect(await run(args, folder), args.join(' ')).toMatchObject({ code: 0, stderr: '' });
         await done('baseline', '1.0.0', '--no-llm');
         await done('release', '1.0.0');
         write(folder, VIEWS, object);
         await done('release', '1.1.0');
-        write(folder, TABLES, orders().replace('total integer', 'total bigint'));
-        write(folder, file(GIFT), snippet(GIFT, '01JG0000000000000000000003', ...part('widen-total', 'alter table orders alter column total type bigint')));
+        write(folder, TABLES, orders().replace('total integer', `total ${change.total}`));
+        write(folder, file(GIFT), snippet(GIFT, '01JG0000000000000000000003', ...part(change.part, change.statement)));
         return folder;
     }
 
@@ -134,7 +134,9 @@ describe('mig test and the newest release', () => {
         expect(code).toBe(0);
     });
 
-    test('fails when the upgrade from the newest release fails, though the upgrade from the baseline passes: a trigger of the release names the column', async () => {
+    // Until 2 January 2027 this upgrade failed, and only from the release: a trigger hangs on the column that it names, and a run
+    // took no trigger out of the way of a part. It was the example of the test below.
+    test('proves a change of the type of a column that a trigger of the newest release names', async () => {
         const folder = await widened([
             'create function note_total() returns trigger language plpgsql as $$ begin return new; end $$;',
             'create trigger trg_total before update of total on orders for each row execute function note_total();', '',
@@ -142,13 +144,26 @@ describe('mig test and the newest release', () => {
 
         const { code, stdout } = await run(['test'], folder);
 
+        expect(fromRelease(stdout).slice(0, 2)).toEqual([ok('at 1.1.0', 'the release 1.1.0 on baseline 1.0.0'), ok('at 1.1.0', 'migrated: 1 snippet, 1 part')]);
+        expect(steps(stdout).at(-1)).toBe('Proven with 1 baseline.');
+        expect(code).toBe(0);
+    });
+
+    test('fails when the upgrade from the newest release fails, though the upgrade from the baseline passes: a trigger of the release refuses what the part writes', async () => {
+        const folder = await widened([
+            "create function keep_total() returns trigger language plpgsql as $$ begin raise exception 'no total may change'; end $$;",
+            'create trigger trg_total before update on orders for each row execute function keep_total();', '',
+        ].join('\n'), { part: 'touch-totals', statement: 'update orders set total = total', total: 'integer' });
+
+        const { code, stdout } = await run(['test'], folder);
+
         expect(code).toBe(1);
         expect(steps(stdout).filter(line => line.startsWith('1.0.0')).at(-1)).toBe(ok('1.0.0', 'run again: nothing left to do'));
         expect(fromRelease(stdout)).toEqual([ok('at 1.1.0', 'the release 1.1.0 on baseline 1.0.0'), failed('at 1.1.0', 'migrated: stopped')]);
         expect(stdout).toContain([
-            `  ✗ ${GIFT}, part widen-total failed on a database of the release 1.1.0`,
-            '    alter table orders alter column total type bigint',
-            '    ERROR: cannot alter type of a column used in a trigger definition',
+            `  ✗ ${GIFT}, part touch-totals failed on a database of the release 1.1.0`,
+            '    update orders set total = total',
+            '    ERROR: no total may change',
         ].join('\n'));
         expect(steps(stdout).at(-1)).toBe('Not proven: the upgrade from the release 1.1.0 failed.');
     });

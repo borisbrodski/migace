@@ -2356,11 +2356,38 @@ $migace$`,
         else case when p_what then '' else 'uses ' end || 'a table that this part drops' end
 $migace$`,
         `create or replace function pg_temp.migace_clear_views(p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$
+declare
+    v_entry text;
+    v_table text;
+    v_names text[];
+    v_name text;
 begin
     perform pg_temp.migace_take_away(p_snippet, p_part, p_snippet || ', part ' || p_part,
         array(select distinct w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_class'::regclass),
         array(select distinct w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_proc'::regclass),
         pg_temp.migace_uses(p_columns, false), pg_temp.migace_uses(p_columns, true));
+    -- A trigger that names a column, with "update of" or in its "when", hangs on that column as a view does. One that
+    -- MIG-Ace installed goes before the step, and the one of schema/ is created again at the end of the run, where the
+    -- triggers that are missing are made. A trigger of somebody else stays: a run does not know how to bring it back.
+    foreach v_entry in array p_columns loop
+        continue when left(v_entry, 1) = '+' or v_entry not like '%.%';
+        v_table := split_part(v_entry, '.', 1);
+        v_names := array(select distinct g.tgname::text from pg_trigger g
+            join pg_depend d on d.classid = 'pg_trigger'::regclass and d.objid = g.oid and d.refclassid = 'pg_class'::regclass and d.refobjid = g.tgrelid
+            join pg_attribute a on a.attrelid = g.tgrelid and a.attnum = d.refobjsubid
+            where g.tgrelid = to_regclass(pg_temp.migace_qualified(v_table)) and not g.tgisinternal and a.attname = split_part(v_entry, '.', 2)
+                and exists (select 1 from ${t('object')} o where o.kind = 'trigger' and o.identity = g.tgname || ' on ' || v_table)
+            order by 1);
+        continue when cardinality(v_names) = 0;
+        foreach v_name in array v_names loop
+            execute format('drop trigger %I on %s', v_name, pg_temp.migace_qualified(v_table));
+        end loop;
+        perform pg_temp.migace_log('triggers dropped', p_snippet, p_part, null, array_to_string(v_names, ', '));
+        raise notice '%, part %: the trigger% % on % name% a column that this part changes. % for a time, and % of schema/ % created again at the end of the run.', p_snippet, p_part,
+            case when cardinality(v_names) = 1 then '' else 's' end, array_to_string(v_names, ', '), v_table, case when cardinality(v_names) = 1 then 's' else '' end,
+            case when cardinality(v_names) = 1 then 'It goes' else 'They go' end, case when cardinality(v_names) = 1 then 'the one' else 'those' end,
+            case when cardinality(v_names) = 1 then 'is' else 'are' end;
+    end loop;
 end
 $migace$`,
         `create or replace function pg_temp.migace_would_take_away(p_uid text, p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$

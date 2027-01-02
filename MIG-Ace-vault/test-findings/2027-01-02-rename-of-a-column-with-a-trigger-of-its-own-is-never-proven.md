@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 780c77a (product as of bcb7ebe)
 spec: T10 (renames), T3
 severity: breaks an upgrade
-status: new
+status: corrected
 ---
 
 # With rolling upgrades a column that a trigger names cannot be renamed: the proof is red, and a run in one go stops half-way
