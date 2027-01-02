@@ -1,0 +1,23 @@
+{
+    "command": "cd migql && sed '/globalSetup/d' vitest.server.config.ts > vitest.scratch.config.ts && npx vitest run --config vitest.scratch.config.ts test/server/partitioned-table-on-server.test.ts",
+    "breaks": [
+        {
+            "name": "the construct writes not valid for a foreign key of a partitioned table on every version",
+            "file": "migql/generators/postgresql/actions.ts",
+            "text": "    if current_setting('server_version_num')::integer < 180000`,",
+            "replacement": "    if current_setting('server_version_num')::integer < 0`,"
+        },
+        {
+            "name": "the construct takes no table for a partitioned one",
+            "file": "migql/generators/postgresql/actions.ts",
+            "text": "and c.relkind = 'p') then`,",
+            "replacement": "and c.relkind = 'x') then`,"
+        },
+        {
+            "name": "the rename copies a foreign key of a partitioned table with not valid on every version",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "case when current_setting('server_version_num')::integer < 180000 and",
+            "replacement": "case when current_setting('server_version_num')::integer < 0 and"
+        }
+    ]
+}

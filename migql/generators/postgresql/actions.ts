@@ -3,7 +3,7 @@ import type { ActionEntry, Expression } from '../../src/generated/ast.js';
 import { expression, knownTypeOf, typeName, typeText } from './expressions.js';
 import { name, text } from './names.js';
 import { newColumnOf } from './new-column.js';
-import { renameColumnAsDescribed, renameColumnInPhases } from './rename-in-phases.js';
+import { block, renameColumnAsDescribed, renameColumnInPhases } from './rename-in-phases.js';
 import { type Context, dropConstraint, names, NotGeneratedYet, type Step } from './statements.js';
 
 /**
@@ -33,7 +33,7 @@ export function action(entry: ActionEntry, context: Context = {}): Step[] {
         case 'constraint-add-foreign-key': {
             const referenced = asNames(parameter(entry, 'referenced-columns'));
             const onDelete = asDeleteRule(parameter(entry, 'on-delete'));
-            return validatedLater(table, named('name'),
+            return foreignKeyValidatedLater(table, named('name'),
                 `foreign key (${names(asNames(parameter(entry, 'columns'))!)}) references ${name(named('references'))}` +
                 (referenced ? ` (${names(referenced)})` : '') + (onDelete ? ` on delete ${onDelete}` : ''));
         }
@@ -48,6 +48,31 @@ export function action(entry: ActionEntry, context: Context = {}): Step[] {
 function validatedLater(table: string, constraint: string, rule: string): Step[] {
     return [
         { sql: `alter table ${name(table)} add constraint ${name(constraint)} ${rule} not valid`, undo: dropConstraint(table, name(constraint)) },
+        { sql: `alter table ${name(table)} validate constraint ${name(constraint)}` },
+    ];
+}
+
+/**
+ * A foreign key, validated later like every constraint. Before version 18 PostgreSQL takes no "not valid" for a foreign
+ * key of a partitioned table, and the build does not know which table has partitions: the step asks the database, and
+ * adds the key there in one statement, checked at once. The validation that follows finds nothing to do then.
+ */
+function foreignKeyValidatedLater(table: string, constraint: string, rule: string): Step[] {
+    const add = `alter table ${name(table)} add constraint ${name(constraint)} ${rule}`;
+    return [
+        {
+            ...block([
+                'begin',
+                `    if current_setting('server_version_num')::integer < 180000`,
+                `            and exists (select 1 from pg_class c where c.oid = to_regclass(${text(name(table))}) and c.relkind = 'p') then`,
+                `        ${add};`,
+                '    else',
+                `        ${add} not valid;`,
+                '    end if;',
+                'end',
+            ]),
+            undo: dropConstraint(table, name(constraint)),
+        },
         { sql: `alter table ${name(table)} validate constraint ${name(constraint)}` },
     ];
 }

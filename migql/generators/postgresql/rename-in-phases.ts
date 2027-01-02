@@ -186,8 +186,10 @@ export function renameColumnInPhases(table: string, from: string, to: string, pr
             'begin',
             '    -- The foreign keys that name the old column, each again with the new one. The rows are checked later, under a lock that lets everybody write.',
             `    for v_each in ${foreignKeys} loop`,
-            `        execute format('alter table %s add constraint %I foreign key (%s)%s not valid', ${relation}, ${copyName('v_each.conname')}, ${columnsOf('v_each.conkey')},`,
-            `            substr(v_each.definition, strpos(v_each.definition, ') REFERENCES ') + 1));`,
+            '        -- Before version 18 PostgreSQL takes no "not valid" for a foreign key of a partitioned table: there the key is checked at once.',
+            `        execute format('alter table %s add constraint %I foreign key (%s)%s%s', ${relation}, ${copyName('v_each.conname')}, ${columnsOf('v_each.conkey')},`,
+            `            substr(v_each.definition, strpos(v_each.definition, ') REFERENCES ') + 1),`,
+            `            case when current_setting('server_version_num')::integer < 180000 and (select c.relkind from pg_class c where c.oid = ${relation}) = 'p' then '' else ' not valid' end);`,
             '    end loop;',
             'end',
         ]),
@@ -572,7 +574,7 @@ function withUndo(undo: string, step: Step): Step {
     return { ...step, undo };
 }
 
-function block(lines: string[]): Step {
+export function block(lines: string[]): Step {
     const body = lines.join('\n');
     let quote = '$migace$';
     for (let number = 1; body.includes(quote); number++) {

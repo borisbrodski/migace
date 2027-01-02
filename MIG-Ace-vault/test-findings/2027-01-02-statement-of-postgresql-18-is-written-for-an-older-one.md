@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 544097e (product as of b8e28a2)
 spec: T5, T14
 severity: breaks an upgrade
-status: new
+status: corrected
 ---
 
 # A foreign key on a partitioned table is proven for PostgreSQL 15, 16 and 17, and the upgrade of such a server stops at it

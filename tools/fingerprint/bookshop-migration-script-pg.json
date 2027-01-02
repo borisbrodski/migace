@@ -1,6 +1,6 @@
 {
   "$schema": "../../.migace/schemas/fingerprint.schema.json",
-  "fingerprint": "s1:96c36c901ca07c19eabbc662790b56cf4a87ce443f75b1bb07bb9ec09b62742f",
+  "fingerprint": "s1:d8dbfe91fda20a7e93bf820fced899f7d3c6b5238aac2498a43d98a6f9aeed91",
   "script": "migration-script-pg.sql",
   "ledger-prefix": "mig_",
   "built": "2026-12-06T09:00:00Z",

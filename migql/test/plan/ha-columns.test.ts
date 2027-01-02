@@ -431,7 +431,8 @@ describe('column-rename in a project with rolling upgrades', () => {
     test('adds a foreign key of the new column as one that is not valid yet, and validates it behind the copy', async () => {
         const steps = await stepsOf({ ha: true });
 
-        expect(steps[3].sql).toContain("add constraint %I foreign key (%s)%s not valid'");
+        expect(steps[3].sql).toContain("add constraint %I foreign key (%s)%s%s'");
+        expect(steps[3].sql).toContain("then '' else ' not valid' end");
         expect(steps[5].sql).toContain("'alter table %s validate constraint %I'");
         expect(steps[4].sql).toContain('update customer set email = mail');
     });

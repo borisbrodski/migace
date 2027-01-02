@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:96c36c901ca07c19eabbc662790b56cf4a87ce443f75b1bb07bb9ec09b62742f
+-- @migace fingerprint s1:d8dbfe91fda20a7e93bf820fced899f7d3c6b5238aac2498a43d98a6f9aeed91
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -2890,14 +2890,32 @@ $migace$
 --   Links every order to its status. Fails if an order points to no status.
 --   Adds the foreign key as not valid under a SHARE ROW EXCLUSIVE lock on both tables, held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row points to nothing, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.
 select pg_temp.migace_begin('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-fk', 'v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f', 1, 2,
-    'alter table orders add constraint fk_orders_status foreign key (status_id) references order_status not valid',
+    'do $migace$
+begin
+    if current_setting(''server_version_num'')::integer < 180000
+            and exists (select 1 from pg_class c where c.oid = to_regclass(''orders'') and c.relkind = ''p'') then
+        alter table orders add constraint fk_orders_status foreign key (status_id) references order_status;
+    else
+        alter table orders add constraint fk_orders_status foreign key (status_id) references order_status not valid;
+    end if;
+end
+$migace$',
     null::text[], null::text[],
     null::text[], null::text[],
     null, null::text[], array_to_string(array['Links every order to its status. Fails if an order points to no status.', 'Adds the foreign key as not valid under a SHARE ROW EXCLUSIVE lock on both tables, held for a moment, then reads every row under a SHARE UPDATE EXCLUSIVE lock, which lets the application read and write meanwhile. If a row points to nothing, the constraint stays behind, not valid, and checks new and changed rows; correct the rows and run again.']::text[], chr(10)), array['alter table orders drop constraint if exists fk_orders_status', null]::text[])
 ;
 -- @migace label="20260518-1000-order-status, part status-fk"
 select pg_temp.migace_step('01JG1D5R8Y3B6F9J2L4N7Q0T3W', '20260518-1000-order-status', 'status-fk', 'v1:5ba567981c8f0a05a8cf3c16eae712defd3d002db6206c2dfc5bef29c007682f', 1, 2,
-    'alter table orders add constraint fk_orders_status foreign key (status_id) references order_status not valid',
+    'do $migace$
+begin
+    if current_setting(''server_version_num'')::integer < 180000
+            and exists (select 1 from pg_class c where c.oid = to_regclass(''orders'') and c.relkind = ''p'') then
+        alter table orders add constraint fk_orders_status foreign key (status_id) references order_status;
+    else
+        alter table orders add constraint fk_orders_status foreign key (status_id) references order_status not valid;
+    end if;
+end
+$migace$',
     null::text[], null::text[],
     null, null::text[], null, null, null)
 ;

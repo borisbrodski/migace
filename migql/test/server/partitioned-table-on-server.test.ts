@@ -82,9 +82,9 @@ async function application(database: string): Promise<{ pid: number, stop: () =>
 }
 
 /** The statements of the phase start of a rename in a rolling upgrade, as MIG-Ace generates them. */
-async function renameAtStart(): Promise<string[]> {
-    const project = await loadProject(projectWith({ '20260302-0900-rename': ['parts:', '  - rename:', '      column-rename: { table: orders, from: note, to: remark }',
-        '      new-column:', '        - alter table orders add column remark text'] }));
+async function renameAtStart(from = 'note', to = 'remark', type = 'text'): Promise<string[]> {
+    const project = await loadProject(projectWith({ '20260302-0900-rename': ['parts:', '  - rename:', `      column-rename: { table: orders, from: ${from}, to: ${to} }`,
+        '      new-column:', `        - alter table orders add column ${to} ${type}`] }));
     return (await compileProject(project, { ha: true })).plan.snippets[0].parts[0].steps.filter(step => step.phase !== 'finish').map(step => step.sql);
 }
 
@@ -133,3 +133,54 @@ describe('A table in partitions, while the application writes', () => {
         expect(portions.filter(each => each.most > BATCH)).toEqual([]);
     });
 });
+
+// Found by the tester on 2 January 2027: before version 18 PostgreSQL takes no "not valid" for a foreign key of a partitioned
+// table, and the construct wrote it. The proof runs on a newer PostgreSQL than the customer has, so only the upgrade stopped.
+describe('A foreign key of a partitioned table', () => {
+    const FOREIGN_KEY = { '20260302-0900-shop': ['parts:', '  - shop:', '      constraint-add-foreign-key:', '        table: orders', '        name: fk_orders_shop', '        columns: [shop_id]', '        references: shop'] };
+    const keys = (database: string) => rows(database, "select c.conrelid::regclass::text as on_table, c.convalidated as valid from pg_constraint c where c.conname = 'fk_orders_shop' and c.conparentid = 0");
+
+    test('is added on every version of PostgreSQL, and is valid at the end of the part', async () => {
+        const database = await partitionedOrders();
+        await executeOnce(database, 'create table shop (id bigint primary key); insert into shop values (1); alter table orders add column shop_id bigint; update orders set shop_id = 1 where id <= 10');
+
+        const notices = await run(database, await scriptWith(FOREIGN_KEY));
+
+        expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
+        expect(await keys(database)).toEqual([{ on_table: 'orders', valid: true }]);
+    });
+
+    test('is refused with the words of PostgreSQL where a row points to no shop, and leaves no constraint behind', async () => {
+        const database = await partitionedOrders();
+        await executeOnce(database, 'create table shop (id bigint primary key); alter table orders add column shop_id bigint; update orders set shop_id = 7 where id = 1');
+
+        const notices = await run(database, await scriptWith(FOREIGN_KEY)).catch(error => [String(error)]);
+
+        expect(notices.join('\n')).toContain('fk_orders_shop');
+        expect(await keys(database)).toEqual([]);
+    });
+});
+
+describe('A rename in two phases of a column of a partitioned table that has a foreign key', () => {
+    test('gives the new column its copy of the key on every version of PostgreSQL', async () => {
+        const database = await partitionedOrders();
+        await executeOnce(database, `create table shop (id bigint primary key); insert into shop values (1); alter table orders add column shop_id bigint;
+            update orders set shop_id = 1 where id <= 10; alter table orders add constraint fk_orders_shop foreign key (shop_id) references shop`);
+        const migration: pg.Client = await connect(database);
+
+        for (const sql of await renameAtStart('shop_id', 'store_id', 'bigint')) {
+            await migration.query(sql);
+        }
+        await migration.end();
+
+        expect(await rows(database, `select count(*)::integer as keys, bool_and(c.convalidated) as valid from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any(c.conkey)
+            where c.conrelid = 'orders'::regclass and c.contype = 'f' and a.attname = 'store_id'`)).toEqual([{ keys: 1, valid: true }]);
+    });
+});
+
+/** One statement of an administrator, in a connection of its own. */
+async function executeOnce(database: string, sql: string): Promise<void> {
+    const admin = await connect(database);
+    await admin.query(sql);
+    await admin.end();
+}

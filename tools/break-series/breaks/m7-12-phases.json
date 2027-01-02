@@ -375,7 +375,7 @@
     {
       "name": "rename: no copy of a foreign key",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "            `        execute format('alter table %s add constraint %I foreign key (%s)%s not valid', ${relation}, ${copyName('v_each.conname')}, ${columnsOf('v_each.conkey')},`,\n            `            substr(v_each.definition, strpos(v_each.definition, ') REFERENCES ') + 1));`,",
+      "text": "            `        execute format('alter table %s add constraint %I foreign key (%s)%s%s', ${relation}, ${copyName('v_each.conname')}, ${columnsOf('v_each.conkey')},`,\n            `            substr(v_each.definition, strpos(v_each.definition, ') REFERENCES ') + 1),`,\n            `            case when current_setting('server_version_num')::integer < 180000 and (select c.relkind from pg_class c where c.oid = ${relation}) = 'p' then '' else ' not valid' end);`,",
       "replacement": "            '        null;',",
       "command": "cd migql && npx vitest run test/plan/ha-columns.test.ts test/script/phases.test.ts test/script/rename-in-phases.test.ts test/script/archive.test.ts test/releases/guard.test.ts test/constructs/administrator-texts.test.ts"
     },

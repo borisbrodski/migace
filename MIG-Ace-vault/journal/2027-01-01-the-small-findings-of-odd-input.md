@@ -108,3 +108,13 @@ Four findings of the same push are not repaired yet. A materialized view that re
 The script of every project with a function or a procedure changed by one statement, so the fingerprint of the bookshop and its release files are written again. Tests: `migql/test/script/objects.test.ts`; breaks: `tools/break-series/breaks/t14-what-hangs-on-a-view.json`. The page *Views, functions and triggers* has two sentences more.
 
 Not played: a function on the row type of a view in a rolling upgrade, where the phase `start` leaves every function that exists as the older version uses it.
+
+# A foreign key of a partitioned table, before PostgreSQL 18
+
+[Finding](../test-findings/2027-01-02-statement-of-postgresql-18-is-written-for-an-older-one.md), severity "breaks an upgrade": `constraint-add-foreign-key` adds the key as `not valid` and validates it in a second step, and PostgreSQL takes `not valid` for a foreign key of a partitioned table only since version 18. The proof runs on 18, so it passed, and the upgrade of a customer with 15, 16 or 17 stopped.
+
+The build does not know which table has partitions, so the step asks the database: its first statement is a block that adds the key in one statement, checked at once, where the server is older than 18 and the table is partitioned, and as `not valid` everywhere else (`foreignKeyValidatedLater` in `migql/generators/postgresql/actions.ts`). The validation that follows finds nothing to do there. The copy of a foreign key in a rename in two phases had the same words and asks the same (`rename-in-phases.ts`). On such a server the key is checked under the strong lock of the table, which is what PostgreSQL offers there.
+
+The generated SQL of every `constraint-add-foreign-key` changed, and with it the script and the fingerprint of every project that has one. Tests: `migql/test/server/partitioned-table-on-server.test.ts`, which this computer plays on PostgreSQL 14, where the old form fails; on a server of version 18 the tests pass with either form. Breaks: `tools/break-series/breaks/t14-a-foreign-key-of-a-partitioned-table.json`, which are noticed only on a server before 18.
+
+The other rows of the finding are question 200: the proof does not know what an older server refuses.

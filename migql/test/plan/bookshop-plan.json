@@ -324,7 +324,7 @@
           "verifyAfter": [],
           "steps": [
             {
-              "sql": "alter table orders add constraint fk_orders_status foreign key (status_id) references order_status not valid",
+              "sql": "do $migace$\nbegin\n    if current_setting('server_version_num')::integer < 180000\n            and exists (select 1 from pg_class c where c.oid = to_regclass('orders') and c.relkind = 'p') then\n        alter table orders add constraint fk_orders_status foreign key (status_id) references order_status;\n    else\n        alter table orders add constraint fk_orders_status foreign key (status_id) references order_status not valid;\n    end if;\nend\n$migace$",
               "outsideTransaction": false,
               "undo": "alter table orders drop constraint if exists fk_orders_status"
             },

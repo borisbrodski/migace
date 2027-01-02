@@ -34,8 +34,8 @@
     {
       "name": "rename: a foreign key is checked at once",
       "file": "migql/generators/postgresql/rename-in-phases.ts",
-      "text": "foreign key (%s)%s not valid', ${relation}",
-      "replacement": "foreign key (%s)%s', ${relation}"
+      "text": "then '' else ' not valid' end);`,",
+      "replacement": "then '' else '' end);`,"
     },
     {
       "name": "rename: a foreign key is never validated",
