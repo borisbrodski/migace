@@ -260,6 +260,36 @@ describe('The rename of a column in the phase finish', () => {
         expect(await rows('select count(*)::integer as rows from shop_customer where email is null')).toEqual([{ rows: 0 }]);
     });
 
+    // Found by the tester on 2 January 2027: a table that is replicated by an index of the renamed column took no update and no
+    // delete after finish. The index that is the identity of a row for a replica went with the old column, and the new one had no mark.
+    test('gives the new index the mark of the old one: the index by which a replica finds a row, and the index by which the table is clustered', async () => {
+        const marks = async () => (await rows(`select c.relname::text as index, i.indisreplident as identity, i.indisclustered as clustered, t.relreplident::text as table_says
+            from pg_index i join pg_class c on c.oid = i.indexrelid join pg_class t on t.oid = i.indrelid
+            where i.indrelid = 'shop_customer'::regclass and (i.indisreplident or i.indisclustered) order by 1`));
+        await finishedBefore();
+        await exec('alter table shop_customer replica identity using index uq_shop_customer_mail');
+        await exec('alter table shop_customer cluster on ix_shop_customer_mail');
+        const before = await marks();
+        await run(await upgrade(), phase('start'));
+
+        await run(await upgrade(), phase('finish'));
+
+        expect(before).toEqual([{ index: 'ix_shop_customer_mail', identity: false, clustered: true, table_says: 'i' }, { index: 'uq_shop_customer_mail', identity: true, clustered: false, table_says: 'i' }]);
+        expect(await marks()).toEqual(before);
+        expect(await rows("select pg_get_indexdef('uq_shop_customer_mail'::regclass) ~ 'email' as of_the_new_column")).toEqual([{ of_the_new_column: true }]);
+    });
+
+    test('says so where the index of the identity went and the new column has none of that name: a rename without a description', async () => {
+        await finishedBefore();
+        await exec('alter table shop_customer replica identity using index uq_shop_customer_mail');
+        await run(await upgrade(RENAME), phase('start'));
+
+        const notices = await run(await upgrade(RENAME), phase('finish'));
+
+        expect(notices.filter(notice => /replica/.test(notice))).toEqual(['column-rename shop_customer.mail to email: the index uq_shop_customer_mail, by which a replica found a row of the table, '
+            + 'went with the old column, and the table has no index of that name now. Until it has a replica identity again, a table that publishes its changes takes no update and no delete.']);
+    });
+
     test('leaves the schema that a plain rename leaves: the same tables, constraints and indexes, by the comparison of the proof', async () => {
         await finishedBefore();
         await run(await upgrade(), phase('start'));

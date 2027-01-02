@@ -219,6 +219,17 @@ describe('mig compile', () => {
         expect(fs.existsSync(path.join(folder, 'build'))).toBe(false);
     });
 
+    // Found by the tester on 2 January 2027: it was "an error of MIG-Ace itself", with a stack trace and without the name.
+    test('stops at a folder in schema/ whose name ends in .sql, names it, and ends as for a mistake of the project', async () => {
+        const folder = project();
+        fs.mkdirSync(path.join(folder, 'schema/90-later.sql'));
+
+        const { code, stderr } = await mig(['compile'], { cwd: folder });
+
+        expect(stderr).toBe('mig compile: schema/90-later.sql: the file cannot be read: it is a folder.\n');
+        expect(code).toBe(2);
+    });
+
     // M7.38-AC-07: the database keeps the name, so that a script of another product is told what the database belongs to.
     test('the script says the name of its project, the setting name, and the fingerprint is the one of the project without a name', async () => {
         const plain = project();

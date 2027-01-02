@@ -61,7 +61,37 @@ export function withoutRestrict(text: string): string {
     return text.replace(/^\\(?:un)?restrict \S+[ \t]*$/gm, '');
 }
 
+/** A file of a project that the system does not let the tool read. It is a matter of the project, as a wrong setting is. */
+export class FileNotRead extends Error {
+    override readonly name = 'FileNotRead';
+
+    /** `code` is the code of the system, such as `ENOENT`, for a caller that asks whether the file is there. */
+    constructor(message: string, readonly code: string | undefined, cause: unknown) {
+        super(message, { cause });
+    }
+}
+
+const REASONS: Record<string, string> = {
+    EISDIR: 'it is a folder.',
+    ENOENT: 'it is not there. A link whose target is gone reads like this.',
+    EACCES: 'this user has no right to read it.',
+    EPERM: 'this user has no right to read it.',
+};
+
+/** What the refusal of the system to read a file is for a user: the file as a message names it, and the reason in words. */
+export function notRead(error: unknown, name: string): FileNotRead {
+    const code = (error as { code?: unknown }).code;
+    const reason = typeof code === 'string' && REASONS[code] !== undefined ? REASONS[code] : error instanceof Error ? error.message : String(error);
+    return new FileNotRead(`${name}: the file cannot be read: ${reason}`, typeof code === 'string' ? code : undefined, error);
+}
+
 /** The text of a file. `name` is how a message names it; without it, its path. */
 export function readText(file: string, name = file): string {
-    return textOf(fs.readFileSync(file), name);
+    let bytes: Buffer;
+    try {
+        bytes = fs.readFileSync(file);
+    } catch (error) {
+        throw notRead(error, name);
+    }
+    return textOf(bytes, name);
 }

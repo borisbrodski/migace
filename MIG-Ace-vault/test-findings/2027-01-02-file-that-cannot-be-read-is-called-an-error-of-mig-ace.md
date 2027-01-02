@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 249635d (product as of cbb2bd7)
 spec: T13, and a scenario of my own (odd project folders)
 severity: rough
-status: new
+status: corrected
 ---
 
 # A file in `schema/` that cannot be read is called "an error of MIG-Ace itself"

@@ -197,3 +197,10 @@ The first step of the rename asks the catalog now and stops at a column of an ex
 Not built: `mig make` does not say it when it writes the rename, because the model has no exclusion constraints; the author learns it from the proof.
 
 Tests: `migql/test/script/rename-in-phases.test.ts`; breaks: `tools/break-series/breaks/t14-a-rename-and-an-exclusion-constraint.json`.
+
+# A replicated table after a rename in two phases, and a file that cannot be read
+
+- **After a rename in two phases a replicated table took no update and no delete** ([finding](../test-findings/2027-01-02-rename-in-two-phases-stops-writes-of-a-replicated-table.md)). The index by which a replica finds a row (`replica identity using index`) went with the old column at `finish`, and the index of the new column, which got its name, did not get the mark. The step of the phase `finish` reads now which index of the old column has that mark, and which one the table is clustered by, before the column goes, and gives both marks to the index of that name at its end. Where the table has no index of that name then, as after a rename without a description, the run says so in a notice with what it means for a table that publishes its changes. Not built: the dry run says nothing of it beforehand, and the options of an index (`reloptions`) are not carried over.
+- **A file of `schema/` that cannot be read was "an error of MIG-Ace itself"** ([finding](../test-findings/2027-01-02-file-that-cannot-be-read-is-called-an-error-of-mig-ace.md)), with a stack trace, and a folder whose name ends in `.sql` without its name. `readText` of `core/src/text-file.ts` refuses such a file as `FileNotRead`, with the file as the message names it and the reason in words (a folder; not there, as a link whose target is gone; no right to read), and a command ends with the code 2 of a mistake of the project. The error keeps the code of the system for a caller that asks whether a file is there.
+
+Tests: `migql/test/script/rename-in-phases.test.ts`, `core/test/text-file.test.ts`, `cli/test/compile.test.ts`. Breaks: `tools/break-series/breaks/t14-marks-of-an-index-and-a-file-not-read.json`.

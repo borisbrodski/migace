@@ -46,8 +46,8 @@
         {
             "name": "utf-8: the command calls it an error of MIG-Ace itself",
             "file": "cli/src/runner.ts",
-            "text": "    if (error instanceof UsageError || (error instanceof Error && error.name === 'NotUtf8')) {",
-            "replacement": "    if (error instanceof UsageError) {"
+            "text": "(error.name === 'NotUtf8' || error.name === 'FileNotRead')",
+            "replacement": "(error.name === 'FileNotRead')"
         },
         {
             "name": "utf-8: the project file is read as before",

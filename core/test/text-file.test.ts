@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { temporaryFolder } from '../../tools/testing/temporary-folder.js';
-import { NotUtf8, readText, textOf } from '../src/text-file.js';
+import { FileNotRead, NotUtf8, notRead, readText, textOf } from '../src/text-file.js';
 
 const bytes = (...parts: Array<string | number[]>) => Buffer.concat(parts.map(part => (typeof part === 'string' ? Buffer.from(part, 'utf8') : Buffer.from(part))));
 
@@ -52,5 +52,26 @@ describe('The text of a file', () => {
 
         expect(readText(path.join(folder, 'good.sql'))).toBe('select 1; -- Köln\n');
         expect(() => readText(path.join(folder, 'bad.sql'), 'schema/bad.sql')).toThrow('schema/bad.sql:1:5: the file is not UTF-8: its byte 5 (f6) is no part of a letter.');
+    });
+});
+
+// Found by the tester on 2 January 2027: a folder of schema/ whose name ends in .sql, a link to nothing and a file that the user
+// may not read were each "an error of MIG-Ace itself", with a stack trace, and the first without the name of the folder.
+describe('A file that cannot be read', () => {
+    test('is refused with its name as the caller names it and the reason in words: a folder, and a file that is not there', () => {
+        const folder = temporaryFolder('migace-text-');
+        fs.mkdirSync(path.join(folder, '20-views.sql'));
+
+        expect(() => readText(path.join(folder, '20-views.sql'), 'schema/20-views.sql')).toThrow('schema/20-views.sql: the file cannot be read: it is a folder.');
+        expect(() => readText(path.join(folder, 'none.sql'), 'schema/none.sql')).toThrow('schema/none.sql: the file cannot be read: it is not there. A link whose target is gone reads like this.');
+        expect(() => readText(path.join(folder, 'none.sql'))).toThrow(FileNotRead);
+    });
+
+    test('says that the user may not read it, keeps the code of the system for a caller that asks for it, and gives another error its own words', () => {
+        const refused = notRead(Object.assign(new Error('EACCES: permission denied, open'), { code: 'EACCES' }), 'schema/10.sql');
+
+        expect(refused.message).toBe('schema/10.sql: the file cannot be read: this user has no right to read it.');
+        expect(refused).toMatchObject({ name: 'FileNotRead', code: 'EACCES' });
+        expect(notRead(Object.assign(new Error('EIO: i/o error, read'), { code: 'EIO' }), 'schema/10.sql').message).toBe('schema/10.sql: the file cannot be read: EIO: i/o error, read');
     });
 });

@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: dd237ea (product as of cbb2bd7)
 spec: T10 (renames), and a scenario of my own (what a host sets up)
 severity: disturbs a running application
-status: new
+status: corrected
 ---
 
 # After a rename in two phases a replicated table takes no update and no delete any more

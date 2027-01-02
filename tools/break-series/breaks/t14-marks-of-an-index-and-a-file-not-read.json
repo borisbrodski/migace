@@ -1,0 +1,47 @@
+{
+    "command": "cd core && npx vitest run test/text-file.test.ts && cd ../migql && npx vitest run test/script/rename-in-phases.test.ts && cd ../cli && npx vitest run test/compile.test.ts",
+    "breaks": [
+        {
+            "name": "finish does not give the index of the identity its mark",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "        execute format('alter table %s replica identity using index %I', ${relation}, v_marked.identity);`,",
+            "replacement": "        null;`,"
+        },
+        {
+            "name": "finish does not give the clustered index its mark",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "        execute format('alter table %s cluster on %I', ${relation}, v_marked.clustered);`,",
+            "replacement": "        null;`,"
+        },
+        {
+            "name": "finish says nothing where the index of the identity is gone",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "                '    elsif v_marked.identity is not null then',",
+            "replacement": "                '    elsif false then',"
+        },
+        {
+            "name": "a file that cannot be read keeps the words of the system",
+            "file": "core/src/text-file.ts",
+            "text": "        throw notRead(error, name);",
+            "replacement": "        throw error;"
+        },
+        {
+            "name": "a folder is named with the words of the system",
+            "file": "core/src/text-file.ts",
+            "text": "    EISDIR: 'it is a folder.',\n",
+            "replacement": ""
+        },
+        {
+            "name": "the refusal loses the code of the system",
+            "file": "core/src/text-file.ts",
+            "text": "typeof code === 'string' ? code : undefined, error);",
+            "replacement": "undefined, error);"
+        },
+        {
+            "name": "the command calls a file that cannot be read an error of MIG-Ace itself",
+            "file": "cli/src/runner.ts",
+            "text": "(error.name === 'NotUtf8' || error.name === 'FileNotRead')",
+            "replacement": "(error.name === 'NotUtf8')"
+        }
+    ]
+}
