@@ -81,7 +81,8 @@ export function ringsOf(tables: Referring[]): string[][] {
  * has no order: it is returned instead.
  */
 export function insertOrder(tables: Referring[]): { tables: string[] } | { ring: Ring } {
-    const mandatory = tables.map(table => ({ ...table, references: table.references.filter(reference => !reference.waits) }));
+    // A foreign key of a table to itself that cannot wait closes no ring: the first row refers to itself, as the root of a tree does that is its own parent.
+    const mandatory = tables.map(table => ({ ...table, references: table.references.filter(reference => !reference.waits && reference.target !== table.name) }));
     const [closed] = ringsOf(mandatory);
     if (closed) {
         return { ring: {

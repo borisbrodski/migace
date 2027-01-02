@@ -116,6 +116,17 @@ describe('A check that mig baseline cannot read', () => {
         expect([rowsOf(dump(folder, '1.0.0'), 'notice'), rowsOf(dump(folder, '1.0.0'), 'token')]).toEqual([1, 2]);
     }, 120_000);
 
+    // Found by the tester on 2 January 2027: "no row can be the first", and no baseline for any table of the project.
+    test('is made for a tree whose root is its own parent: the first row of that table refers to itself', async () => {
+        const folder = project(['create table category (id bigint primary key, name varchar(40) not null, parent_id bigint not null, constraint parent foreign key (parent_id) references category (id));',
+            'create table item (id bigint primary key, category_id bigint not null references category);', ''].join('\n'));
+
+        const made = await run(['baseline', '1.0.0'], folder);
+
+        expect(made).toMatchObject({ code: 0, stderr: '' });
+        expect([rowsOf(dump(folder, '1.0.0'), 'category'), rowsOf(dump(folder, '1.0.0'), 'item')]).toEqual([1, 1]);
+    }, 120_000);
+
     test('with --rows the rows of the file are inserted first, a generated row refers to them, and nothing is left to say', async () => {
         const folder = project(TABLES);
         fs.writeFileSync(path.join(folder, 'rows.yaml'), ['testdata:', '  - table: room', '    as: hall', '    fill: all', "    row: { code: 'HALL' }",

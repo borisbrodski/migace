@@ -1,0 +1,23 @@
+{
+    "command": "cd core && npx vitest run test/rings.test.ts && cd ../databases/postgresql && timeout 200 npx vitest run test/test-rows.test.ts",
+    "breaks": [
+        {
+            "name": "a table whose key to itself cannot wait is a ring without a first row",
+            "file": "core/src/schema/rings.ts",
+            "text": "filter(reference => !reference.waits && reference.target !== table.name) }));",
+            "replacement": "filter(reference => !reference.waits) }));"
+        },
+        {
+            "name": "the first row of such a table does not refer to itself",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "                values.set(column, value);\n",
+            "replacement": ""
+        },
+        {
+            "name": "a row refers to itself though the table has rows",
+            "file": "databases/postgresql/src/test-rows.ts",
+            "text": "key.columns.every(name => !isValue(row.values[name])) && await hasNoRow(row.table)) {",
+            "replacement": "key.columns.every(name => !isValue(row.values[name]))) {"
+        }
+    ]
+}

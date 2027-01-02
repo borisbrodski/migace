@@ -45,10 +45,15 @@ describe('The order in which tables get their rows', () => {
         expect(insertOrder(tables('category: category?'))).toEqual({ tables: ['category'] });
     });
 
+    // Found by the tester on 2 January 2027: a tree whose root is its own parent. Such a row can be the first, because it refers to itself.
+    test('a table whose foreign key to itself cannot wait has an order all the same: its first row is its own parent', () => {
+        expect(insertOrder(tables('category: category'))).toEqual({ tables: ['category'] });
+        expect(insertOrder(tables('item: category', 'category: category'))).toEqual({ tables: ['category', 'item'] });
+    });
+
     // M6.4-AC-18
     test('does not exist for a ring in which no foreign key can wait: the tables and foreign keys of that ring', () => {
         expect(insertOrder(tables('a: b, d', 'b: a', 'c: a', 'd:'))).toEqual({ ring: { tables: ['a', 'b'], foreignKeys: ['fk_a_b', 'fk_b_a'] } });
-        expect(insertOrder(tables('a: a'))).toEqual({ ring: { tables: ['a'], foreignKeys: ['fk_a_a'] } });
         // The way over c can wait, the one between a and b cannot.
         expect(insertOrder(tables('a: b, c?', 'b: a', 'c: a'))).toEqual({ ring: { tables: ['a', 'b'], foreignKeys: ['fk_a_b', 'fk_b_a'] } });
     });

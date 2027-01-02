@@ -161,6 +161,31 @@ describe('A unique column of a type whose made-up values run out', () => {
     });
 });
 
+// Found by the tester on 2 January 2027: a tree whose root is its own parent got no baseline, "no row can be the first".
+describe('A table whose foreign key to itself cannot be empty', () => {
+    test('gets a first row that refers to itself, and the next row refers to a row that is there', async () => {
+        const target = await database('create table category (id bigint primary key, name varchar(40) not null, parent_id bigint not null, constraint parent foreign key (parent_id) references category (id))');
+        const writer = rowWriter(target, 'shop');
+
+        const first = await writer.insert(row('category', 'all'));
+        const second = await writer.insert(row('category', 'required'));
+        await writer.complete();
+
+        expect(first.parent_id).toEqual(first.id);
+        expect(second.parent_id).toEqual(first.id);
+        expect(second.id).not.toEqual(first.id);
+    });
+
+    test('with a key of two columns too, and a value that the entry gives for the key is the one that the row refers to', async () => {
+        const target = await database('create table part (shop bigint not null, no bigint not null, of_shop bigint not null, of_no bigint not null, primary key (shop, no), foreign key (of_shop, of_no) references part (shop, no))');
+
+        const first = await rowWriter(target, 'shop').insert(row('part', 'all', { no: { sql: '7' } }));
+
+        expect([first.of_shop, first.of_no]).toEqual([first.shop, first.no]);
+        expect(Number(first.no)).toBe(7);
+    });
+});
+
 describe('A column of a domain', () => {
     test('that does not allow empty values is mandatory: with fill: required it has a value too', async () => {
         const target = await database('create domain points as integer not null', 'create domain note as varchar(5)', 'create table customer (id bigint primary key, score points, remark note)');

@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 72067b70 (product as of b5db15b)
 spec: T9 (an idea of my own: rules as real tables have them)
 severity: stops a developer
-status: new
+status: corrected
 ---
 
 # A tree whose root is its own parent gets no baseline, with a right row in `--rows` either

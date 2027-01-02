@@ -236,3 +236,13 @@ A first try, "a session that has the parameters of the caller and no note of a r
 With that rule the filter of the morning, "only a lock of the schema of this run counts", was asked in no case that a test plays: its two breaks were no longer noticed. It is taken out again, and the case of the tester, the run of another schema, is held by the same rule as this one. A run that really strays and names the sessions in which its settings can have stayed names the run of another schema among them, as it did before today.
 
 Tests: `migql/test/server/settings-of-a-run-on-server.test.ts`, the contract cases for both runners. Breaks: `tools/break-series/breaks/t14-up-to-date-beside-another-run.json`.
+
+# A tree whose root is its own parent
+
+[Finding](../test-findings/2027-01-02-tree-whose-root-is-its-own-parent-gets-no-baseline.md): a table with a mandatory foreign key to itself, the common form of a tree whose root points to itself, got no baseline, and with it no table of the project did: "No row can be the first". That is not so, since a row can refer to itself.
+
+A foreign key of a table to itself closes no ring any more (`insertOrder` in `core/src/schema/rings.ts`), and the writer of rows gives the first row of such a table, in the columns of that key, the values of the columns that they refer to in the same row (`own` in `databases/postgresql/src/test-rows.ts`). The next rows refer to a row that is there, as every foreign key does. Where the database gives the key only with the row, an identity or a serial, the first row is refused with a sentence that asks for the value in the entry, and `mig baseline` leaves it out and names it.
+
+The test of M6.4-AC-18 had `a: a` among the rings without an order; that line is gone. A ring of two or more tables in which no key can wait is what it was.
+
+Tests: `core/test/rings.test.ts`, `databases/postgresql/test/test-rows.test.ts`, `cli/test/first-baseline.slow.test.ts`. Breaks: `tools/break-series/breaks/t14-a-root-that-is-its-own-parent.json`.

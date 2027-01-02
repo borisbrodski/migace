@@ -197,6 +197,9 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
         }
     };
 
+    const hasNoRow = async (table: string): Promise<boolean> =>
+        (await database.query(`select exists (select 1 from ${quoted(schema)}.${quoted(table)}) as found`))[0].found !== true;
+
     /**
      * Whether the foreign key of a new row waits for a row to point to: its target has no row, and both are tables of a
      * ring that is closed by this key. A key that may be empty or is deferrable can wait.
@@ -316,11 +319,19 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
                 return keyColumns.has(column.name) ? unique(row.table, column, plain) : plain(-1);
             };
             const late = new Map<ForeignKeyFacts, { nth: number, optional: boolean }>();
+            /** The columns of a foreign key of the table to itself, each with the column of the same row that it refers to. */
+            const own = new Map<string, string>();
             const reference = async (key: ForeignKeyFacts, column: ColumnFacts, nth = 0): Promise<string> => {
                 const open = key.columns.map(name => table.columns.find(each => each.name === name)!).filter(each => !each.mandatory);
                 if (late.has(key) || (key.columns.every(name => !isValue(row.values[name])) && await waits(row.table, key))) {
                     late.set(key, { nth, optional: open.length > 0 });
                     return open.includes(column) ? 'null' : plainOf(column);
+                }
+                // The first row of a table whose foreign key to itself cannot wait refers to itself, as the root of a tree does
+                // that is its own parent: its column takes the value of the column that it refers to, which is set below.
+                if (key.target === row.table && key.columns.every(name => !isValue(row.values[name])) && await hasNoRow(row.table)) {
+                    own.set(column.name, key.targetColumns[key.columns.indexOf(column.name)]);
+                    return 'null';
                 }
                 return `${parameter((await referenced(row.table, key, column.name, nth))[column.name])}::${column.type}`;
             };
@@ -349,6 +360,13 @@ export function rowWriter(database: Database, schema: string, knows: (table: str
                     generated.add(column.name);
                     values.set(column.name, await plainOf(column));
                 }
+            }
+            for (const [column, referredTo] of own) {
+                const value = values.get(referredTo);
+                if (value === undefined) {
+                    throw new RowRefused(`The first row of ${row.table} has to refer to itself, and the database gives the value of ${referredTo} only when the row is there. Give ${referredTo} a value in the entry, under "row:".`);
+                }
+                values.set(column, value);
             }
             const names = [...values.keys()];
             const sql = names.length === 0

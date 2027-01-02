@@ -139,8 +139,8 @@
     {
       "name": "test-rows 13: key.columns.every(name => !isValue(row.values[name])) &&",
       "file": "databases/postgresql/src/test-rows.ts",
-      "text": "key.columns.every(name => !isValue(row.values[name])) && ",
-      "replacement": ""
+      "text": "(key.columns.every(name => !isValue(row.values[name])) && await waits(row.table, key))",
+      "replacement": "(await waits(row.table, key))"
     },
     {
       "name": "test-rows 14: late.set(key, { nth, optional: open.length > 0 });",
