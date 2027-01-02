@@ -16,6 +16,9 @@ const stories = [
     S('the name of the table and of the column meet: a_b + c, a + b_c', [['order_item', 'price', 'neu'], ['order', 'item_price', 'neu']]),
     S('new names of 63 bytes', [['book', 'alt_a', `${'n'.repeat(62)}a`], ['book', 'alt_b', `${'n'.repeat(62)}b`]]),
     S('umlauts, cut in the middle of a letter', [['bücher_über_größere_änderungen_für_schüler', 'straße_für_die_erste_lieferung_ä', 'neu_a'], ['bücher_über_größere_änderungen_für_schüler', 'straße_für_die_erste_lieferung_ö', 'neu_b']]),
+    S('Cyrillic, two columns that differ at their end', [['заказ_клиента', 'адрес_доставки_первый', 'neu_a'], ['заказ_клиента', 'адрес_доставки_второй', 'neu_b']]),
+    S('Cyrillic, one column', [['заказ_клиента', 'адрес_доставки_первый', 'neu_a']]),
+    S('Cyrillic, so long that the checksum is cut off', [['история_адресов_доставки_клиента', 'улица_и_дом_первый', 'neu_a'], ['история_адресов_доставки_клиента', 'улица_и_дом_второй', 'neu_b']]),
 ];
 const q = name => `"${name}"`;
 
