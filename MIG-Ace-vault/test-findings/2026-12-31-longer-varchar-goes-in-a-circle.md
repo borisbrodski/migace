@@ -54,3 +54,5 @@ Every time.
 ```json
 { "project": "examples/bookshop", "ha": true, "change": "review.review_text varchar(2000) -> varchar(4000)", "then": ["mig make --batch --no-llm", "mig test", "phase: finish", "mig test"] }
 ```
+
+**Met again on 8a5d3ab, 2027-01-02, in the year with Keycloak (T14):** `bigint` to `timestamptz`. In `start` the message says "belongs in the phase finish: add `phase: finish` to it", and there the other one says "a part that brings it is of the phase start". Both are right, and neither names the way that *Zero downtime* has at its end: a new column of the new type beside the old one, which goes a release later. One sentence at `type-changed` would end the circle.

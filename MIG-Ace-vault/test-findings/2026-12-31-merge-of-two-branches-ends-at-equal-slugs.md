@@ -49,3 +49,5 @@ The slug has to be unique, but `mig make` makes it from what the branch at hand 
 ```json
 { "project": "examples/bookshop", "branches": { "a": ["book.isbn", "release 1.1.0"], "b": ["book.subtitle", "release 2.0.0"] }, "then": ["merge a into b", "mig test"] }
 ```
+
+**Met again on 8a5d3ab, 2027-01-02, in the year with Keycloak (T14):** at the first hotfix of the year, `user-device-2` on `main` and on the branch of the hotfix. `mig make` with a name of one's own avoids it.
