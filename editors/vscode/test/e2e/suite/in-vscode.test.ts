@@ -614,12 +614,16 @@ const IN_SEVERAL_PROJECTS: Test[] = [
         console.log('MEASURED in VS Code, several projects: in shop-a the finding about shelf ' + (first === undefined ? 'did not come within 60 s' : 'came after ' + first + ' ms') + '; status: ' + api().status().text);
         const b = await open(inB);
         await api().started(inB);
-        // The names of shop-b need their five seconds and their build; then the file must still be without the finding.
+        // The names of shop-b need their five seconds and their build; then the file must still be without the finding. A fixed
+        // wait was too short on a slow computer, where the status still said that the names are not checked yet: the test waits
+        // until the status says no such thing, and no less than the twelve seconds of before.
         await sleep(12_000);
-        console.log('MEASURED in VS Code, several projects: in shop-b, 12 s after it was opened: findings ' + JSON.stringify(vscode.languages.getDiagnostics(b.document.uri).map(each => each.message.split('\n')[0]))
+        const named = await millisecondsUntil(() => !api().status().text.includes('names are not checked yet'), 120);
+        console.log('MEASURED in VS Code, several projects: in shop-b the names were checked ' + (named === undefined ? 'not within 120 s more' : 'after ' + named + ' ms more') + ': findings ' + JSON.stringify(vscode.languages.getDiagnostics(b.document.uri).map(each => each.message.split('\n')[0]))
             + '; status: ' + api().status().text);
 
         assert.notEqual(first, undefined);
+        assert.notEqual(named, undefined, 'The names of shop-b are checked.');
         assert.equal(wrong(b.document.uri), false, 'The table of shop-b is known in shop-b.');
         assert.equal(wrong(a.document.uri), true, 'The finding of shop-a stays while shop-b is looked at.');
         assert.equal((await tables(b.document.uri)).includes('shelf'), true);
