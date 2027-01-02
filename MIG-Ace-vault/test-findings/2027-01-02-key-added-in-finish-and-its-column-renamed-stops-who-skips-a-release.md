@@ -56,3 +56,5 @@ Every time, in the proof and on PostgreSQL 18.
 ## The scenario as data
 
 `MIG= RUNNER= node tests/field/make/foreign-key-in-finish-then-rename.mjs`; `WAY=1` for two of the ways that do not work, `BASE=1` for the one that does. `rename-after-finish.mjs` for the other things on a column.
+
+**Tried again on 04c66bf, 2027-01-02:** right. The snippet of the rename is proven as `mig make` writes it, and on a server who goes from 1.0.0 to 1.2.0 at once gets through `start` and `finish`, with the key on the new column under its own name. The same with the application stopped.

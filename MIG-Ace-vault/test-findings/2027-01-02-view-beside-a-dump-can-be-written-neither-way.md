@@ -39,3 +39,5 @@ The files run in one session, one after the other. MIG-Ace could set the path ag
 ## The scenario as data
 
 `schema/101.sql`: `SELECT pg_catalog.set_config('search_path', '', false); CREATE TABLE public.book (id bigint NOT NULL, title character varying(40));` and `schema/201.sql`: `CREATE VIEW dear AS SELECT id FROM public.book;`, then `mig baseline 1.0.0`.
+
+**Tried again on 04c66bf, 2027-01-02:** right. Behind the line as `pg_dump` writes it, a view, a function, a table and a type go without a schema name, in a file of their own and in the same file (`tests/field/make/behind-a-dump.mjs`). The same line by hand, `set search_path = ''` or `select set_config(…)`, still ends in "no schema has been selected to create in"; no dump writes it so.
