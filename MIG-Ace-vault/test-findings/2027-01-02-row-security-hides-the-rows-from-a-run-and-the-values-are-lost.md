@@ -34,7 +34,9 @@ The run names no tenant, so the policy shows it no row. PostgreSQL gives no erro
 
 The new look of `finish` whether the two columns differ (9ff06c15) does not help: it does not see the rows either.
 
-With `enable row level security` alone, without `force`, the owner sees every row, and all five are right.
+**`verify-after` does not help either.** The copy with `verify-after: - none: book.code is null and book.isbn is not null`, as the page on moving columns advises, ends with 0 and loses the values: the check sees no row, so none is wrong. A developer who did everything right has no protection.
+
+With `enable row level security` alone, without `force`, the owner sees every row, and all are right.
 
 ## What I expected, and why
 
@@ -46,17 +48,17 @@ Every time, for each table with `force row level security` and a user that is ne
 
 ## The way out, and what I think the repair is
 
-PostgreSQL has a setting for this, and `pg_dump` uses it for the same reason: with `row_security = off` a statement whose rows a policy would hide ends with an error. I gave it to the role (`alter role shop set row_security = off`) and played all five again:
+PostgreSQL has a setting for this, and `pg_dump` uses it for the same reason: with `row_security = off` a statement whose rows a policy would hide ends with an error. I gave it to the role (`alter role shop set row_security = off`) and played all of them again:
 
 ```text
 ERROR: query would be affected by row-level security policy for table "book"
   Hint: To disable the policy for the table's owner, use ALTER TABLE NO FORCE ROW LEVEL SECURITY.
 ```
 
-All five stop before anything is lost. So one line more where the script sets its session would turn the loss into a sentence. With `alter role shop bypassrls`, which a superuser gives, all five are right. The page of the host about rights names neither.
+All stop before anything is lost. So one line more where the script sets its session would turn the loss into a sentence. With `alter role shop bypassrls`, which a superuser gives, all are right. The page of the host about rights names neither.
 
 Until then a host with such tables has to set one of the two before a run.
 
 ## The scenario as data
 
-`MIG= RUNNER= node tests/field/values/rows-that-the-owner-does-not-see.mjs`: five changes under four settings.
+`MIG= RUNNER= node tests/field/values/rows-that-the-owner-does-not-see.mjs`: six changes under four settings.
