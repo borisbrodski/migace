@@ -1,0 +1,11 @@
+{
+    "command": "cd migql && npx vitest run test/lsp/semantic-tokens.test.ts",
+    "breaks": [
+        {
+            "name": "two answers for the colours of one file are made at the same time",
+            "file": "migql/src/lsp/migql-semantic-token-provider.ts",
+            "text": "        return this.inTurn(() => super.semanticHighlight(...request));",
+            "replacement": "        return super.semanticHighlight(...request);"
+        }
+    ]
+}

@@ -49,6 +49,24 @@ describe('The colours of the names that are checked', () => {
         expect(await coloured(['do: update orders set note = null'], {})).toEqual([]);
     });
 
+    // Found by the workflow on 2 January 2027, in VS Code on macOS: every colour of a snippet came twice. An editor asks for the
+    // colours of a file while an earlier answer is still made, the answer waits for the colours of its native SQL, and the two
+    // answers filled the same list.
+    test('two requests for the colours of one file at the same time give each the colours once', async () => {
+        const document = await parse(lines('migration: 20260302-0900-y', 'parts:', '  - first:', '      do: update orders set note = 1', '  - second:', '      native:',
+            '        postgresql: update orders set note = null'));
+        const uri = document.uri.toString();
+        const part = (line: number) => ({ start: { line, character: 2 }, end: { line: line + 2, character: 200 } });
+        services.migql.lsp.NamesOfParts.set(uri, { parts: [part(2), part(4)], before: [BEFORE, BEFORE], after: [BEFORE, BEFORE] });
+        const provider = services.migql.lsp.SemanticTokenProvider!;
+        const alone = [...(await provider.semanticHighlight(document, { textDocument: { uri } })).data];
+
+        const together = await Promise.all([1, 2, 3].map(() => provider.semanticHighlight(document, { textDocument: { uri } })));
+
+        expect(alone.length).toBeGreaterThan(5);
+        expect(together.map(each => [...each.data])).toEqual([alone, alone, alone]);
+    });
+
     test('a part that the run did not reach has no colours, though completion still offers the names that were known before', async () => {
         const document = await parse(lines('migration: 20260302-0900-y', 'parts:', '  - first:', '      do: update orders set nte = 1', '  - second:', '      do: update orders set note = null'));
         const uri = document.uri.toString();

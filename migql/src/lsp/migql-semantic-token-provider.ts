@@ -24,6 +24,31 @@ export class MigqlSemanticTokenProvider extends AbstractSemanticTokenProvider {
         this.names = services.lsp.NamesOfParts;
     }
 
+    /**
+     * One answer after the other. The provider of Langium fills one list for each file, and this one waits in the middle
+     * for the colours of native SQL: two answers for one file that are made at the same time would fill the same list,
+     * and each colour would come twice.
+     */
+    private last: Promise<unknown> = Promise.resolve();
+
+    private inTurn<T>(answer: () => Promise<T>): Promise<T> {
+        const next = this.last.then(answer, answer);
+        this.last = next.catch(() => undefined);
+        return next;
+    }
+
+    override semanticHighlight(...request: Parameters<AbstractSemanticTokenProvider['semanticHighlight']>): ReturnType<AbstractSemanticTokenProvider['semanticHighlight']> {
+        return this.inTurn(() => super.semanticHighlight(...request));
+    }
+
+    override semanticHighlightRange(...request: Parameters<AbstractSemanticTokenProvider['semanticHighlightRange']>): ReturnType<AbstractSemanticTokenProvider['semanticHighlightRange']> {
+        return this.inTurn(() => super.semanticHighlightRange(...request));
+    }
+
+    override semanticHighlightDelta(...request: Parameters<AbstractSemanticTokenProvider['semanticHighlightDelta']>): ReturnType<AbstractSemanticTokenProvider['semanticHighlightDelta']> {
+        return this.inTurn(() => super.semanticHighlightDelta(...request));
+    }
+
     /** The colours of the names, and then those of every native text of the file, read by the grammar of its database. */
     protected override async computeHighlighting(document: LangiumDocument, acceptor: SemanticTokenAcceptor, cancelToken: CancellationToken): Promise<void> {
         await super.computeHighlighting(document, acceptor, cancelToken);

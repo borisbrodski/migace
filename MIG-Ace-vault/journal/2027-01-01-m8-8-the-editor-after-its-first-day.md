@@ -40,3 +40,9 @@ In the run of `ee79e2b` the macOS build failed in the tests of the tools: "are n
 ## A wait of four seconds that a Windows runner outlasted (2 January 2027)
 
 In the same run of `8d18e5f` the Windows build failed in `migql/test/server/hard-cases.test.ts`: "without a parameter a step waits for the lock without an end". The test held a lock, started a run, slept four seconds and gave the lock back; on that runner the run had not reached its first try by then, so it waited for nothing and its first line was "done". The sleep had been raised once before for the same reason. The test asks the server now until a session waits for a lock, and gives the lock back two and a half seconds later, which is four reports. Nothing of the product is concerned.
+
+## Every colour twice: a defect of the language server that the workflow found (2 January 2027)
+
+In the run of `270fec6` the job `vscode (macos-latest)` failed in "a column that does not exist at a part is an error …": the colours of the checked names came as `4:22 class, 4:22 class, 4:40 property, 4:40 property, …`, each twice. This time it was no wait of the test. The provider of Langium keeps one list of tokens for each file, and `MigqlSemanticTokenProvider` waits in the middle of filling it, for the colours of native SQL. Two requests for the colours of one file that overlap, such as the one of the editor and the one of the test on a slow computer, fill the same list, and the answer has the colours of both. An author would have seen nothing wrong, since the colours lie on each other, but the answer was twice as long as it should be, and a delta against it is wrong.
+
+The provider answers one request after the other now (`inTurn` in `migql/src/lsp/migql-semantic-token-provider.ts`), for the whole file, a range and a delta alike. Test: `migql/test/lsp/semantic-tokens.test.ts`, three requests at once; break: `tools/break-series/breaks/m8-8-colours-asked-twice-at-once.json`.
