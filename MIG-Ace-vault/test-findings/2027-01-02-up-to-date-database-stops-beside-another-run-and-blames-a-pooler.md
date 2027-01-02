@@ -40,7 +40,7 @@ Nothing of it is so. Session 140 is the healthy upgrade of the other shop. Who f
 | over a line of 5 ms each way, 3.1 s | 38 | **28** |
 | its client stands still (a laptop that sleeps, a host that swaps) | 1 | 1, every time |
 
-With one schema it is rare: the database must be recorded as done and the run before must still hold its lock. Ten pods behind each other, four rounds, had none of it. It did happen once in 20 plays of `all-at-once.mjs` (seed 88, play 11, the phase `finish` of five programs), which is how I found it.
+**With one schema too.** The database is recorded as done a moment before the run gives its lock back, and who asks in that moment gets the error. Five runners that start the same phase at once, as the pods of a deployment do, on the same computer and with nobody ended: **3 of 15 plays** had one runner with code 1, after the phase `start` as well as after `finish`. Ten pods 0.4 s behind each other, four rounds, had none. I found it by `all-at-once.mjs` (seed 88, play 11) and by the pairs of the search (seed 20270102, scenario 16).
 
 `psql` does not have it, since it always sends the whole script. The runner has it, and I expect it of the library in an application too, which then does not start: it is the same class.
 
@@ -52,4 +52,4 @@ Without a run there is nothing to give back. The block could tell "nothing began
 
 ## The scenario as data
 
-`RELEASES=<tree>/releases RUNNER= node tests/field/search/pooler-that-is-not-there.mjs`, four cases.
+`RELEASES=<tree>/releases RUNNER= node tests/field/search/pooler-that-is-not-there.mjs`, four cases; and `search.mjs again` with five runs of 1.3.0 > 1.4.0 in two phases.
