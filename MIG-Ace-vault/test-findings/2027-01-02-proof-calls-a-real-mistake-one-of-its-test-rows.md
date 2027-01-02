@@ -62,3 +62,5 @@ The release 1.3.0 allows that, and the check ck_order_item_price refuses it. Suc
 ```
 
 The second is right, and it names the repair. Where it is there, the first has to go.
+
+**Tried again on 7bdb998e, 2027-01-02:** right. Below an unknown name nothing is said of test rows any more; below a cast and a unique rule the words name both possibilities and what to do in each. The two explanations of one failure no longer contradict each other.
