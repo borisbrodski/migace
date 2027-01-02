@@ -32,3 +32,7 @@ In the run of `3a6c745` the job `vscode (macos-latest)` failed in the suite `sev
 In the run of `b5db15b` the Linux build failed in `tests/acceptance/language-server.test.ts`: "a syntax error is shown while the state is built: it took 1196 ms, and must happen within 1000 ms". The fast stage runs twice in that job, once for its seconds and once counted; the first time the same test passed a minute before. The commit changes the script and a `todo` of `mig make`, nothing of the language server. The job is started again.
 
 The second of the test is not a limit of a criterion with a ceiling: it is what tells a server that answers while the database works from one that is blocked by it, which took more than a second before the database got a thread of its own. So it stays as it is for now. If it fails a second time on a computer of the workflow, the measure is to change and not the number: the answers with the database at work against the answers without it, in the same run.
+
+## Two tests that read every file, and the five seconds of a test (2 January 2027)
+
+In the run of `ee79e2b` the macOS build failed in the tests of the tools: "are named with the old scope in no file of the repository" and "the links of a note of the vault all lead to a file that exists" each ran into the five seconds that a test has when it names no time. Neither compares a time; each reads every file, of the repository or of the vault, and the vault has grown by many notes in two days. Both have two minutes now. Nothing of the product is concerned.

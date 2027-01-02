@@ -38,7 +38,8 @@ describe('The packages of the workspace', () => {
         expect(naming).toEqual([]);
         // The search does look at the vault, the website and the lock of the dependencies.
         expect(all).toEqual(expect.arrayContaining(['MIG-Ace-vault/home.md', 'website/package.json', 'package-lock.json', 'cli/src/main.ts']));
-    });
+        // It reads every file of the repository: a slow computer of the workflow needs more than the five seconds of a test.
+    }, 120_000);
 
     test('the search finds a name with the old scope, and not the scope alone', () => {
         expect(NAMES_A_PACKAGE.test(`import { fingerprint } from '${OLD_SCOPE}core';`)).toBe(true);

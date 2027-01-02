@@ -29,7 +29,8 @@ describe('The links of a note', () => {
             .filter(target => !fs.existsSync(path.resolve(VAULT, path.dirname(note), target))).map(target => `${note}: ${target}`));
 
         expect(broken).toEqual([]);
-    });
+        // It reads every note of the vault: a slow computer of the workflow needs more than the five seconds of a test.
+    }, 120_000);
 });
 
 describe('The numbers of the questions', () => {
