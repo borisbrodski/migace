@@ -61,3 +61,18 @@ The look is the one that helps in every case: `finish` counts the rows in which 
 ## The scenario as data
 
 `MIG= RUNNER= node tests/field/values/rows-that-pass-the-trigger.mjs` and `tests/field/values/trigger-behind-the-mirror.mjs`
+
+**Tried again on 0b0a33b7 (with 9ff06c15), 2027-01-02:** right where the writes have ended before `finish`. With logical replication, both kinds of load and the trigger of the host, `finish` stops, says in how many rows the columns differ, and keeps both. A host who follows the sentence (`update book set code = isbn where code is distinct from isbn`) gets through with the next `finish`, and every value is there. The look costs nothing that an application notices: with 1,000,000 rows `finish` took 0.85 s in all, and the longest write during it was 205 ms against 255 ms before it, one play.
+
+**One gap is left, and it loses the value as before.** The step counts first and takes the lock of the table after that. A replicated transaction that is open during the count is not seen by it. `finish` then waits for the table, the transaction commits, and the step drops the column:
+
+| The replicated write | `finish` | `code` afterwards | |
+|---|---|---|---|
+| commits three seconds later | 1, "the columns … differ" | nothing dropped | 5 of 5 |
+| **commits while `finish` waits for the table** | **0** | **1 = a, 3 = empty** in place of a2 and c | **5 of 5** |
+
+In the first line the step gets no lock in half a second, and its next try counts again. So what matters is a transaction that ends within that half second, which is what the short ones of a replication do. Here the write ends at the worst moment on purpose; how often it happens by itself I did not measure. Taking the lock before the count closes it: the step needs the lock anyway, and the count of a million rows took about 0.2 s.
+
+The dry run of `finish` still says "1 part would run" where the run will stop.
+
+Played by `tests/field/values/written-while-finish-looks.mjs` and `tests/field/values/finish-looks-at-every-row.mjs`.
