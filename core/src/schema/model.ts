@@ -60,8 +60,10 @@ export interface Column {
     identity?: 'always' | 'by default';
     /** For an identity column: where its numbers start, their step and their bounds, as a sequence has them. */
     identityOptions?: IdentityOptions;
-    /** The expression of a column that the database computes from other columns and stores. Such a column has no default. */
+    /** The expression of a column that the database computes from other columns. Such a column has no default. */
     generated?: string;
+    /** Set for a computed column whose value the database computes when it is read, and does not store. */
+    virtual?: true;
     comment?: string;
 }
 

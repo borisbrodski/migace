@@ -181,6 +181,11 @@ comment on index ix_shelf_place is 'by place';
         before: shop(['', "\ncreate table device (id bigserial primary key);\ncreate table gadget (id bigint default nextval('device_id_seq') primary key);\n"]),
         after: shop(['', "\ncreate sequence device_id_seq;\ncreate table gadget (id bigint default nextval('device_id_seq') primary key);\n"]), questions: YES,
     },
+    // Found by the tester on 2 January 2027: a virtual column became a stored one, and that was proven.
+    'a new column that is computed when it is read, and a new table with one': {
+        after: shop(['  stock       integer      not null,', '  stock       integer      not null,\n  twice integer generated always as (stock * 2) virtual,'],
+            ['', '\ncreate table invoice (id bigint primary key, net integer not null, gross integer generated always as (net * 2) virtual);\n']),
+    },
     'a column that is not a rename: one added, one removed': { after: shop([EMAIL, '  mail_address varchar(255),\n']), questions: NO },
     'a renamed table: its constraints and indexes follow': { after: shop(['create table review (', 'create table book_review ('], ['on review (book_id)', 'on book_review (book_id)']) },
     // M7.28-AC-06: not a rename, so the rows may still move: the removal is a todo that proposes the copy. Here the author takes it away.

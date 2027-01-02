@@ -74,6 +74,7 @@ function objectsOfTable(table: Table): SchemaObject[] {
             'identity minimum': notThe('1', column.identityOptions?.min),
             'identity maximum': notThe(LARGEST[column.type], column.identityOptions?.max),
             'generated': column.generated,
+            'computed when it is read': column.virtual ? 'yes' : undefined,
             'comment': column.comment,
         })),
         ...(table.primaryKey ? [inTable('primary key', table.primaryKey.name, { comment: table.primaryKey.comment, columns: list(table.primaryKey.columns), definition: table.primaryKey.definition })] : []),

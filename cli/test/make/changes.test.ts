@@ -623,6 +623,16 @@ describe('The changes of a column that the database fills', () => {
         expect(await changes(model([computed]), model([CUSTOMER]))).toEqual([{ kind: 'change-generated', table: 'customer', column: computed.columns[2] }]);
         expect(await changes(model([CUSTOMER]), model([computed]))).toEqual([{ kind: 'change-generated', table: 'customer', column: CUSTOMER.columns[2], from: 'lower(name)' }]);
     });
+
+    // Found by the tester on 2 January 2027: from stored to virtual and back mig make wrote nothing.
+    test('a computed column that is stored in one schema and computed when it is read in the other, with the same expression', async () => {
+        const stored = customerWith('mail', { generated: 'lower(name)' });
+        const virtual = customerWith('mail', { generated: 'lower(name)', virtual: true });
+
+        expect(await changes(model([virtual]), model([stored]))).toEqual([{ kind: 'change-generated', table: 'customer', column: virtual.columns[2], from: 'lower(name)' }]);
+        expect(await changes(model([stored]), model([virtual]))).toEqual([{ kind: 'change-generated', table: 'customer', column: stored.columns[2], from: 'lower(name)' }]);
+        expect(await changes(model([virtual]), model([virtual]))).toEqual([]);
+    });
 });
 
 // M6.1-AC-16

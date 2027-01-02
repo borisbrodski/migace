@@ -312,7 +312,7 @@ async function draftsOf(change: Change, questions: Questions, schema: SchemaMode
         case 'change-generated': return [{
             owner: change.table, ...named(change.table, 'change-generated', change.column.name, 'change generated column'), sign: '~',
             sentence: `Changes how the database computes the column ${change.table}.${change.column.name}.`, body: { native: '?' },
-            todo: TODO.computed.text(change.table, change.column.name, change.column.generated),
+            todo: TODO.computed.text(change.table, change.column.name, change.column.generated, change.column.virtual === true),
             requires: [KEY.column(change.table, change.column.name)],
         }];
         case 'set-comment': return [setComment(change.table, change.column, change.comment)];
@@ -477,7 +477,7 @@ const columnNeeds = (column: Column) => [KEY.type(column.type.replace(/\[\]$/, '
  * database numbers or computes.
  */
 function columnForms(column: Column): { migql?: string, native: string } {
-    const computed = column.generated !== undefined ? [`generated always as ${inParentheses(column.generated)} stored`] : column.identity ? [`generated ${column.identity} as identity${identityWords(column.type, column.identityOptions)}`] : [];
+    const computed = column.generated !== undefined ? [`generated always as ${inParentheses(column.generated)} ${column.virtual ? 'virtual' : 'stored'}`] : column.identity ? [`generated ${column.identity} as identity${identityWords(column.type, column.identityOptions)}`] : [];
     const form = (type: string, value: string | undefined) =>
         [name(column.name), type, ...computed, ...(column.nullable ? [] : ['not null']), ...(value !== undefined ? [`default ${value}`] : [])].join(' ');
     const value = column.default === undefined ? undefined : migqlDefault(column.default);

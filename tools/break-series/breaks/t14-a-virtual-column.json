@@ -1,0 +1,41 @@
+{
+    "command": "cd core && npx vitest run test/compare.test.ts && cd ../databases/postgresql && npx vitest run test/reader.test.ts && cd ../../cli && npx vitest run test/make/changes.test.ts test/make/parts.test.ts && npx vitest run --config vitest.slow.config.ts test/make/round-trip.slow.test.ts -t \"computed when it is read\"",
+    "breaks": [
+        {
+            "name": "the reader does not say that a column is virtual",
+            "file": "databases/postgresql/src/schema-reader.ts",
+            "text": "        ...(row.virtual === true ? { virtual: true as const } : {}),\n",
+            "replacement": ""
+        },
+        {
+            "name": "the reader calls every computed column virtual",
+            "file": "databases/postgresql/src/catalog-queries.ts",
+            "text": "a.attgenerated = 'v' as virtual,",
+            "replacement": "a.attgenerated <> '' as virtual,"
+        },
+        {
+            "name": "the comparison does not hold whether a column is virtual",
+            "file": "core/src/schema/objects.ts",
+            "text": "            'computed when it is read': column.virtual ? 'yes' : undefined,\n",
+            "replacement": ""
+        },
+        {
+            "name": "mig make writes a virtual column as a stored one",
+            "file": "cli/src/make/parts.ts",
+            "text": "${column.virtual ? 'virtual' : 'stored'}`]",
+            "replacement": "stored`]"
+        },
+        {
+            "name": "mig make writes nothing from stored to virtual",
+            "file": "cli/src/make/changes.ts",
+            "text": "a.generated !== b.generated || a.virtual !== b.virtual ? [{",
+            "replacement": "a.generated !== b.generated ? [{"
+        },
+        {
+            "name": "the todo does not say virtual",
+            "file": "cli/src/make/parts.ts",
+            "text": ", change.column.virtual === true),",
+            "replacement": "),"
+        }
+    ]
+}

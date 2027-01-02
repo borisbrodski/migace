@@ -469,7 +469,7 @@ function namedChanges<T extends { name: string }>(a: T[], b: T[], make: { add: (
 function changesOfColumn(table: string, a: Column, b: Column): Change[] {
     const column = a.name;
     return [
-        ...(a.generated !== b.generated ? [{ kind: 'change-generated' as const, table, column: a, ...(b.generated !== undefined ? { from: b.generated } : {}) }] : []),
+        ...(a.generated !== b.generated || a.virtual !== b.virtual ? [{ kind: 'change-generated' as const, table, column: a, ...(b.generated !== undefined ? { from: b.generated } : {}) }] : []),
         ...(a.type !== b.type || a.typeDetails !== b.typeDetails ? [{ kind: 'change-type' as const, table, column, from: b, to: a, wider: isWider(b, a) }] : []),
         ...(a.nullable !== b.nullable ? [a.nullable ? { kind: 'drop-not-null' as const, table, column } : { kind: 'set-not-null' as const, table, column: a }] : []),
         ...(a.default !== b.default ? [a.default === undefined ? { kind: 'drop-default' as const, table, column } : { kind: 'set-default' as const, table, column, default: a.default }] : []),

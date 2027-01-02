@@ -16,8 +16,8 @@
         {
             "name": "computed: the expression is written as the catalog gives it",
             "file": "cli/src/make/parts.ts",
-            "text": "`generated always as ${inParentheses(column.generated)} stored`",
-            "replacement": "`generated always as ${column.generated} stored`"
+            "text": "`generated always as ${inParentheses(column.generated)} ${column.virtual ? 'virtual' : 'stored'}`",
+            "replacement": "`generated always as ${column.generated} ${column.virtual ? 'virtual' : 'stored'}`"
         },
         {
             "name": "computed: a first parenthesis counts as one around everything",

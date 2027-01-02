@@ -110,6 +110,12 @@ describe('Every single change is found, and it changes the fingerprint', () => {
         ['a column that is computed from others and not only defaulted', model => { delete orders(model).columns[2].default; orders(model).columns[2].generated = "'OPEN'::character varying"; },
             "different   column orders.status: default: expected 'OPEN'::character varying, actual nothing\n" +
             "different   column orders.status: generated: expected nothing, actual 'OPEN'::character varying\n"],
+        // Found by the tester on 2 January 2027: a virtual column became a stored one by an upgrade, and that was proven.
+        ['a computed column that is stored where it was to be computed when it is read',
+            model => { delete orders(model).columns[2].default; orders(model).columns[2].generated = "'OPEN'::character varying"; orders(model).columns[2].virtual = true; },
+            'different   column orders.status: computed when it is read: expected nothing, actual yes\n' +
+            "different   column orders.status: default: expected 'OPEN'::character varying, actual nothing\n" +
+            "different   column orders.status: generated: expected nothing, actual 'OPEN'::character varying\n"],
         ['a constraint added', model => orders(model).checks.push({ name: 'ck_orders_status', expression: "(status <> ''::text)" }),
             'unexpected  check constraint orders.ck_orders_status\n'],
         ['a constraint removed', model => { orders(model).foreignKeys = []; },

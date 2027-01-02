@@ -72,6 +72,14 @@ describe('Reading tables and columns', () => {
         expect(model.tables[0].columns.map(column => [column.name, column.generated, column.default])).toEqual([['net', undefined, undefined], ['gross', '(net * 2)', undefined], ['tax', undefined, '19']]);
     });
 
+    // Found by the tester on 2 January 2027: a column that PostgreSQL computes when it is read became a stored one by an upgrade.
+    test('a generated column says whether it is computed when it is read: virtual, which a stored one and an ordinary column do not say', async () => {
+        const model = await modelOf('create table invoice (net integer not null, gross integer generated always as (net * 2) virtual, twice integer generated always as (net * 2) stored)');
+
+        expect(model.tables[0].columns.map(column => [column.name, column.generated, column.virtual])).toEqual([['net', undefined, undefined], ['gross', '(net * 2)', true], ['twice', '(net * 2)', undefined]]);
+        expect(Object.keys(model.tables[0].columns[2])).not.toContain('virtual');
+    });
+
     test('comments on a table and on a column are read', async () => {
         const model = await modelOf(
             'create table customer (id bigint not null, mail varchar(255))',

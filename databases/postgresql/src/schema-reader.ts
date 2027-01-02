@@ -139,6 +139,7 @@ function column(row: Row): Column {
         ...optional('identity', IDENTITIES[text(row.identity)]),
         ...(row.identity_options ? { identityOptions: JSON.parse(text(row.identity_options)) as IdentityOptions } : {}),
         ...optional('generated', textOrNothing(row.generated)),
+        ...(row.virtual === true ? { virtual: true as const } : {}),
         ...optional('comment', textOrNothing(row.comment)),
     };
 }

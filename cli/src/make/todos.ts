@@ -59,8 +59,8 @@ export const TODO = {
     },
     computed: {
         starts: 'PostgreSQL cannot change in place how',
-        text: (table: string, column: string, generated: string | undefined) =>
-            `PostgreSQL cannot change in place how ${table}.${column} is computed${generated !== undefined ? `, to ${generated}` : ''}; remove the column and add it again, or write the statement`,
+        text: (table: string, column: string, generated: string | undefined, virtual = false) =>
+            `PostgreSQL cannot change in place how ${table}.${column} is computed${generated !== undefined ? `, to ${generated}` : ''}${virtual ? ', computed when it is read (virtual)' : ''}; remove the column and add it again, or write the statement`,
     },
     domain: {
         starts: 'Change the type of the domain',

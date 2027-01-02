@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 544097e (product as of b8e28a2)
 spec: T5
 severity: misleads
-status: new
+status: corrected
 ---
 
 # A column that PostgreSQL computes when it is read becomes a stored one by the upgrade, and that is proven

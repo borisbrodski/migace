@@ -127,3 +127,13 @@ The other rows of the finding are question 200: the proof does not know what an 
 - **Partitions that the application makes** are question 202.
 
 Breaks: `tools/break-series/breaks/t14-a-native-part-and-an-owner.json` and `t14-a-view-with-a-star.json`.
+
+# A column that is computed when it is read
+
+[Finding](../test-findings/2027-01-02-virtual-column-becomes-a-stored-one.md): PostgreSQL 18 has computed columns that are not stored, `generated always as (…) virtual`, and the model read the expression alone. `mig make` wrote such a column as `stored`, which writes the whole table again under a lock, and the proof passed, because both sides read alike.
+
+A column of the model says `virtual` now where PostgreSQL computes it when it is read (`pg_attribute.attgenerated = 'v'`); a stored one and an ordinary column say nothing, so no model of before changes. The comparison holds it as the property "computed when it is read". `mig make` writes `virtual` in `add column` and `create table`, and from stored to virtual and back it writes the `todo` of a changed expression, which says "computed when it is read (virtual)" for the first direction: PostgreSQL cannot change it in place.
+
+Not built: the last sentence of the finding. With `postgresql.version: 15` the word `virtual` is an error of syntax at the customer, and the proof on 18 takes it; that is question 200.
+
+Breaks: `tools/break-series/breaks/t14-a-virtual-column.json`.

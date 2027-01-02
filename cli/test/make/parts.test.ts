@@ -826,6 +826,9 @@ describe('The parts of a column that the database fills', () => {
             .toEqual([['customer-add-column-number', { native: 'alter table customer add column number bigint generated always as identity not null' }]]);
         expect(await body({ kind: 'add-column', table: 'customer', column: column('shout', 'text', undefined, { nullable: false, generated: 'upper((name)::text)' }) }, questions))
             .toEqual([['customer-add-column-shout', { native: 'alter table customer add column shout text generated always as (upper((name)::text)) stored not null' }]]);
+        // Found by the tester on 2 January 2027: a column that is computed when it is read was written as a stored one.
+        expect(await body({ kind: 'add-column', table: 'customer', column: column('shout', 'text', undefined, { generated: 'upper((name)::text)', virtual: true }) }, questions))
+            .toEqual([['customer-add-column-shout', { native: 'alter table customer add column shout text generated always as (upper((name)::text)) virtual' }]]);
         // Found by the tester on 1 January 2027: PostgreSQL gives the expression of a function without the parentheses that the statement needs.
         const generated = async (expression: string) => (await body({ kind: 'add-column', table: 'customer', column: column('c', 'text', undefined, { generated: expression }) }, questions))[0][1];
         expect(await generated("(name)::text || ('a')::text")).toEqual({ native: "alter table customer add column c text generated always as ((name)::text || ('a')::text) stored" });
@@ -839,6 +842,8 @@ describe('The parts of a column that the database fills', () => {
             'PostgreSQL cannot change in place how customer.shout is computed, to lower(name); remove the column and add it again, or write the statement']]);
         expect((await body({ kind: 'change-generated', table: 'customer', column: column('shout', 'text'), from: 'upper(name)' }))[0][2])
             .toBe('PostgreSQL cannot change in place how customer.shout is computed; remove the column and add it again, or write the statement');
+        expect((await body({ kind: 'change-generated', table: 'customer', column: column('shout', 'text', undefined, { generated: 'lower(name)', virtual: true }), from: 'lower(name)' }))[0][2])
+            .toBe('PostgreSQL cannot change in place how customer.shout is computed, to lower(name), computed when it is read (virtual); remove the column and add it again, or write the statement');
     });
 });
 

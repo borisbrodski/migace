@@ -27,6 +27,7 @@ export const COLUMNS = `
            not a.attnotnull as nullable,
            case when a.attgenerated = '' then pg_get_expr(d.adbin, d.adrelid) end as "default",
            case when a.attgenerated <> '' then pg_get_expr(d.adbin, d.adrelid) end as generated,
+           a.attgenerated = 'v' as virtual,
            a.attidentity as identity,
            (select json_build_object('start', s.seqstart::text, 'increment', s.seqincrement::text, 'min', s.seqmin::text, 'max', s.seqmax::text,
                                      'cache', s.seqcache::text, 'cycle', s.seqcycle)::text

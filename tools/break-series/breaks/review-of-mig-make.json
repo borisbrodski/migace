@@ -82,7 +82,7 @@
     {
       "name": "changes 14: ...(a.generated !== b.generated ?",
       "file": "cli/src/make/changes.ts",
-      "text": "        ...(a.generated !== b.generated ?",
+      "text": "        ...(a.generated !== b.generated || a.virtual !== b.virtual ?",
       "replacement": "        ...(false ?"
     },
     {
