@@ -148,14 +148,14 @@
         {
             "name": "lost: only a new row is looked for",
             "file": "databases/postgresql/src/probe-values.ts",
-            "text": "(['added', 'changed'] as const)",
-            "replacement": "(['added'] as const)"
+            "text": "const missing = probe.kept.filter(kind =>",
+            "replacement": "const missing = probe.kept.filter(kind => kind === 'added').filter(kind =>"
         },
         {
             "name": "lost: only a change is looked for",
             "file": "databases/postgresql/src/probe-values.ts",
-            "text": "(['added', 'changed'] as const)",
-            "replacement": "(['changed'] as const)"
+            "text": "const missing = probe.kept.filter(kind =>",
+            "replacement": "const missing = probe.kept.filter(kind => kind === 'changed').filter(kind =>"
         },
         {
             "name": "dropped: a table that goes has no column that goes",

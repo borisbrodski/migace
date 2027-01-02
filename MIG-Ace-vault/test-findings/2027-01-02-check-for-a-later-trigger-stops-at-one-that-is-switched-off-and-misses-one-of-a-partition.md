@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 19182d3a (with the correction bd006598)
 spec: T10 (renames), a retry with more around it
 severity: rough
-status: new
+status: corrected
 ---
 
 # The look for a trigger that fires later stops at three that cannot do anything, and misses one that hangs on a partition alone

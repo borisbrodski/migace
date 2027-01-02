@@ -226,3 +226,13 @@ The message of the rows that differ says "this step changed nothing" now, since 
 Not built: a dry run and `status` do not make the look; the criterion asks for it. And the proof in memory still has a clock of whole milliseconds, so two times of one statement can be equal there that never are on a server; with this criterion the rename no longer depends on it.
 
 Tests: `migql/test/script/rename-in-phases.test.ts`, `migql/test/plan/ha-columns.test.ts`, `databases/postgresql/test/reader.test.ts`. Breaks: `tools/break-series/breaks/m7-40-the-trigger-of-a-rename-fires-last.json`.
+
+## AC-16, the day after: which trigger counts, and a value that a trigger sets
+
+Three findings of the tester about the trigger of a rename.
+
+- **The look for a trigger that fires later** ([finding](../test-findings/2027-01-02-check-for-a-later-trigger-stops-at-one-that-is-switched-off-and-misses-one-of-a-partition.md)) stopped at three triggers that cannot do anything, one that is switched off, one that fires for the rows of a replication alone, and one that fires only when a row is deleted, and it missed a trigger that hangs on one partition alone, which was found at `finish`, by rows that differ. The look leaves the three out now and goes through the partitions of the table at every depth; the message names the partition (`firesLast` in `rename-in-phases.ts`).
+- **A column whose value a trigger of the application sets**, such as the time of the last change, could never be renamed in a rolling upgrade ([finding](../test-findings/2027-01-02-time-that-a-trigger-sets-can-never-be-renamed-in-a-rolling-upgrade.md)): the proof of M7.35 writes a value of its own into the column as the older version and asks for it after `finish`, and the trigger had replaced it the moment it was written. The proof asks the column right after each of its two writes whether it holds the value, and only a value that the column kept can be reported as lost (`kept` in `databases/postgresql/src/probe-values.ts`). So what the trigger wrote is not followed; the older version does not keep the value that was asked for either.
+- **A test row that meets the trigger of before** ([finding](../test-findings/2027-01-02-test-rows-come-before-the-triggers-so-a-rename-behind-a-trigger-is-red.md)) is question 205.
+
+Breaks: three more in `m7-40-the-trigger-of-a-rename-fires-last.json`, and `t14-a-value-that-a-trigger-replaces.json`.

@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 9e1d2102 (with the correction bd006598)
 spec: T10 (renames), a retry
 severity: stops a developer
-status: new
+status: corrected
 ---
 
 # `updated_at`, set by a trigger, cannot get another name in a rolling upgrade: the proof asks for a value that version 1.0.0 does not keep either

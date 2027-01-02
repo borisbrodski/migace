@@ -22,14 +22,8 @@
         {
             "name": "the trigger of another rename of the table counts as one of the application",
             "file": "migql/generators/postgresql/rename-in-phases.ts",
-            "text": "        `        and left(g.tgname::text, ${own.length}) <> ${text(own)}`,\n",
+            "text": " and left(g.tgname::text, ${own.length}) <> ${text(own)}",
             "replacement": ""
-        },
-        {
-            "name": "a trigger for statements counts",
-            "file": "migql/generators/postgresql/rename-in-phases.ts",
-            "text": "(g.tgtype & 3) = 3`,",
-            "replacement": "true`,"
         },
         {
             "name": "finish leaves the trigger of an older start",
@@ -42,6 +36,30 @@
             "file": "databases/postgresql/src/schema-reader.ts",
             "text": "text(row.name).replace(/^~/, '').startsWith(this.ledgerPrefix)",
             "replacement": "text(row.name).startsWith(this.ledgerPrefix)"
+        },
+        {
+            "name": "a trigger that is switched off, or one for a replica, stops the rename",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": " and g.tgenabled in ('O', 'A')",
+            "replacement": ""
+        },
+        {
+            "name": "a trigger that fires when a row is deleted stops the rename",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "        and (g.tgtype & 20) <> 0",
+            "replacement": "        and true"
+        },
+        {
+            "name": "a trigger of one partition is not looked at",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": " union all select i.inhrelid from pg_inherits i join parts p on i.inhparent = p.oid)`,",
+            "replacement": ")`,"
+        },
+        {
+            "name": "a trigger for statements counts",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "not g.tgisinternal and (g.tgtype & 3) = 3`,",
+            "replacement": "not g.tgisinternal`,"
         }
     ]
 }

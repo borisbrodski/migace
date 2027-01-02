@@ -110,6 +110,12 @@ interface Probe extends ProbedColumn {
     changed: ProbeValue;
     /** Whether the two writes after the phase `start` were made. */
     written: boolean;
+    /**
+     * Which of the two values the column held right after it was written. A trigger of the application can replace a
+     * value as it is written, as one does that sets the time of the last change: the older version does not keep that
+     * value either, so nobody can lose it.
+     */
+    kept: Array<'added' | 'changed'>;
     part?: string;
 }
 
@@ -169,7 +175,7 @@ export async function probeValues(database: Database, schema: string, prefix: st
         let count = attempt * typed.length * VALUES_OF_A_COLUMN;
         candidates = typed.flatMap(({ table, column, type }) => {
             const [before, untouched, added, changed] = Array.from({ length: VALUES_OF_A_COLUMN }, () => probeValue(type, count++));
-            return before && untouched && added && changed ? [{ table, column, before, untouched, added, changed, written: false }] : [];
+            return before && untouched && added && changed ? [{ table, column, before, untouched, added, changed, written: false, kept: [] }] : [];
         });
         const all = candidates.flatMap(each => [each.before, each.untouched, each.added, each.changed]);
         if (all.length === 0 || (await texts(all)).every(found => !all.some(value => arrivedIn(value, found.text)))) {
@@ -220,7 +226,15 @@ export async function probeValues(database: Database, schema: string, prefix: st
                 }
                 try {
                     const column = quoted(probe.column);
+                    const holds = async (value: ProbeValue) =>
+                        (await database.query(`select exists (select 1 from ${quoted(schema)}.${quoted(probe.table)} where ${column} = ${value.sql}) as found`))[0].found === true;
+                    if (await holds(probe.added)) {
+                        probe.kept.push('added');
+                    }
                     await database.query(`update ${quoted(schema)}.${quoted(probe.table)} set ${column} = ${probe.changed.sql} where ${column} = ${probe.untouched.sql}`);
+                    if (await holds(probe.changed)) {
+                        probe.kept.push('changed');
+                    }
                     probe.written = true;
                 } catch {
                     // The older version cannot change the row any more: the comparison of the schemas says what it lost.
@@ -235,7 +249,7 @@ export async function probeValues(database: Database, schema: string, prefix: st
             const found = await texts(written.flatMap(probe => [probe.before, probe.added, probe.changed]));
             return written.flatMap((probe): LostValues[] => {
                 const arrived = placesOf(probe.before, found).filter(place => place !== own(probe));
-                const missing = (['added', 'changed'] as const).filter(kind => placesOf(probe[kind], found).every(place => place === own(probe)));
+                const missing = probe.kept.filter(kind => placesOf(probe[kind], found).every(place => place === own(probe)));
                 return arrived.length > 0 && missing.length > 0 ? [{ table: probe.table, column: probe.column, ...(probe.part !== undefined ? { part: probe.part } : {}), arrived, missing }] : [];
             });
         },

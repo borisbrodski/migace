@@ -616,12 +616,16 @@ export function syncTrigger(sync: string): string {
  */
 function firesLast(what: string, relation: string, trigger: string, own: string, into: string): string[] {
     return [
-        // The trigger of another rename of the same table is one of MIG-Ace too, and writes neither column of this one.
-        `    select g.tgname::text into ${into} from pg_trigger g where g.tgrelid = ${relation} and not g.tgisinternal and (g.tgtype & 3) = 3`,
-        `        and left(g.tgname::text, ${own.length}) <> ${text(own)}`,
-        `        and g.tgname::text collate "C" > ${text(trigger)} collate "C" order by g.tgname::text collate "C" limit 1;`,
+        // A trigger of the table or of one of its partitions, at any depth: the trigger of the rename fires for the rows of each.
+        // One that is switched off, or fires for the rows of a replication alone, or only when a row is deleted, writes no
+        // column of a row that the rename carries over. The trigger of another rename of the same table is one of MIG-Ace too.
+        `    with recursive parts (oid) as (select ${relation}::oid union all select i.inhrelid from pg_inherits i join parts p on i.inhparent = p.oid)`,
+        `    select g.tgname::text || case when g.tgrelid = ${relation} then ' of the table' else ' of the partition ' || c.relname::text end into ${into}`,
+        `    from pg_trigger g join pg_class c on c.oid = g.tgrelid where g.tgrelid in (select oid from parts) and not g.tgisinternal and (g.tgtype & 3) = 3`,
+        `        and (g.tgtype & 20) <> 0 and g.tgenabled in ('O', 'A') and left(g.tgname::text, ${own.length}) <> ${text(own)}`,
+        `        and g.tgname::text collate "C" > ${text(trigger)} collate "C" order by g.tgname::text collate "C", c.relname limit 1;`,
         `    if ${into} is not null then`,
-        `        raise exception ${text(`${what}: the trigger % of the table fires behind the trigger with which the rename keeps its two columns the same, because PostgreSQL fires the triggers of a row in the order of their names. What it writes into one of the two columns would not reach the other. Give it a name that sorts before ${trigger.replace(/%/g, '%%')}.`)}, ${into};`,
+        `        raise exception ${text(`${what}: the trigger % fires behind the trigger with which the rename keeps its two columns the same, because PostgreSQL fires the triggers of a row in the order of their names. What it writes into one of the two columns would not reach the other. Give it a name that sorts before ${trigger.replace(/%/g, '%%')}.`)}, ${into};`,
         '    end if;',
     ];
 }

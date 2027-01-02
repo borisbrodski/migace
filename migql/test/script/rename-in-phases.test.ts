@@ -199,6 +199,31 @@ describe('The rename of a column in the phase start', () => {
         expect((await columns()).filter(column => column.startsWith('email'))).toHaveLength(1);
     });
 
+    // Found by the tester on 2 January 2027: the look stopped at three triggers that cannot do anything, and missed one of a partition.
+    test.each([
+        ['is switched off', 'create trigger "~~z" before update on shop_customer for each row execute function noted()', 'alter table shop_customer disable trigger "~~z"'],
+        ['fires for rows of a replication alone', 'create trigger "~~z" before update on shop_customer for each row execute function noted()', 'alter table shop_customer enable replica trigger "~~z"'],
+        ['fires when a row is deleted, and for nothing else', 'create trigger "~~z" before delete on shop_customer for each row execute function noted()', 'select 1'],
+    ])('a later trigger that %s stops nothing', async (_, create, set) => {
+        await finishedBefore(...TABLES, "create function noted() returns trigger language plpgsql as $$ begin return coalesce(new, old); end $$", create, set);
+
+        await run(await upgrade(), phase('start'));
+
+        expect((await columns()).filter(column => column.startsWith('email'))).toHaveLength(1);
+    });
+
+    test('a later trigger that hangs on one partition alone stops the start too, with its name and its partition', async () => {
+        await finishedBefore('create table shop_customer (id bigint not null, mail varchar(100), note text) partition by range (id)',
+            'create table shop_customer_low partition of shop_customer for values from (0) to (1000)', 'create table shop_customer_high partition of shop_customer for values from (1000) to (2000)',
+            "create function noted() returns trigger language plpgsql as $$ begin return new; end $$",
+            'create trigger "~~z" before update on shop_customer_high for each row execute function noted()');
+        const snippets = { ...BEFORE, '20260302-0900-a': ['parts:', '  - rename:', '      column-rename: { table: shop_customer, from: mail, to: email }'] };
+
+        const { error } = await runFailing(await upgrade(snippets), phase('start'));
+
+        expect(error).toContain('column-rename shop_customer.mail to email: the trigger ~~z of the partition shop_customer_high fires behind the trigger with which the rename keeps its two columns the same');
+    });
+
     test('the phase finish takes the trigger away also under the name that a start of an older build gave it, without the sign', async () => {
         await finishedBefore();
         await run(await upgrade(), phase('start'));

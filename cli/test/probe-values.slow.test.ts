@@ -63,6 +63,49 @@ describe('The values that a proof writes into a column that goes', () => {
         expect(await probes.lost()).toEqual([{ table: 'orders', column: 'ship_by', part: '20270111-0900-place, part copy', arrived: ['place.migace_row', 'place.x'], missing: ['added', 'changed'] }]);
     });
 
+    // Found by the tester on 2 January 2027: a column whose value a trigger of the application sets, such as the time of the last
+    // change, could never be renamed in a rolling upgrade. The proof asked for the day that it wrote, which the trigger had
+    // replaced at once: the older version does not keep that value either.
+    test('a value that a trigger of the application replaces when it is written is not asked for: only what the column kept can be lost', async () => {
+        const STAMP = `create function stamp() returns trigger language plpgsql as $$ begin new.ship_by := date '2030-06-01'; return new; end $$;
+            create trigger stamp before update on orders for each row execute function stamp()`;
+        const database = await databaseWith(ORDERS);
+        const probes = await probeValues(database, 'public', 'mig_', SHIP_BY, all);
+        await database.send(`${STAMP};\n${SHIPMENT};\n${COPY}`);
+        await probes.afterPart('20270111-0900-shipment, part shipment-copy-ship-by');
+
+        await probes.writeBetween();
+        await database.send(`${COPY} on conflict (order_id) do update set ship_by = excluded.ship_by; alter table orders drop column ship_by`);
+
+        // The new row arrived, and the change was replaced by the trigger: nothing that the column held is missing.
+        expect(await probes.lost()).toEqual([]);
+    });
+
+    test('a trigger that replaces the value of a new row too leaves nothing to ask for', async () => {
+        const database = await databaseWith(ORDERS);
+        const probes = await probeValues(database, 'public', 'mig_', SHIP_BY, all);
+        await database.send(`create function stamp() returns trigger language plpgsql as $$ begin new.ship_by := date '2030-06-01'; return new; end $$;
+            create trigger stamp before insert or update on orders for each row execute function stamp();\n${SHIPMENT};\n${COPY}`);
+
+        await probes.writeBetween();
+        await database.send('alter table orders drop column ship_by');
+
+        expect(await probes.lost()).toEqual([]);
+    });
+
+    test('with such a trigger a new row that does not arrive is still a finding, and names the new row alone', async () => {
+        const STAMP = `create function stamp() returns trigger language plpgsql as $$ begin new.ship_by := date '2030-06-01'; return new; end $$;
+            create trigger stamp before update on orders for each row execute function stamp()`;
+        const database = await databaseWith(ORDERS);
+        const probes = await probeValues(database, 'public', 'mig_', SHIP_BY, all);
+        await database.send(`${STAMP};\n${SHIPMENT};\n${COPY}`);
+
+        await probes.writeBetween();
+        await database.send('alter table orders drop column ship_by');
+
+        expect((await probes.lost()).map(each => each.missing)).toEqual([['added']]);
+    });
+
     test('a second copy that takes new rows and not the changed ones loses the change alone; one that takes both loses nothing; and a column whose values go nowhere is no finding', async () => {
         const play = async (...finish: string[]) => {
             const database = await databaseWith(ORDERS);

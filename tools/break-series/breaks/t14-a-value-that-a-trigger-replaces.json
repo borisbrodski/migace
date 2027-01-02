@@ -1,0 +1,17 @@
+{
+    "command": "cd cli && npx vitest run --config vitest.slow.config.ts test/probe-values.slow.test.ts",
+    "breaks": [
+        {
+            "name": "a value that a trigger replaced at once is asked for",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "const missing = probe.kept.filter(kind =>",
+            "replacement": "const missing = (['added', 'changed'] as const).filter(kind =>"
+        },
+        {
+            "name": "a new row counts as kept whatever the column holds",
+            "file": "databases/postgresql/src/probe-values.ts",
+            "text": "                    if (await holds(probe.added)) {\n                        probe.kept.push('added');\n                    }",
+            "replacement": "                    probe.kept.push('added');"
+        }
+    ]
+}
