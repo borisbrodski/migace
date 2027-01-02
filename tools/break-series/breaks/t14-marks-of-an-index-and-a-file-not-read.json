@@ -42,6 +42,12 @@
             "file": "cli/src/runner.ts",
             "text": "(error.name === 'NotUtf8' || error.name === 'FileNotRead')",
             "replacement": "(error.name === 'NotUtf8')"
+        },
+        {
+            "name": "finish drops the old column though the two columns differ in a row",
+            "file": "migql/generators/postgresql/rename-in-phases.ts",
+            "text": "                '    if v_differ > 0 then',",
+            "replacement": "                '    if false then',"
         }
     ]
 }

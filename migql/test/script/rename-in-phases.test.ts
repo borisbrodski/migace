@@ -290,6 +290,29 @@ describe('The rename of a column in the phase finish', () => {
             + 'went with the old column, and the table has no index of that name now. Until it has a replica identity again, a table that publishes its changes takes no update and no delete.']);
     });
 
+    // Found by the tester on 2 January 2027, "loses or damages data": rows that arrive by replication between the phases, or by a
+    // load with the triggers off, do not run the trigger that keeps the two columns the same. The phase finish dropped the old
+    // column, and the values that only it had were gone for good.
+    test('stops before it drops anything where the two columns differ in a row, says in how many, and goes on when they are the same again', async () => {
+        await finishedBefore();
+        await run(await upgrade(), phase('start'));
+        await exec("set session_replication_role = replica; update shop_customer set mail = 'late' || id || '@example.org' where id <= 3; set session_replication_role = origin");
+
+        const { error } = await runFailing(await upgrade(), phase('finish'));
+
+        expect(error.replace(/^.*?: column-rename/, 'column-rename')).toBe('column-rename shop_customer.mail to email: in 3 rows of the table the columns mail and email differ. '
+            + 'Something wrote between the phases without the trigger that keeps them the same, as replication does and a load with the triggers off. '
+            + 'The old column stays, and nothing was changed: which of the two values is the right one, only you know. Make them the same in those rows and run the phase finish again.');
+        expect(await columns()).toContain("mail not null default 'none'::character varying");
+        expect(await ownObjects()).not.toEqual([]);
+
+        await exec('update shop_customer set email = mail where email is distinct from mail');
+        await run(await upgrade(), phase('finish'));
+
+        expect(await columns()).not.toContain("mail not null default 'none'::character varying");
+        expect(await rows("select email from shop_customer where id = 1")).toEqual([{ email: 'late1@example.org' }]);
+    });
+
     test('leaves the schema that a plain rename leaves: the same tables, constraints and indexes, by the comparison of the proof', async () => {
         await finishedBefore();
         await run(await upgrade(), phase('start'));

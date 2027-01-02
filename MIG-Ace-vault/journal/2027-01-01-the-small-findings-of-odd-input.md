@@ -204,3 +204,13 @@ Tests: `migql/test/script/rename-in-phases.test.ts`; breaks: `tools/break-series
 - **A file of `schema/` that cannot be read was "an error of MIG-Ace itself"** ([finding](../test-findings/2027-01-02-file-that-cannot-be-read-is-called-an-error-of-mig-ace.md)), with a stack trace, and a folder whose name ends in `.sql` without its name. `readText` of `core/src/text-file.ts` refuses such a file as `FileNotRead`, with the file as the message names it and the reason in words (a folder; not there, as a link whose target is gone; no right to read), and a command ends with the code 2 of a mistake of the project. The error keeps the code of the system for a caller that asks whether a file is there.
 
 Tests: `migql/test/script/rename-in-phases.test.ts`, `core/test/text-file.test.ts`, `cli/test/compile.test.ts`. Breaks: `tools/break-series/breaks/t14-marks-of-an-index-and-a-file-not-read.json`.
+
+# Rows that differ in the two columns of a rename when `finish` comes
+
+[Finding](../test-findings/2027-01-02-rows-that-arrive-by-replication-between-the-phases-lose-the-renamed-value.md), "loses or damages data": between the phases of a rename a trigger keeps the old column and the new one the same. Rows that arrive by logical replication, or by a load with `session_replication_role = replica` or with the triggers of the table off, do not run it, so the new column keeps the value of before or stays empty. The phase `finish` dropped the old column, and the newer values were gone for good.
+
+The step of the phase `finish` counts the rows in which the two columns differ now, before it drops anything, and stops where there is one: with the number, what can have caused it, and what to do (`rename-in-phases.ts`). It does not choose a value, because each version of the application may have written either column. A second `finish` goes on when the rows are the same again. The count reads the whole table once, under the lock that the step holds for the drop; on a large table that is time in which writes wait, and it is the price of not losing a value.
+
+Not built: `enable always` for the trigger at `start`, with which the difference would not arise for replication at all. It is one more statement of the step that makes the trigger, and that step is one statement today, which `psql` and the runners count; it wants a play with a publisher and a subscriber on a server first. The dry run of `finish` does not say it beforehand either. The finding stays `new` for those two.
+
+The neighbour of the same push, a history trigger with `select old.*` that writes into the wrong columns after an upgrade, is question 204.
