@@ -137,3 +137,9 @@ A column of the model says `virtual` now where PostgreSQL computes it when it is
 Not built: the last sentence of the finding. With `postgresql.version: 15` the word `virtual` is an error of syntax at the customer, and the proof on 18 takes it; that is question 200.
 
 Breaks: `tools/break-series/breaks/t14-a-virtual-column.json`.
+
+# A rename in two phases on a partitioned table: the names of a foreign key on the partitions
+
+[Finding](../test-findings/2027-01-02-indexed-column-of-a-partitioned-table-cannot-be-renamed-in-a-rolling-upgrade.md), its second half: the phase `finish` gave the copy of a foreign key its name on the table, and PostgreSQL does not carry a new name of a constraint to the partitions, so each kept `mig_n_<digits>_<name>`. The step renames the key of every partition first now, found by `conparentid` down every level, and then that of the table (`rename-in-phases.ts`). Test: `migql/test/server/partitioned-table-on-server.test.ts`.
+
+The first half, an index or a unique constraint of such a column, which the rename builds `concurrently` and PostgreSQL refuses on a partitioned table, is question 203. The finding stays `new`.

@@ -82,10 +82,10 @@ async function application(database: string): Promise<{ pid: number, stop: () =>
 }
 
 /** The statements of the phase start of a rename in a rolling upgrade, as MIG-Ace generates them. */
-async function renameAtStart(from = 'note', to = 'remark', type = 'text'): Promise<string[]> {
+async function renameAtStart(from = 'note', to = 'remark', type = 'text', phases: Array<string | undefined> = [undefined, 'start']): Promise<string[]> {
     const project = await loadProject(projectWith({ '20260302-0900-rename': ['parts:', '  - rename:', `      column-rename: { table: orders, from: ${from}, to: ${to} }`,
         '      new-column:', `        - alter table orders add column ${to} ${type}`] }));
-    return (await compileProject(project, { ha: true })).plan.snippets[0].parts[0].steps.filter(step => step.phase !== 'finish').map(step => step.sql);
+    return (await compileProject(project, { ha: true })).plan.snippets[0].parts[0].steps.filter(step => phases.includes(step.phase)).map(step => step.sql);
 }
 
 // M7.39-AC-05: the copy counted the blocks of the table, and a partitioned table has none itself. With a million rows
@@ -175,6 +175,26 @@ describe('A rename in two phases of a column of a partitioned table that has a f
 
         expect(await rows(database, `select count(*)::integer as keys, bool_and(c.convalidated) as valid from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any(c.conkey)
             where c.conrelid = 'orders'::regclass and c.contype = 'f' and a.attname = 'store_id'`)).toEqual([{ keys: 1, valid: true }]);
+    });
+
+    // Found by the tester on 2 January 2027: the phase finish gave the key of the table its name and left the keys of the
+    // partitions under the name of between the phases, which the proof reports as soon as schema/ has a partition.
+    test('gives the key its name at the end, on the table and on every partition', async () => {
+        const database = await partitionedOrders();
+        await executeOnce(database, `create table shop (id bigint primary key); insert into shop values (1); alter table orders add column shop_id bigint;
+            alter table orders add constraint fk_orders_shop foreign key (shop_id) references shop`);
+        const migration: pg.Client = await connect(database);
+
+        for (const sql of await renameAtStart('shop_id', 'store_id', 'bigint', [undefined, 'start', 'finish'])) {
+            await migration.query(sql);
+        }
+        await migration.end();
+
+        expect(await rows(database, `select c.conrelid::regclass::text as on_table, c.conname::text as name from pg_constraint c where c.contype = 'f' and c.confrelid = 'shop'::regclass
+            and c.conrelid in ('orders'::regclass, 'orders_2024'::regclass, 'orders_2025'::regclass, 'orders_2026'::regclass) order by 1`)).toEqual([
+            { on_table: 'orders', name: 'fk_orders_shop' }, { on_table: 'orders_2024', name: 'fk_orders_shop' },
+            { on_table: 'orders_2025', name: 'fk_orders_shop' }, { on_table: 'orders_2026', name: 'fk_orders_shop' },
+        ]);
     });
 });
 
