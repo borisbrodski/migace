@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 6dca18f0 (with the correction dc83d951)
 spec: T10, a retry with more around it
 severity: misleads
-status: new
+status: corrected
 ---
 
 # A trigger that a run takes away for a part: it is gone after a stop, the host's switch on it is lost, and the dry run says that the run would stop

@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:16afbb60a58be8d1b8a909b94ee00d018b2424be4a86a9ba62358098fba140e4
+-- @migace fingerprint s1:25b6ed25c55542d37749daa8593e9ea960fd30ad549b34266628814fa2a0748b
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -1580,7 +1580,13 @@ begin
             order by 1);
         continue when cardinality(v_names) = 0;
         foreach v_name in array v_names loop
+            -- What a host set on the trigger, off or firing always or for a replica alone, is set again when it is made again.
+            update @migace_schema@.mig_object o set saved_grants = (select format('alter table %s %s trigger %I', pg_temp.migace_qualified(v_table),
+                    case g.tgenabled when 'D' then 'disable' when 'A' then 'enable always' else 'enable replica' end, v_name)
+                from pg_trigger g where g.tgrelid = to_regclass(pg_temp.migace_qualified(v_table)) and g.tgname = v_name and g.tgenabled <> 'O')
+            where o.kind = 'trigger' and o.identity = v_name || ' on ' || v_table;
             execute format('drop trigger %I on %s', v_name, pg_temp.migace_qualified(v_table));
+            perform set_config('migace.triggers_away', concat_ws(E'\n', nullif(current_setting('migace.triggers_away', true), ''), v_name || ' on ' || v_table), false);
         end loop;
         perform pg_temp.migace_log('triggers dropped', p_snippet, p_part, null, array_to_string(v_names, ', '));
         raise notice '%, part %: the trigger% % on % name% a column that this part changes. % for a time, and % of schema/ % created again at the end of the run.', p_snippet, p_part,
@@ -1593,7 +1599,9 @@ $migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.ru
 end
 $migace_in_schema$
 ;
-create or replace function pg_temp.migace_would_take_away(p_uid text, p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$
+do $migace_in_schema$
+begin
+    execute replace($migace_body$create or replace function pg_temp.migace_would_take_away(p_uid text, p_snippet text, p_part text, p_columns text[]) returns void language plpgsql as $migace$
 declare
     -- A dry run, at a step of a part that would run or would be tried: what stands in the way of the step.
     v_phase text := '';
@@ -1605,6 +1613,17 @@ begin
     perform pg_temp.migace_would_go(p_snippet || ', part ' || p_part,
         array(select w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_class'::regclass),
         array(select w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_proc'::regclass), pg_temp.migace_uses(p_columns, false));
+    for v_each in
+        select distinct g.tgname::text as name, c.relname::text as relation
+        from pg_depend d join pg_trigger g on g.oid = d.objid join pg_class c on c.oid = d.refobjid join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid
+        where d.classid = 'pg_trigger'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0 and not g.tgisinternal
+            and d.refobjid = to_regclass(pg_temp.migace_qualified(c.relname)) and c.relname || '.' || a.attname = any(p_columns)
+            and exists (select 1 from @migace_schema@.mig_object o where o.kind = 'trigger' and o.identity = g.tgname || ' on ' || c.relname)
+        order by 2, 1
+    loop
+        raise notice '%, part %: the trigger % on % names a column that this part changes. It would go for a time, and the one of schema/ would be created again at the end of the run.',
+            p_snippet, p_part, v_each.name, v_each.relation;
+    end loop;
     -- A policy or a trigger of somebody else that names a column of the step: PostgreSQL refuses the step while it does,
     -- and a run takes neither away. The trigger with which a rename keeps its two columns the same names no column in
     -- the sense of the catalog, since it fires on every write, so it is not among them.
@@ -1619,6 +1638,8 @@ begin
             from pg_depend d join pg_trigger g on g.oid = d.objid join pg_class c on c.oid = d.refobjid join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid
             where d.classid = 'pg_trigger'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0 and not g.tgisinternal
                 and d.refobjid = to_regclass(pg_temp.migace_qualified(c.relname))
+                -- A trigger that MIG-Ace installed stops nothing: the run takes it away for the part and makes it again.
+                and not exists (select 1 from @migace_schema@.mig_object o where o.kind = 'trigger' and o.identity = g.tgname || ' on ' || c.relname)
         ) as found
         where relation || '.' || attribute = any(p_columns)
         order by position, name
@@ -1627,7 +1648,9 @@ begin
             p_snippet, p_part, v_each.kind, v_each.name, v_each.relation, v_each.relation, v_each.attribute;
     end loop;
 end
-$migace$
+$migace$$migace_body$, '@migace_schema@', quote_ident(current_setting('migace.run_schema')));
+end
+$migace_in_schema$
 ;
 create or replace function pg_temp.migace_would_lose(p_uid text, p_snippet text, p_part text, p_checksum text, p_table text, p_from text, p_to text, p_carried text[]) returns void language plpgsql as $migace$
 declare
@@ -2050,6 +2073,8 @@ declare
     v_failed boolean := current_setting('migace.failed') <> '';
     v_gave_up boolean := current_setting('migace.gave_up') <> '';
     v_other_session boolean := current_setting('migace.other_session') <> '';
+    v_away text;
+    v_away_count integer;
     v_refused boolean := current_setting('migace.refused') <> '';
     v_at text := nullif(current_setting('migace.failed_at'), '');
     v_executed integer := current_setting('migace.executed')::integer;
@@ -2096,6 +2121,17 @@ begin
         case when v_gave_up then 'no lock' || coalesce(': ' || v_at, '') when v_other_session then 'no session' || coalesce(': ' || v_at, '')
             when v_failed then 'failed' || coalesce(': ' || v_at, '') else 'done' end)
     on conflict (key) do update set value = excluded.value;
+    -- A trigger that a part took out of its way comes back at the end of a run. A run that stops before that leaves the
+    -- table without it, and nothing fails where a trigger is missing: so the stop says it.
+    select string_agg(away, ', ' order by away), count(*) into v_away, v_away_count
+    from unnest(string_to_array(coalesce(current_setting('migace.triggers_away', true), ''), E'\n')) as away
+    where away <> '' and not exists (select 1 from pg_trigger g join pg_class c on c.oid = g.tgrelid
+        where c.relnamespace = quote_ident(current_setting('migace.run_schema'))::regnamespace and not g.tgisinternal and g.tgname || ' on ' || c.relname = away);
+    if (v_gave_up or v_other_session or v_failed) and v_away is not null then
+        raise notice 'Away until a run ends well: the trigger% %. A part took % out of its way, and the run stopped before it made % again. Until then nothing fires in % place.',
+            case when v_away_count = 1 then '' else 's' end, v_away, case when v_away_count = 1 then 'it' else 'them' end,
+            case when v_away_count = 1 then 'it' else 'them' end, case when v_away_count = 1 then 'its' else 'their' end;
+    end if;
     if v_gave_up then
         raise notice 'Stopped at a lock. Nothing is wrong with the database: start the same run again when the table is free.';
         return;
@@ -3703,5 +3739,5 @@ where current_setting('migace.session_saved', true) = 'yes'
 select set_config('migace.' || trim(name), '', false)
 from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'
 ;
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'session_time_zone', 'session_client_messages', 'nothing_sent', 'again', 'decide_again', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away', 'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'undo', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'session_time_zone', 'session_client_messages', 'nothing_sent', 'triggers_away', 'again', 'decide_again', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away', 'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'undo', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
 ;

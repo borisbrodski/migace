@@ -34,8 +34,8 @@
         {
             "name": "would stop: a trigger is not looked at",
             "file": "databases/postgresql/src/script.ts",
-            "text": "where d.classid = 'pg_trigger'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0 and not g.tgisinternal\n",
-            "replacement": "where false and d.classid = 'pg_trigger'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0 and not g.tgisinternal\n"
+            "text": "where d.classid = 'pg_trigger'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0 and not g.tgisinternal\n                and d.refobjid = to_regclass(pg_temp.migace_qualified(c.relname))\n                -- A trigger that MIG-Ace installed stops nothing",
+            "replacement": "where false and d.classid = 'pg_trigger'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0 and not g.tgisinternal\n                and d.refobjid = to_regclass(pg_temp.migace_qualified(c.relname))\n                -- A trigger that MIG-Ace installed stops nothing"
         },
         {
             "name": "would stop: a policy of a table of the same name in another schema counts",

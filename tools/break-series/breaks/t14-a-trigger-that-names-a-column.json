@@ -18,6 +18,36 @@
             "file": "databases/postgresql/src/script.ts",
             "text": "and not g.tgisinternal and a.attname = split_part(v_entry, '.', 2)",
             "replacement": "and not g.tgisinternal"
+        },
+        {
+            "name": "the dry run says that a trigger of schema/ would stop the part",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "                and not exists (select 1 from ${t('object')} o where o.kind = 'trigger' and o.identity = g.tgname || ' on ' || c.relname)\n        ) as found",
+            "replacement": "        ) as found"
+        },
+        {
+            "name": "the dry run does not say that the trigger would go for a time",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            and exists (select 1 from ${t('object')} o where o.kind = 'trigger' and o.identity = g.tgname || ' on ' || c.relname)\n        order by 2, 1",
+            "replacement": "            and false\n        order by 2, 1"
+        },
+        {
+            "name": "a run that stops says nothing of a trigger that is away",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "    if (v_gave_up or v_other_session or v_failed) and v_away is not null then",
+            "replacement": "    if false then"
+        },
+        {
+            "name": "a trigger comes back switched on, whatever the host had set",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            where o.kind = 'trigger' and o.identity = v_name || ' on ' || v_table;\n",
+            "replacement": "            where false;\n"
+        },
+        {
+            "name": "a trigger that fired always comes back as one for a replica",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "case g.tgenabled when 'D' then 'disable' when 'A' then 'enable always' else 'enable replica' end",
+            "replacement": "case g.tgenabled when 'D' then 'disable' else 'enable replica' end"
         }
     ]
 }

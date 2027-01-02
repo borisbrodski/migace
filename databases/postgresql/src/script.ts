@@ -63,7 +63,7 @@ export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'r
  */
 export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters',
-    'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'session_time_zone', 'session_client_messages', 'nothing_sent',
+    'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'session_time_zone', 'session_client_messages', 'nothing_sent', 'triggers_away',
     'again', DECIDE_AGAIN_PARAMETER, 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away',
     'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'undo', 'waited_since', 'replace_objects', 'install', DRY_RUN_PARAMETER, 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
 ] as const;
@@ -2375,7 +2375,13 @@ begin
             order by 1);
         continue when cardinality(v_names) = 0;
         foreach v_name in array v_names loop
+            -- What a host set on the trigger, off or firing always or for a replica alone, is set again when it is made again.
+            update ${t('object')} o set saved_grants = (select format('alter table %s %s trigger %I', pg_temp.migace_qualified(v_table),
+                    case g.tgenabled when 'D' then 'disable' when 'A' then 'enable always' else 'enable replica' end, v_name)
+                from pg_trigger g where g.tgrelid = to_regclass(pg_temp.migace_qualified(v_table)) and g.tgname = v_name and g.tgenabled <> 'O')
+            where o.kind = 'trigger' and o.identity = v_name || ' on ' || v_table;
             execute format('drop trigger %I on %s', v_name, pg_temp.migace_qualified(v_table));
+            perform set_config('migace.triggers_away', concat_ws(E'\\n', nullif(current_setting('migace.triggers_away', true), ''), v_name || ' on ' || v_table), false);
         end loop;
         perform pg_temp.migace_log('triggers dropped', p_snippet, p_part, null, array_to_string(v_names, ', '));
         raise notice '%, part %: the trigger% % on % name% a column that this part changes. % for a time, and % of schema/ % created again at the end of the run.', p_snippet, p_part,
@@ -2397,6 +2403,17 @@ begin
     perform pg_temp.migace_would_go(p_snippet || ', part ' || p_part,
         array(select w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_class'::regclass),
         array(select w.object from pg_temp.migace_in_the_way(p_columns) w where w.class = 'pg_proc'::regclass), pg_temp.migace_uses(p_columns, false));
+    for v_each in
+        select distinct g.tgname::text as name, c.relname::text as relation
+        from pg_depend d join pg_trigger g on g.oid = d.objid join pg_class c on c.oid = d.refobjid join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid
+        where d.classid = 'pg_trigger'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0 and not g.tgisinternal
+            and d.refobjid = to_regclass(pg_temp.migace_qualified(c.relname)) and c.relname || '.' || a.attname = any(p_columns)
+            and exists (select 1 from ${t('object')} o where o.kind = 'trigger' and o.identity = g.tgname || ' on ' || c.relname)
+        order by 2, 1
+    loop
+        raise notice '%, part %: the trigger % on % names a column that this part changes. It would go for a time, and the one of schema/ would be created again at the end of the run.',
+            p_snippet, p_part, v_each.name, v_each.relation;
+    end loop;
     -- A policy or a trigger of somebody else that names a column of the step: PostgreSQL refuses the step while it does,
     -- and a run takes neither away. The trigger with which a rename keeps its two columns the same names no column in
     -- the sense of the catalog, since it fires on every write, so it is not among them.
@@ -2411,6 +2428,8 @@ begin
             from pg_depend d join pg_trigger g on g.oid = d.objid join pg_class c on c.oid = d.refobjid join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid
             where d.classid = 'pg_trigger'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0 and not g.tgisinternal
                 and d.refobjid = to_regclass(pg_temp.migace_qualified(c.relname))
+                -- A trigger that MIG-Ace installed stops nothing: the run takes it away for the part and makes it again.
+                and not exists (select 1 from ${t('object')} o where o.kind = 'trigger' and o.identity = g.tgname || ' on ' || c.relname)
         ) as found
         where relation || '.' || attribute = any(p_columns)
         order by position, name
@@ -2803,6 +2822,8 @@ declare
     v_failed boolean := current_setting('migace.failed') <> '';
     v_gave_up boolean := current_setting('migace.gave_up') <> '';
     v_other_session boolean := current_setting('migace.other_session') <> '';
+    v_away text;
+    v_away_count integer;
     v_refused boolean := current_setting('migace.refused') <> '';
     v_at text := nullif(current_setting('migace.failed_at'), '');
     v_executed integer := current_setting('migace.executed')::integer;
@@ -2860,6 +2881,17 @@ ${ha ? `        if ${WHOLE_RUN} and v_left > 0 then
         case when v_gave_up then 'no lock' || coalesce(': ' || v_at, '') when v_other_session then 'no session' || coalesce(': ' || v_at, '')
             when v_failed then 'failed' || coalesce(': ' || v_at, '') else 'done' end)
     on conflict (key) do update set value = excluded.value;
+    -- A trigger that a part took out of its way comes back at the end of a run. A run that stops before that leaves the
+    -- table without it, and nothing fails where a trigger is missing: so the stop says it.
+    select string_agg(away, ', ' order by away), count(*) into v_away, v_away_count
+    from unnest(string_to_array(coalesce(current_setting('migace.triggers_away', true), ''), E'\\n')) as away
+    where away <> '' and not exists (select 1 from pg_trigger g join pg_class c on c.oid = g.tgrelid
+        where c.relnamespace = quote_ident(${RUN_SCHEMA})::regnamespace and not g.tgisinternal and g.tgname || ' on ' || c.relname = away);
+    if (v_gave_up or v_other_session or v_failed) and v_away is not null then
+        raise notice 'Away until a run ends well: the trigger% %. A part took % out of its way, and the run stopped before it made % again. Until then nothing fires in % place.',
+            case when v_away_count = 1 then '' else 's' end, v_away, case when v_away_count = 1 then 'it' else 'them' end,
+            case when v_away_count = 1 then 'it' else 'them' end, case when v_away_count = 1 then 'its' else 'their' end;
+    end if;
     if v_gave_up then
         raise notice 'Stopped at a lock. Nothing is wrong with the database: start the same run again when the table is free.';
         return;

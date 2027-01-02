@@ -223,6 +223,46 @@ describe('A trigger of schema/ that names a column which a part changes', () => 
         expect(await rows("select count(*)::integer as columns from pg_attribute where attrelid = 'book'::regclass and attname = 'price' and not attisdropped")).toEqual([{ columns: 0 }]);
     });
 
+    // Found by the tester on 2 January 2027, a day after the trigger was first taken away: three things around it.
+    test('a dry run says what the run does: the trigger would go for a time, and nothing would stop', async () => {
+        await bare();
+        await run(await withBook(`${FUNCTION}\n${OF}`));
+
+        const notices = await run(await withBook(`${FUNCTION}\n${OF}`, part('alter table book alter column price type bigint')), { schema: schema(), dry_run: 'yes' });
+
+        expect(notices.filter(notice => /price_changed/.test(notice))).toEqual([
+            '20260302-0900-a, part change: the trigger price_changed on book names a column that this part changes. It would go for a time, and the one of schema/ would be created again at the end of the run.']);
+        expect(notices.join('\n')).not.toContain('would stop');
+        expect(await triggers()).toEqual(['price_changed']);
+    });
+
+    test('a run that stops behind the part says that the trigger is away until a run ends well', async () => {
+        await bare();
+        await run(await withBook(`${FUNCTION}\n${OF}`));
+        const twoParts = { '20260302-0900-a': ['parts:', '  - change:', '      do: alter table book alter column price type bigint', '  - wrong:', '      do: alter table book alter column title set not null'] };
+        await exec("insert into book (id) values (1)");
+
+        const { notices } = await runFailing(await withBook(`${FUNCTION}\n${OF}`, twoParts));
+
+        expect(await triggers()).toEqual([]);
+        expect(notices).toContain('Away until a run ends well: the trigger price_changed on book. A part took it out of its way, and the run stopped before it made it again. Until then nothing fires in its place.');
+    });
+
+    test('comes back as the host had set it: switched off, or firing always', async () => {
+        const OTHER = 'create trigger price_moved before update of price on book for each row execute function noted();';
+        await bare();
+        await run(await withBook(`${FUNCTION}\n${OF}\n${OTHER}`));
+        await exec('alter table book disable trigger price_changed');
+        await exec('alter table book enable always trigger price_moved');
+        const states = () => rows("select tgname::text as name, tgenabled::text as state from pg_trigger where tgrelid = 'book'::regclass and not tgisinternal order by 1");
+        const before = await states();
+
+        await run(await withBook(`${FUNCTION}\n${OF}\n${OTHER}`, part('alter table book alter column price type bigint')));
+
+        expect(before).toEqual([{ name: 'price_changed', state: 'D' }, { name: 'price_moved', state: 'A' }]);
+        expect(await states()).toEqual(before);
+    });
+
     test('a trigger that somebody else made stays, and the part stops with the words of PostgreSQL, as the dry run said', async () => {
         await bare();
         await run(await withBook(FUNCTION));

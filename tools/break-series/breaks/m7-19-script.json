@@ -16,8 +16,8 @@
     {
       "name": "mark: the end of a run does not write over the state that is there",
       "file": "databases/postgresql/src/script.ts",
-      "text": "else 'done' end)\n    on conflict (key) do update set value = excluded.value;\n    if v_gave_up then",
-      "replacement": "else 'done' end)\n    on conflict (key) do nothing;\n    if v_gave_up then"
+      "text": "else 'done' end)\n    on conflict (key) do update set value = excluded.value;\n    -- A trigger that a part took out of its way comes back at the end of a run.",
+      "replacement": "else 'done' end)\n    on conflict (key) do nothing;\n    -- A trigger that a part took out of its way comes back at the end of a run."
     },
     {
       "name": "died: a run that died is not announced",

@@ -246,3 +246,13 @@ A foreign key of a table to itself closes no ring any more (`insertOrder` in `co
 The test of M6.4-AC-18 had `a: a` among the rings without an order; that line is gone. A ring of two or more tables in which no key can wait is what it was.
 
 Tests: `core/test/rings.test.ts`, `databases/postgresql/test/test-rows.test.ts`, `cli/test/first-baseline.slow.test.ts`. Breaks: `tools/break-series/breaks/t14-a-root-that-is-its-own-parent.json`.
+
+# Around a trigger that a run takes away
+
+[Finding](../test-findings/2027-01-02-trigger-that-a-run-takes-away-stays-away-after-a-stop.md) of the tester, a day after the repair: three things.
+
+- **The dry run and `status` said the opposite of the run**: "would stop" at a trigger of `schema/`, which the run now takes away and makes again. A host who followed it dropped a trigger of the product by hand. The dry run says for a trigger that MIG-Ace installed that it would go for a time and be created again, and "would stop" only for a trigger of somebody else, as before (`migace_would_take_away`).
+- **After a stop the trigger is gone, and nothing said so.** A view that is away makes an error that everybody sees; a trigger that is away makes none. A run that stops, at a failed part, at a lock or in another session, names the triggers that a part took out of its way and that are not there, with "Away until a run ends well" (`migace.triggers_away`, in the last words of a run). The trigger still comes back only with the end of a run that ends well; to make it again right behind the part that needed it away is not built.
+- **What the host had set on the trigger was lost**: switched off, firing always, or for a replica alone. The state is kept with the ledger row of the trigger when it is taken away and set again when it is made again (`saved_grants`, which the stage of the objects runs behind every object). A comment is what `schema/` says, as for every object.
+
+Tests: `migql/test/script/objects.test.ts`; breaks added to `tools/break-series/breaks/t14-a-trigger-that-names-a-column.json`.
