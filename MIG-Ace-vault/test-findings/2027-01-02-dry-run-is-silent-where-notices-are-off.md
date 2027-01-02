@@ -46,3 +46,5 @@ The script speaks by `raise notice`, and the setting of the session decides what
 ## The scenario as data
 
 `RELEASES=<releases of releases2.sh> RUNNER= node tests/field/search/silent-server.mjs`
+
+**Tried again on ed52a4aa, 2027-01-02:** right for what the finding is about: a dry run, a run, an installation and a second run say the same lines with `warning` as with `notice`, by the runner, `psql` and the library, and the setting of the session comes back after a run that went well and one that failed. **One piece is left, with `psql` only:** the setting is made behind the lock, so a run that waits for another one is still silent. With `notice` it says "Still waiting for the end of another run …" each time that `lock_report` is over, with `warning` nothing, for as long as it waits. The runner says it in both. Played by `silent-server.mjs`, its second half.
