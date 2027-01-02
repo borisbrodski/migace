@@ -16,7 +16,7 @@ Nothing of a project is in this repository, only the scripts in `tests/field/por
 | 2. The history | 3 steps, 10 parts, no `todo`; 2 steps right, 1 [right by hand](2027-01-01-unique-constraint-stops-at-the-rows-that-the-tool-wrote-before.md) | 9 steps, 64 parts, 20 `todo`; 3 steps right as made or with "yes" to each `todo`, 6 right by hand, 0 not possible | 8 steps, 173 parts, 4 `todo`; 1 step right as made, 7 right by hand, 0 not possible | 8 steps, 462 parts, 33 `todo`; 0 steps right as made, 8 right by hand, **1 change not possible**: a value that the application encrypts | 8 steps, 243 parts, 22 `todo`, 39 parts by hand; 1 step right as made, 7 right by hand, 0 not possible |
 | 3. The real upgrade | right, PostgreSQL 15 and 18: every row, and the schema of a new database | the same | right, PostgreSQL 17 and 18: schema and every row as by its own way | right, PostgreSQL 17 and 18: every row but one flaw of its own way; the newest server serves on both | right, PostgreSQL 17 and 18: every value of the tenants as by its own way; the newest server serves on both |
 | 4. Rolling | not played: no middle size | not played | right for two steps, 7,896 requests, 1 wrong answer; one change [has no way](2027-01-01-wider-key-has-no-way-through-a-rolling-upgrade.md) | not played | not played |
-| 5. A year | not played | not played | not played | not played | not played |
+| 5. A year | not played | not played | three releases and a hotfix, see below; every request of the server answered | not played | not played |
 | Product, my time | ac82f09, a quarter of an hour | ac82f09, 25 minutes | eab04e0 to 417b7e4, about two hours | d450c76, most of an evening | 3b0138e to d1fccef, most of a day |
 
 ## Spring PetClinic
@@ -115,6 +115,27 @@ Not compared, because each run makes them anew: sessions, events, the keys that 
 | to 26.8.4 | 97 | a unique constraint, a foreign key, a column that gets mandatory, the removed column, the old attribute | 2 parts that copy again in `finish` what the old servers wrote behind `start` |
 
 `mig make` writes none of these phases, and moving a part to `finish` means moving it behind all others of its snippet too. `drop column` splits itself over the phases, and its second half ran before my copy out of that column, until I wrote `phase: finish` at it and put it behind the copy.
+
+**A year.** The best of the five went on as its team would, from 26.8.4 on, with features of my own beside Keycloak's tables: two developers on branches, each snippet written in the editor (`editors/session.mjs`, which types letter by letter), and a host that runs it all while 26.8.4 serves.
+
+| Release | What came | What happened |
+|---|---|---|
+| 26.9.0 | a table of the devices of a user; the phone number, until then an attribute, becomes a column | both snippets right as `mig make` wrote them, the move of the numbers by hand. The branches met in the one file of `schema/` |
+| 26.9.1, a hotfix from the tag | no device twice | the proof sent the constraint to `finish`. Back on `main` [two snippets had one name](2026-12-31-merge-of-two-branches-ends-at-equal-slugs.md), and the rename on `main` stood before the hotfix that used the old name |
+| 26.10.0 | `agent` becomes `user_agent`; a computed column; a view; the attribute goes | `bigint` to `timestamptz` [has no phase](2026-12-31-longer-varchar-goes-in-a-circle.md), so it became a column beside the old one; the view [behind the dump](2027-01-02-view-beside-a-dump-can-be-written-neither-way.md) |
+| 27.0.0 | a table of notices, a column goes; the baseline moved to 26.9.1, 33 snippets archived, `schema/` split into 102 files | the move and the split in a few minutes: "Nothing to generate", and `mig test` fell from 26 to 11 seconds. The next two branches merged without a word |
+
+**What the proof did for this team,** each time before a customer saw it: a type that the old version still writes; a constraint that it may break, directly and hidden in the copy of a rename; the constraint of the hotfix, which the rename on `main` would have lost; the hotfix that reads a name which is gone for a host that skipped it; and a default under a unique rule, which would have allowed a user one device without a name. This one made the team give up the change. In any tool that only runs its files in order, four of these five reach the host.
+
+**What it cost:** [who skips a release](2027-01-02-key-added-in-finish-and-its-column-renamed-stops-who-skips-a-release.md) is the hard part of rolling upgrades, and most work of the year went there. Twice the explanation of a failure [led the wrong way](2027-01-02-proof-calls-a-real-mistake-one-of-its-test-rows.md).
+
+**In the editor,** with 100 tables and 33 snippets: the first findings a second after opening, the names of the tables 1 to 1.5 seconds after the first key, a proposal in 2 to 6 ms, a finding about 0.4 seconds behind the last key, 560 to 700 MB. Tables and columns stood among the proposals at every place that the manual names.
+
+**At the hosts:** one took each release, one went from 26.8.4 to 26.10.0. `start` 0.5 to 0.6 s, `finish` 0.5 to 0.8 s. Keycloak 26.8.4 answered every request all the time, the slowest in 152 ms; all 40 phone numbers of before were right, and those that came as an attribute between two releases too. A host that wanted to go from 26.8.4 to 27.0.0 in one rolling step was sent away with both ways named. What failed was the team's own program: [its `on conflict`](2027-01-02-new-version-needs-the-unique-rule-that-comes-in-finish.md) between `start` and `finish`.
+
+**Small things of the year:** under `testdata`, behind `- table: `, the editor offers keywords and no names of tables. A word without quotes in a test row, `name: phone`, as YAML has it, is an error that does not say "put it into quotes". `mig baseline` in front of `mig ha-baseline` is refused with the right reason; the page could name the order. On PostgreSQL 18 a column that was renamed or made mandatory keeps a name such as `org_domain_realm_id_not_null1` for its rule, which a new installation does not have.
+
+To play it again: `year.mjs` for the hosts; the project itself is on my computer, as the schema is Keycloak's.
 
 **One change has no way:** two keys that get one column more, [[2027-01-01-wider-key-has-no-way-through-a-rolling-upgrade]]. I left the old keys in place for this play. The server of 26.8.4 works with them, as long as nobody grants one scope twice with two parameters.
 
@@ -256,4 +277,4 @@ Five projects are played, one of them large. **The proposal is Keycloak.**
 
 Too small for the first place: PetClinic, a good first page of a manual, and the sample of JHipster, whose history is none of a real database.
 
-Step 5, a year on MIG-Ace, is next, with Keycloak.
+The year with Keycloak is played too, see its section. For the page it gives the better half of the story: what the proof held back before a customer saw it.
