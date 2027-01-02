@@ -143,6 +143,36 @@ describe('A database of PGlite', () => {
 });
 
 // M5.1-AC-27
+// Found by the tester on 2 January 2027: a column sorted in German or Swedish could not be used. The database in memory has the
+// rules of ICU, and not the collations that initdb makes of them on a server: `collation "de-x-icu" … does not exist`.
+describe('The collation of a language, as initdb names it on a server', () => {
+    test('is there when a statement asks for it: in a table, as a dump writes it, in a question, and for a language with its country', async () => {
+        const shop = await database();
+
+        await shop.send('create table book (id bigint primary key, title varchar(40) collate "de-x-icu")');
+        await shop.load('create table author (id bigint primary key, name text COLLATE pg_catalog."sv-x-icu");');
+        await shop.send("insert into book values (1, 'Zebra'), (2, 'Äpfel'), (3, 'Apfel')");
+
+        expect((await shop.query('select title from book order by title collate "de-DE-x-icu"')).map(row => row.title)).toEqual(['Apfel', 'Äpfel', 'Zebra']);
+        expect((await shop.query("select collname::text as name, collprovider::text as provider from pg_collation where collname like '%-x-icu' and collname <> 'und-x-icu' order by 1")))
+            .toEqual([{ name: 'de-DE-x-icu', provider: 'i' }, { name: 'de-x-icu', provider: 'i' }, { name: 'sv-x-icu', provider: 'i' }]);
+    });
+
+    test('a session that only reads, as that of a dry run, is not stopped by it: a text that only names the collation goes through', async () => {
+        const shop = await database();
+        await shop.send('set default_transaction_read_only = on');
+
+        expect(await shop.send(`select 'create table book (title text collate "fr-x-icu")' as text`)).toEqual([{ text: 'create table book (title text collate "fr-x-icu")' }]);
+        await shop.send('set default_transaction_read_only = off');
+    });
+
+    test('a name that is no tag of a language is refused with the words of PostgreSQL, as on a server', async () => {
+        const shop = await database();
+
+        await expect(shop.send('create table book (title text collate "no such thing-x-icu")')).rejects.toThrow('collation "no such thing-x-icu" for encoding "UTF8" does not exist');
+    });
+});
+
 describe('The PGlite of MIG-Ace', () => {
     const packageOf = (file: string) => JSON.parse(fs.readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')) as Record<string, Record<string, string>>;
 

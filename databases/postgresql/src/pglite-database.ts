@@ -1,4 +1,5 @@
 import { readText } from '@openbrod/migace-core';
+import { collationsOfLanguages } from './icu-collations.js';
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
@@ -93,15 +94,25 @@ async function asked(): Promise<string> {
 }
 
 function pgliteDatabase(pg: PGlite, watch: Watch): Database {
+    /** The collations of languages that the text names are there before it is sent. */
+    const withCollations = async (sql: string) => {
+        for (const collation of collationsOfLanguages(sql)) {
+            // A session that only reads, as that of a dry run, cannot make one: the statement that names it says then what PostgreSQL says.
+            await pg.exec(collation).catch(() => undefined);
+        }
+    };
     return {
         async send(sql, onNotice) {
+            await withCollations(sql);
             const results = await watch('running a statement', () => pg.exec(sql, onNotice ? { onNotice: notice => onNotice(notice.message ?? '') } : undefined));
             return (results.at(-1)?.rows ?? []) as DatabaseRow[];
         },
         async query(sql, parameters = []) {
+            await withCollations(sql);
             return (await watch('answering a question', () => pg.query<DatabaseRow>(sql, parameters))).rows;
         },
         async load(sql) {
+            await withCollations(sql);
             await watch('loading a dump', () => pg.exec(sql));
         },
         dump() {

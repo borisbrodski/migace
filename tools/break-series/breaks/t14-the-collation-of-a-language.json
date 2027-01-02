@@ -1,0 +1,41 @@
+{
+    "command": "cd databases/postgresql && npx vitest run test/pglite-database.test.ts test/worker-databases.test.ts",
+    "breaks": [
+        {
+            "name": "a database of the tool has no collation of a language",
+            "file": "databases/postgresql/src/pglite-database.ts",
+            "text": "            await pg.exec(collation).catch(() => undefined);\n",
+            "replacement": ""
+        },
+        {
+            "name": "a question does not make the collation that it names",
+            "file": "databases/postgresql/src/pglite-database.ts",
+            "text": "            await withCollations(sql);\n            return (await watch('answering a question'",
+            "replacement": "            return (await watch('answering a question'"
+        },
+        {
+            "name": "a dump does not make the collation that it names",
+            "file": "databases/postgresql/src/pglite-database.ts",
+            "text": "            await withCollations(sql);\n            await watch('loading a dump'",
+            "replacement": "            await watch('loading a dump'"
+        },
+        {
+            "name": "a language with its country is not known",
+            "file": "databases/postgresql/src/icu-collations.ts",
+            "text": "/\"([A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*)-x-icu\"/g",
+            "replacement": "/\"([A-Za-z]{2,8})-x-icu\"/g"
+        },
+        {
+            "name": "a database of the thread has no collation of a language",
+            "file": "databases/postgresql/worker/pglite-worker.mjs",
+            "text": "        await pg.exec(`create collation if not exists pg_catalog.\"${tag}-x-icu\" (provider = icu, locale = '${tag}')`).catch(() => undefined);\n",
+            "replacement": ""
+        },
+        {
+            "name": "a session that only reads is stopped by the collation that a text names",
+            "file": "databases/postgresql/src/pglite-database.ts",
+            "text": "            await pg.exec(collation).catch(() => undefined);",
+            "replacement": "            await pg.exec(collation);"
+        }
+    ]
+}

@@ -127,6 +127,18 @@ describe('A check that mig baseline cannot read', () => {
         expect([rowsOf(dump(folder, '1.0.0'), 'category'), rowsOf(dump(folder, '1.0.0'), 'item')]).toEqual([1, 1]);
     }, 120_000);
 
+    // Found by the tester on 2 January 2027: `collation "de-x-icu" for encoding "UTF8" does not exist`, for a collation that every server has.
+    test('is made for a column that is sorted in German, and the proof of the project passes', async () => {
+        const folder = project('create table book (id bigint primary key, title varchar(40) collate "de-x-icu");\n');
+
+        const made = await run(['baseline', '1.0.0'], folder);
+        const proven = await run(['test'], folder);
+
+        expect(made).toMatchObject({ code: 0, stderr: '' });
+        expect(dump(folder, '1.0.0')).toContain('"de-x-icu"');
+        expect(proven, proven.stdout + proven.stderr).toMatchObject({ code: 0 });
+    }, 120_000);
+
     test('with --rows the rows of the file are inserted first, a generated row refers to them, and nothing is left to say', async () => {
         const folder = project(TABLES);
         fs.writeFileSync(path.join(folder, 'rows.yaml'), ['testdata:', '  - table: room', '    as: hall', '    fill: all', "    row: { code: 'HALL' }",

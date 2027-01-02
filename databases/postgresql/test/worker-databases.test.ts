@@ -45,6 +45,15 @@ describe('Databases in a thread of their own', () => {
         expect(await database.query("select count(*)::int as columns from information_schema.columns where table_name = 'orders'")).toEqual([{ columns: 3 }]);
     });
 
+    // Found by the tester on 2 January 2027: the database in memory has no collations of languages, which a server has from initdb.
+    test('a database has the collation of a language when a statement names it, as a database of the process has', async () => {
+        const database = await databases().create();
+
+        await database.send('create table book (id bigint primary key, title varchar(40) collate "de-x-icu")');
+
+        expect(await database.query('select count(*)::integer as books from book where title < $1 collate "sv-x-icu"', ['x'])).toEqual([{ books: 0 }]);
+    });
+
     test('the process is free while a database starts and while it works: that is what the thread is for', async () => {
         const provider = databases();
 

@@ -34,10 +34,28 @@ function known(pg) {
     return last;
 }
 
+/**
+ * The collations of languages that a text names, such as "de-x-icu": a server has them from initdb, the PostgreSQL in
+ * memory has only the rules. The same as collationsOfLanguages of icu-collations.ts, which this file cannot load.
+ */
+const OF_A_LANGUAGE = /"([A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*)-x-icu"/g;
+async function withCollations(pg, sql) {
+    for (const tag of new Set([...sql.matchAll(OF_A_LANGUAGE)].map(found => found[1]))) {
+        // A session that only reads cannot make one: the statement that names it says then what PostgreSQL says.
+        await pg.exec(`create collation if not exists pg_catalog."${tag}-x-icu" (provider = icu, locale = '${tag}')`).catch(() => undefined);
+    }
+}
+
 /** A database of this thread as the code of MIG-Ace takes one: statements and questions. */
 const asDatabase = pg => ({
-    send: async sql => (await pg.exec(sql)).at(-1)?.rows ?? [],
-    query: async (sql, parameters = []) => (await pg.query(sql, parameters)).rows,
+    send: async sql => {
+        await withCollations(pg, sql);
+        return (await pg.exec(sql)).at(-1)?.rows ?? [];
+    },
+    query: async (sql, parameters = []) => {
+        await withCollations(pg, sql);
+        return (await pg.query(sql, parameters)).rows;
+    },
 });
 
 /** The code of a run for names, by the address of its module: loaded once. */
