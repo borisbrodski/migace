@@ -56,3 +56,5 @@ The objects that hang on a view are looked up among the views. A function hangs 
 ## The scenario as data
 
 `node tests/field/make/function-of-a-view.mjs`
+
+**Tried again on d1fccef, 2027-01-02:** right. All 18 plays of `function-of-a-view.mjs` are proven, and an upgraded database is as a new one: the view gets a column, loses one, changes a type, becomes a table, or goes, and the function returns its rows, takes one, or only reads it. What the function keeps and what not, its owner above all, is in [[2027-01-02-view-or-function-that-goes-for-a-time-has-another-owner]].

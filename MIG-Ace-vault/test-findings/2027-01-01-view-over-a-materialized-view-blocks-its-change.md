@@ -50,3 +50,5 @@ The run looks for the views that block a part at `alter table` and `drop table`,
 ## The scenario as data
 
 `node tests/field/make/hanging-views.mjs 'a view over materialized'`
+
+**Tried again on d1fccef, 2027-01-02:** right. The plain view goes before the materialized one below it changes, and comes back at the end; an upgraded database is as a new one.

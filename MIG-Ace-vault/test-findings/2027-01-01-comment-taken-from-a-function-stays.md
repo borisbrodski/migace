@@ -39,3 +39,5 @@ Every time.
 ## The scenario as data
 
 `node tests/field/make/comments.mjs 'function: taken away'`
+
+**Tried again on d1fccef, 2027-01-02:** right, the comment is gone after the upgrade.
