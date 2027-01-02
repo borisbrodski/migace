@@ -1,0 +1,23 @@
+{
+    "command": "cd migql && npx vitest run test/script/behaviour.test.ts -t \"does not take notices\"",
+    "breaks": [
+        {
+            "name": "a session that takes no notices hears nothing of a run",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "where ${OWN_SESSION} and current_setting('client_min_messages') in ('warning', 'error')`),",
+            "replacement": "where false`),"
+        },
+        {
+            "name": "a session that asks for more than notices is set to notices",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "where ${OWN_SESSION} and current_setting('client_min_messages') in ('warning', 'error')`),",
+            "replacement": "where ${OWN_SESSION}`),"
+        },
+        {
+            "name": "the session keeps notices after the run",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "            perform set_config('client_min_messages', current_setting('migace.session_client_messages'), false);\n",
+            "replacement": "            null;\n"
+        }
+    ]
+}

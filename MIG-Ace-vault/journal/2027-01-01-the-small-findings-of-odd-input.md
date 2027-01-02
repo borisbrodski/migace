@@ -167,3 +167,15 @@ A lock counts as left behind only where it is the lock of the schema of this run
 Not changed: a caller that gives no parameter `schema` and finds its database up to date still sees the run of another schema. The Java runner and the library always give it.
 
 Breaks: `tools/break-series/breaks/t14-up-to-date-beside-another-run.json`, on a server.
+
+# A session that takes no notices
+
+[Finding](../test-findings/2027-01-02-dry-run-is-silent-where-notices-are-off.md): a script speaks by `raise notice`, and where a database or a role has `client_min_messages = warning`, a dry run said nothing and ended with 0, a run showed no part, and a run that waits for the lock of another said nothing. "Six parts are waiting" and "nothing to do" looked the same.
+
+The script keeps the setting of the session with the others now (`session_client_messages`) and sets `client_min_messages` to `notice` for the time of the run, only where it was `warning` or `error`: a session that asks for more keeps what it asked for. It is set behind the lock of the run and given back with the other settings, by the rule of M7.32 that a run sets something for its session only where it holds its lock, so that nothing stays in a session of a pool.
+
+The first version set it before the lock, so that the wait for the lock of another run would be said too. The play of a pooler on a server (`settings-of-a-run-on-server.test.ts`) stopped that: a setting of before the lock can stay in a session that holds none. So one thing of the finding is not repaired: **a run that waits for the lock of another run still says nothing in such a session.** An error is said as ever.
+
+`raise info`, the other way that the tester names, would change the word before every line of `psql` and with it every page that shows one.
+
+Tests: `migql/test/script/behaviour.test.ts`; breaks: `tools/break-series/breaks/t14-a-session-without-notices.json`.

@@ -1923,3 +1923,41 @@ describe('One session on the primary', () => {
         });
     });
 });
+
+// Found by the tester on 2 January 2027: a script speaks by notices, and in a database or for a role with
+// client_min_messages = warning a dry run said nothing and ended well, as did a run: "six parts are waiting" and "nothing to
+// do" looked the same.
+describe('A session that does not take notices', () => {
+    const NOTE = { '20260302-0900-a': ['parts:', '  - note:', '      do: alter table orders add column note varchar(10)'] };
+
+    test.each(['warning', 'error'])('hears a run all the same, and has its setting back afterwards: %s', async level => {
+        await empty('create table orders (id bigint primary key)');
+        await exec(`set client_min_messages = ${level}`);
+
+        const notices = await run(await scriptWith(NOTE));
+
+        expect(notices).toContain('20260302-0900-a, part note: done');
+        expect(await rows('show client_min_messages')).toEqual([{ client_min_messages: level }]);
+    });
+
+    test('hears a dry run, which changes nothing', async () => {
+        await empty('create table orders (id bigint primary key)');
+        await run(await scriptWith({}));
+        await exec('set client_min_messages = warning');
+
+        const notices = await run(await scriptWith(NOTE), { schema: schema(), dry_run: 'yes' });
+
+        expect(notices.join('\n')).toContain('20260302-0900-a, part note: would run');
+        expect(await rows('show client_min_messages')).toEqual([{ client_min_messages: 'warning' }]);
+    });
+
+    test('a session that asks for more than notices keeps what it asked for during the run', async () => {
+        await empty('create table orders (id bigint primary key)');
+        await exec('set client_min_messages = debug1');
+
+        const notices = await run(await scriptWith(NOTE));
+
+        expect(notices).toContain('20260302-0900-a, part note: done');
+        expect(await rows('show client_min_messages')).toEqual([{ client_min_messages: 'debug1' }]);
+    });
+});

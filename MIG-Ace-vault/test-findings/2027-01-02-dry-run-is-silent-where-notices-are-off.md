@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: 9e0fdb5 (product as of 3a6c745)
 spec: T9 (an idea of my own: servers that somebody else set up)
 severity: misleads
-status: new
+status: corrected
 ---
 
 # In a database with `client_min_messages = warning` a dry run says nothing, and ends with code 0

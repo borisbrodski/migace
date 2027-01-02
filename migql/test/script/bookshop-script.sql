@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:bc1fb13d123a51dd157b1557aa12462c9057e20c183db3c062d08e359bc2b05a
+-- @migace fingerprint s1:4545c2d7b4a4680c2d20c24395c098f52e3b4b71d9c89de4d4c2f7476cb8c586
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -23,6 +23,7 @@ select set_config('migace.session_search_path', current_setting('search_path'), 
     set_config('migace.session_time_zone', current_setting('timezone'), false),
     set_config('migace.session_escape_warning', current_setting('escape_string_warning'), false),
     set_config('migace.session_read_only', current_setting('default_transaction_read_only'), false),
+    set_config('migace.session_client_messages', current_setting('client_min_messages'), false),
     set_config('migace.session_pid', pg_backend_pid()::text, false),
     set_config('migace.session_saved', 'yes', false)
 ;
@@ -211,6 +212,10 @@ $migace$
 ;
 select set_config('standard_conforming_strings', 'on', false) where coalesce(current_setting('migace.session_pid', true), '') = pg_backend_pid()::text and coalesce(current_setting('migace.lock_taken', true), '') = 'yes' and exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.granted and l.pid = pg_backend_pid()
         and l.classid = 1296648001 and l.objsubid = 1 and l.database = (select oid from pg_database where datname = current_database()))
+;
+select set_config('client_min_messages', 'notice', false)
+where coalesce(current_setting('migace.session_pid', true), '') = pg_backend_pid()::text and coalesce(current_setting('migace.lock_taken', true), '') = 'yes' and exists (select 1 from pg_locks l where l.locktype = 'advisory' and l.granted and l.pid = pg_backend_pid()
+        and l.classid = 1296648001 and l.objsubid = 1 and l.database = (select oid from pg_database where datname = current_database())) and current_setting('client_min_messages') in ('warning', 'error')
 ;
 do $migace$
 begin
@@ -3631,6 +3636,10 @@ begin
             set_config('statement_timeout', current_setting('migace.session_statement_timeout'), false),
             set_config('timezone', current_setting('migace.session_time_zone'), false),
             set_config('default_transaction_read_only', current_setting('migace.session_read_only'), false);
+        -- Behind the last word that this block can say: the session sends what it sent before.
+        if current_setting('migace.session_client_messages', true) in ('warning', 'error') then
+            perform set_config('client_min_messages', current_setting('migace.session_client_messages'), false);
+        end if;
         begin
             perform set_config('client_connection_check_interval', current_setting('migace.session_client_check'), false);
         exception when others then
@@ -3684,5 +3693,5 @@ where current_setting('migace.session_saved', true) = 'yes'
 select set_config('migace.' || trim(name), '', false)
 from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'
 ;
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'session_time_zone', 'again', 'decide_again', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away', 'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'undo', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'session_time_zone', 'session_client_messages', 'again', 'decide_again', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away', 'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'undo', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
 ;

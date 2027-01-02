@@ -63,7 +63,7 @@ export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'r
  */
 export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters',
-    'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'session_time_zone',
+    'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'session_time_zone', 'session_client_messages',
     'again', DECIDE_AGAIN_PARAMETER, 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away',
     'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'undo', 'waited_since', 'replace_objects', 'install', DRY_RUN_PARAMETER, 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
 ] as const;
@@ -970,6 +970,7 @@ $migace$`),
     set_config('migace.session_time_zone', current_setting('timezone'), false),
     set_config('migace.session_escape_warning', current_setting('escape_string_warning'), false),
     set_config('migace.session_read_only', current_setting('default_transaction_read_only'), false),
+    set_config('migace.session_client_messages', current_setting('client_min_messages'), false),
     set_config('migace.session_pid', pg_backend_pid()::text, false),
     set_config('migace.session_saved', 'yes', false)`),
         ...sessionCheck(),
@@ -1140,6 +1141,11 @@ $migace$`),
         // statement with a backslash in a text, and psql follows the value that the server reports. The sessions of
         // the application are not touched.
         statement(`select set_config('standard_conforming_strings', 'on', false) where ${OWN_SESSION}`),
+        // A script speaks by notices, and a database or a role can be set to send none: then a dry run would say nothing
+        // and end well, and a run would show no part. The session takes notices for the time of the run; one that asks
+        // for more than notices keeps what it asked for.
+        statement(`select set_config('client_min_messages', 'notice', false)
+where ${OWN_SESSION} and current_setting('client_min_messages') in ('warning', 'error')`),
         // PostgreSQL converts a time without a zone with the zone of the session, which a driver sets to that of its
         // computer and psql leaves as the server has it. A run has a zone of its own, so that a statement means the same
         // whoever sends the script: UTC, or the one that the project names. A host is told once, where the session came with another.
@@ -3143,6 +3149,10 @@ begin
             set_config('statement_timeout', current_setting('migace.session_statement_timeout'), false),
             set_config('timezone', current_setting('migace.session_time_zone'), false),
             set_config('default_transaction_read_only', current_setting('migace.session_read_only'), false);
+        -- Behind the last word that this block can say: the session sends what it sent before.
+        if current_setting('migace.session_client_messages', true) in ('warning', 'error') then
+            perform set_config('client_min_messages', current_setting('migace.session_client_messages'), false);
+        end if;
         begin
             perform set_config('client_connection_check_interval', current_setting('migace.session_client_check'), false);
         exception when others then
