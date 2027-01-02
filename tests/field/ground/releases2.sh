@@ -182,7 +182,23 @@ ${MIG} make --batch --no-llm
 # line the part is of the phase start, and the walk fails: an instance of the release before does
 # not know the new check and a write of it may break. Add the line by hand. This is a finding.
 OI_SNIPPET="$(ls -t migrations/*order-item.migql.yaml | head -1)"
-sed -i "/constraint-add-check:/i\\      phase: finish" "${OI_SNIPPET}"
+grep -q "phase: finish" "${OI_SNIPPET}" || sed -i "/constraint-add-check:/i\\      phase: finish" "${OI_SNIPPET}"
+# The release 1.3.0 may write a price of zero until the phase finish, so the rows are converted once more there, before the
+# check. The proof asks for it since January 2027, and it is right.
+python3 - "${OI_SNIPPET}" << 'PYEOF'
+import sys
+path = sys.argv[1]; text = open(path).read()
+part = """  - price-once-more:
+      doc: Gives the items a price that an instance of the older release wrote without one during the phase start.
+      phase: finish
+      do: |
+        update order_item i
+        set price_cents = (select b.price_cents from book b where b.id = i.book_id)
+        where i.price_cents is null or i.price_cents <= 0
+
+"""
+open(path, 'w').write(text.replace("parts:\n", "parts:\n" + part, 1))
+PYEOF
 
 # Both files are in migrations/, and `mig make` gave the fill a minute one before the minute of the
 # check, so the fill runs first and the check finds the rows right.
