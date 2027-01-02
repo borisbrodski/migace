@@ -45,7 +45,7 @@ const CASES = {
 };
 const only = process.argv.slice(2), root = fs.mkdtempSync(path.join(os.tmpdir(), 'bad-rows-')), server = new Server(Number(process.env.POSTGRESQL ?? 18), `badrows-${process.pid}`);
 const PROJECTS = { plain: path.join(REPO, 'examples/bookshop'), phases: process.env.PROJECT };
-const compile = folder => { execFileSync('node', [path.join(REPO, 'cli/bin/mig.mjs'), 'compile'], { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); return execFileSync('find', [folder, '-name', 'migration-script-pg.sql', '-newer', path.join(folder, 'migace.yaml')], { encoding: 'utf8' }).split('\n').filter(each => each && !/releases/.test(each))[0]; };
+const compile = folder => { execFileSync('node', [process.env.MIG ?? path.join(REPO, 'cli/bin/mig.mjs'), 'compile'], { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }); return execFileSync('find', [folder, '-name', 'migration-script-pg.sql', '-newer', path.join(folder, 'migace.yaml')], { encoding: 'utf8' }).split('\n').filter(each => each && !/releases/.test(each))[0]; };
 const literal = value => value === null ? 'null' : typeof value === 'number' ? value : `'${value}'`;
 let odd = 0;
 await server.up();

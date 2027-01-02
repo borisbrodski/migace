@@ -11,7 +11,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"; REPO="$(cd "$HERE/../../..
 work="$(mktemp -d)"; cp -r "$FROM/project-ha" "$work/p"; "$P" up "$NAME" "${2:-18}" >/dev/null || exit 1; trap '"$P" down "$NAME" >/dev/null; rm -r "$work"' EXIT
 export MIGACE_PASSWORD; MIGACE_PASSWORD="$("$P" password "$NAME")"
 q() { "$ENGINE" exec -i "migace-pg-$NAME" psql -X -q -At -v ON_ERROR_STOP=1 -U postgres -d shop 2>&1; }
-mig() { (cd "$work/p" && node "$REPO/cli/bin/mig.mjs" "$@" 2>&1); }
+mig() { (cd "$work/p" && node "${MIG:-$REPO/cli/bin/mig.mjs}" "$@" 2>&1); }
 runner() { "$RUNNER" "$1" --yes "${@:3}" --url "$("$P" url "$NAME" shop)" --user postgres "$2" 2>&1 | tail -1; }
 
 python3 - "$work/p/schema/101-generated.sql" <<'PY'

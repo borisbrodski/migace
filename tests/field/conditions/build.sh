@@ -4,7 +4,7 @@
 #   build.sh <folder>       writes <folder>/plain/{1.2.1,9.0.0,9.1.0} and <folder>/ha/{8.0.0,9.0.0,9.1.0}
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"; TO="$1"; mkdir -p "$TO"; TO="$(cd "$TO" && pwd)"
-mig() { node "$REPO/cli/bin/mig.mjs" "$@"; }
+mig() { node "${MIG:-$REPO/cli/bin/mig.mjs}" "$@"; }
 keep() { mkdir -p "$TO/$KIND/$1"; mig compile --output "$TO/$KIND/$1/migration-script-pg.sql" >/dev/null; }
 for KIND in plain ha; do
     work="$TO/project-$KIND"; [ ! -e "$work" ] || { echo "$work exists already" >&2; exit 2; }

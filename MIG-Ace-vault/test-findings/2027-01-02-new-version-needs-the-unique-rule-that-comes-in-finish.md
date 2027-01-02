@@ -53,3 +53,5 @@ After `start` the proof writes the test rows of the new version, and a row that 
 ## The scenario as data
 
 `tests/field/ports/keycloak/year.mjs`. The smallest: a table, a release that adds a unique constraint with `phase: finish`, `start` on a server, and an `insert … on conflict` on its columns.
+
+**Read again on 72067b70, 2027-01-02:** *Zero downtime* says it now, with the message of PostgreSQL and the way over two releases.

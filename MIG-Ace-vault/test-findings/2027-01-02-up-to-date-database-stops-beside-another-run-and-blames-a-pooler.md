@@ -53,3 +53,12 @@ Without a run there is nothing to give back. The block could tell "nothing began
 ## The scenario as data
 
 `RELEASES=<tree>/releases RUNNER= node tests/field/search/pooler-that-is-not-there.mjs`, four cases; and `search.mjs again` with five runs of 1.3.0 > 1.4.0 in two phases.
+
+**Tried again on 72067b70, 2027-01-02: half.** Beside the run of another schema it is right: 0 of 48 starts over the line of 5 ms, 0 with a client that stands still, and the application with the library starts. **With one schema it is as before:** five runners that start the same phase at once, 3 of 12 plays with one runner at code 1, after `start` and after `finish`:
+
+```text
+The phase start of this script has run on this database: s1:138a90b3…. The phase finish is a run of its own.
+ERROR: The last statements of this run reached another session of the database than the one in which it began: a pooler stands …
+```
+
+The lock that it meets is of its own schema here, held by the run that did the work and has not given it back yet. What tells the two apart is not the schema but that this runner sent no statement of a run. To play it: `play.mjs` with `{"install": "1.3.0"}, {"seed": true}` and the phases `start` and `finish` of 1.4.0, each with `"runs": 5`; about one play in four.

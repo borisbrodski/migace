@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // build-tree.mjs — the tree of releases of T7: a bookshop in a git repository of its own, with the lines 1.x, 2.x and 3.x.
 //
-//   [STORY=./story-2.mjs] node build-tree.mjs <folder>      makes <folder>/project (git) and <folder>/releases/<version>/ (what a host gets)
+//   MIG=<mig.mjs> [STORY=./story-2.mjs] node build-tree.mjs <folder>      makes <folder>/project (git) and <folder>/releases/<version>/ (what a host gets)
 //
 // What a team does is in LINES below, in the order in which it happens: a commit edits schema/ and lets "mig make" write
 // the snippets, or writes one by hand; a merge brings the lower line into the higher; a release is proven, recorded and
@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const ROOT = path.resolve(process.argv[2] ?? (console.error('build-tree.mjs <folder>'), process.exit(2)));
+// The tool that makes the releases: of the product that is tested, which is seldom the build that lies in this repository.
+const MIG = process.env.MIG ?? (console.error('build-tree.mjs needs MIG, the mig.mjs of the product to test'), process.exit(2));
 const P = path.join(ROOT, 'project'), OUT = path.join(ROOT, 'releases'), LOG = path.join(ROOT, 'log');
 if (fs.existsSync(P)) { console.error(`${P} exists. Take another folder.`); process.exit(2); }
 for (const folder of [P, OUT, LOG]) { fs.mkdirSync(folder, { recursive: true }); }
@@ -23,7 +25,7 @@ const said = [], notes = [];
 let number = 0;
 const git = (...args) => execFileSync('git', ['-c', 'user.name=Tree', '-c', 'user.email=tree@example.org', '-c', 'merge.renames=false', ...args], { cwd: P, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 function mig(args, { fails = false } = {}) {
-    const begun = Date.now(), result = spawnSync(process.execPath, [path.join(REPO, 'cli/bin/mig.mjs'), ...args], { cwd: P, encoding: 'utf8' });
+    const begun = Date.now(), result = spawnSync(process.execPath, [MIG, ...args], { cwd: P, encoding: 'utf8' });
     const text = result.stdout + result.stderr;
     fs.writeFileSync(path.join(LOG, `${String(++number).padStart(3, '0')}-${args.slice(0, 2).join('-').replace(/[^\w.-]/g, '')}.log`), `$ mig ${args.join(' ')}\n${text}\nexit ${result.status} after ${Date.now() - begun} ms\n`);
     if (result.status !== 0 && !fails) { console.error(text.slice(-5000)); throw new Error(`mig ${args.join(' ')} ended with ${result.status}, on ${git('branch', '--show-current')}`); }

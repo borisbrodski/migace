@@ -41,7 +41,7 @@ const SHAPES = {
     'a table goes, two references between the two': { base: 'create table swap (id bigint not null, given_id bigint not null, taken_id bigint not null, remark varchar(40), primary key (id), constraint fk_s1 foreign key (given_id) references book, constraint fk_s2 foreign key (taken_id) references book);',
         change: [into('book', 'remark varchar(40)')], right: 'select 0', wanted: 'an error' },
 };
-const mig = (folder, ...args) => { try { return { code: 0, out: execFileSync('node', [path.join(REPO, 'cli/bin/mig.mjs'), ...args], { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 180_000 }) }; } catch (error) { return { code: error.status ?? error.signal, out: `${error.stdout ?? ''}${error.stderr ?? ''}` }; } };
+const mig = (folder, ...args) => { try { return { code: 0, out: execFileSync('node', [process.env.MIG ?? path.join(REPO, 'cli/bin/mig.mjs'), ...args], { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 180_000 }) }; } catch (error) { return { code: error.status ?? error.signal, out: `${error.stdout ?? ''}${error.stderr ?? ''}` }; } };
 const words = text => text.split('\n').filter(line => /error|✗|ERROR|FAILED/.test(line) && !/warning/.test(line)).slice(0, 3).map(line => line.trim().slice(0, 330)).join('\n       ');
 const ROWS = one => `insert into customer (id, name, email, created_at, loyalty_level) select g, 'Customer ' || g, g || '@example.org', timestamp '2026-01-01', 'GOLD' from generate_series(1, 300) g;
     insert into book (id, title, author, price_cents, stock) select g, 'Book ' || g, 'Author ' || g, 100, g from generate_series(1, 300) g;

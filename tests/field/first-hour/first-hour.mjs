@@ -12,7 +12,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { Server, catalog, run } from '../search/play.mjs';
 
-const HERE = import.meta.dirname, REPO = path.resolve(HERE, '../../..'), MIG = path.join(REPO, 'cli/bin/mig.mjs');
+const HERE = import.meta.dirname, REPO = path.resolve(HERE, '../../..'), MIG = process.env.MIG ?? path.join(REPO, 'cli/bin/mig.mjs');
 const FOLDER = process.env.KEEP ?? fs.mkdtempSync(path.join(os.tmpdir(), 'first-hour-')), CLASSES = path.join(FOLDER, 'classes');
 const ALL = [...new Set([...fs.readFileSync(path.join(HERE, 'Kinds.java'), 'utf8').matchAll(/^class (\w+)1 /gm)].map(each => each[1]))];
 const SETTINGS = { DefaultSchema: ['hibernate.default_schema=shop'], TwoSchemas: ['jakarta.persistence.create-database-schemas=true'], OwnSchema: ['jakarta.persistence.create-database-schemas=true'] }, SCHEMA = { DefaultSchema: 'shop' };

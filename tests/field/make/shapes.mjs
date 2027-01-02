@@ -30,7 +30,7 @@ const SHAPES = {
 };
 
 function mig(folder, ...args) {
-    try { return { code: 0, out: execFileSync('node', [path.join(REPO, 'cli/bin/mig.mjs'), ...args], { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 180_000 }) }; }
+    try { return { code: 0, out: execFileSync('node', [process.env.MIG ?? path.join(REPO, 'cli/bin/mig.mjs'), ...args], { cwd: folder, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 180_000 }) }; }
     catch (error) { return { code: error.status ?? error.signal, out: `${error.stdout ?? ''}${error.stderr ?? ''}` }; }
 }
 const words = out => out.split('\n').filter(line => /^mig |error:|✗|ERROR/.test(line.trim()) && !/warning/.test(line)).slice(0, 4).map(line => `       ${line.trim().slice(0, 260)}`).join('\n');

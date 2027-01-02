@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { CASES } from './cases.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const MIG = path.resolve(here, '../../../cli/bin/mig.mjs');
+const MIG = process.env.MIG ?? path.resolve(here, '../../../cli/bin/mig.mjs');
 const PG = path.resolve(here, '../ground/pg.sh');
 const ENGINE = process.env.ENGINE ?? 'podman';
 const NAME = `values-${process.pid}`;

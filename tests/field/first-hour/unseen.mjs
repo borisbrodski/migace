@@ -9,7 +9,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-const MIG = path.resolve(import.meta.dirname, '../../../cli/bin/mig.mjs'), base = `
+const MIG = process.env.MIG ?? path.resolve(import.meta.dirname, '../../../cli/bin/mig.mjs'), base = `
 create sequence book_seq start with 1 increment by 50;
 create table author (id bigint not null, name varchar(100) not null, primary key (id));
 create table book (id bigint not null, title varchar(200) not null, price integer, author_id bigint, primary key (id), constraint fk_a foreign key (author_id) references author);

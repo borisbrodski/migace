@@ -55,3 +55,5 @@ No row of the proof has the values that are possible only because one of them is
 ## The scenario as data
 
 `MIG= RUNNER= node tests/field/make/it-is-about-a-test-row.mjs`, its first case.
+
+**Read again on 72067b70, 2027-01-02:** the `todo` names the constraint or the index, says that rows get equal with one value for all, and what to do; for a constraint over one column or two, a unique index and a partial one, with and without rolling upgrades. An index on an expression, `unique (lower(shelf))`, is not named. The proof is as before, and *Generated snippets* says so.

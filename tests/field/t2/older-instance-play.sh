@@ -3,7 +3,7 @@
 cd /workspace/migace; SB=samples/spring-boot-bookshop; W=/workspace/scratch/claude-sample-next
 rm -rf $W; mkdir -p $W; cp -r $SB/src/main/migace/. $W/; cp -r $SB/next-state/src/main/migace/. $W/
 printf '\ncreate view v_books_with_language as select id, title, language from book;\n' >> $W/schema/110-views.sql
-node cli/bin/mig.mjs compile --project $W 2>&1 | tail -3
+node "${MIG:-cli/bin/mig.mjs}" compile --project $W 2>&1 | tail -3
 N=$W/build/migace/migration-script-pg.sql; J=$SB/build/libs/spring-boot-bookshop-1.3.0.jar
 O=/workspace/scratch/claude-sample-old/migration-script-pg.sql; mkdir -p ${O%/*}; I=$(unzip -Z1 $J | grep 'migration-script-pg.sql$'); echo "in the jar: $I"; unzip -p $J "$I" > $O; unzip -p $J "${I%.sql}.json" > ${O%.sql}.json; head -c 300 $O
 R=/workspace/runner/migace-runner-0.1.0-SNAPSHOT/bin/migace-runner; D=claude_older_instance; U="--url jdbc:postgresql://127.0.0.1:5432/$D --user postgres"
