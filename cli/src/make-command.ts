@@ -1,4 +1,5 @@
 import { namesMigqlCannotRead } from './make/names-migql-cannot-read.js';
+import { whyTheyDiffer } from './make/views-with-a-star.js';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { compare, type DatabaseProvider, differencesText, insertOrder, type Plan, referringTables, ringsOf, ringText, type SchemaModel } from '@openbrod/migace-core';
@@ -342,7 +343,7 @@ class Make {
         }
         const differences = compare(expected, reached);
         return this.proof.step('check', 'the new snippets reach schema/', differences.length === 0, differences.length === 0 ? [] : [
-            `the new snippets leave ${count(differences.length, 'difference')}; this is a defect of MIG-Ace. Please report it. The files stay.`,
+            `the new snippets leave ${count(differences.length, 'difference')}; ${whyTheyDiffer(differences, plan.objects)}`,
             ...differencesText(differences).trimEnd().split('\n').map(line => `  ${line}`),
         ]) ? 'reached' : 'different';
     }

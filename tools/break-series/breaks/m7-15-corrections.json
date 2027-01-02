@@ -22,8 +22,8 @@
     {
       "name": "clear: the permissions of a routine are not kept",
       "file": "databases/postgresql/src/script.ts",
-      "text": "values (v_routine.kind, v_routine.identity, null, pg_temp.migace_routine_grants(v_routine.oid))",
-      "replacement": "values (v_routine.kind, v_routine.identity, null, null)"
+      "text": "nullif(concat_ws(E'\\\\n', pg_temp.migace_routine_grants(v_routine.oid), pg_temp.migace_owner('pg_proc'::regclass, v_routine.oid)), '')",
+      "replacement": "pg_temp.migace_owner('pg_proc'::regclass, v_routine.oid)"
     },
     {
       "name": "grants: execute taken from public is not kept",

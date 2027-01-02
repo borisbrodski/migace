@@ -1,0 +1,35 @@
+{
+    "command": "cd migql && npx vitest run test/script/objects.test.ts",
+    "breaks": [
+        {
+            "name": "a native part names no column that it changes",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "...(steps.length === 1 ? columnsChangedByNative(steps[0].sql) : []), ",
+            "replacement": ""
+        },
+        {
+            "name": "a native type change is not read",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "(command.subtype === 'AT_AlterColumnType' || command.subtype === 'AT_DropColumn')",
+            "replacement": "(command.subtype === 'AT_DropColumn')"
+        },
+        {
+            "name": "a native drop of a column is not read",
+            "file": "migql/generators/postgresql/plan.ts",
+            "text": "(command.subtype === 'AT_AlterColumnType' || command.subtype === 'AT_DropColumn')",
+            "replacement": "(command.subtype === 'AT_AlterColumnType')"
+        },
+        {
+            "name": "a view that goes for a time loses its owner",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "nullif(concat_ws(E'\\\\n', pg_temp.migace_grants(v_view.oid), pg_temp.migace_owner('pg_class'::regclass, v_view.oid)), '')",
+            "replacement": "pg_temp.migace_grants(v_view.oid)"
+        },
+        {
+            "name": "a routine that goes for a time loses its owner",
+            "file": "databases/postgresql/src/script.ts",
+            "text": "nullif(concat_ws(E'\\\\n', pg_temp.migace_routine_grants(v_routine.oid), pg_temp.migace_owner('pg_proc'::regclass, v_routine.oid)), '')",
+            "replacement": "pg_temp.migace_routine_grants(v_routine.oid)"
+        }
+    ]
+}

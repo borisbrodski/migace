@@ -614,7 +614,7 @@ function stepsOf(part: Part, phases: Phases): PlanPart['steps'] {
     if (native) {
         checkIsOneStatement(steps[0].sql, phases.oldStrings ?? false);
     }
-    const columns = [...columnsChangedBy(part), ...(inPhases ? columnsRenamedBy(part) : [])];
+    const columns = [...new Set([...columnsChangedBy(part), ...(steps.length === 1 ? columnsChangedByNative(steps[0].sql) : []), ...(inPhases ? columnsRenamedBy(part) : [])])];
     const dropped = tablesDroppedBy(part);
     const creates = steps.length === 1 ? tablesCreatedBy(steps[0].sql) : [];
     // A materialized view that goes is named like a table that goes: what is built on it is in the way of the step.
@@ -642,6 +642,22 @@ function columnsChangedBy(part: Part): string[] {
     const action = statement.action;
     const changed = isDropColumn(action) || (isAlterColumn(action) && isSetType(action.change));
     return changed ? [`${statement.table}.${action.column}`] : [];
+}
+
+/**
+ * The columns that one statement of SQL drops or gives another type, as `table.column`: what a native part says in the
+ * clear, with `alter table`. A block of code says nothing that the build reads, and a view stays in its way.
+ */
+function columnsChangedByNative(sql: string): string[] {
+    interface Alter { relation?: { relname?: string }, cmds?: Array<{ AlterTableCmd?: { subtype?: string, name?: string } }> }
+    try {
+        const alter = (parseSync(sql).stmts?.[0]?.stmt as { AlterTableStmt?: Alter } | undefined)?.AlterTableStmt;
+        const table = alter?.relation?.relname;
+        return table === undefined ? [] : (alter?.cmds ?? []).flatMap(({ AlterTableCmd: command }) =>
+            command?.name !== undefined && (command.subtype === 'AT_AlterColumnType' || command.subtype === 'AT_DropColumn') ? [`${table}.${command.name}`] : []);
+    } catch {
+        return [];
+    }
 }
 
 /**

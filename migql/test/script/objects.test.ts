@@ -170,6 +170,64 @@ describe('A function that returns the rows of a view, or takes one', () => {
     });
 });
 
+// Found by the tester on 2 January 2027: a view or a function of schema/ that a run takes away for a time came back with the
+// user of the run as its owner. A function with security definer then runs with the rights of that user.
+describe('A view or a function of schema/ that goes for a time and has an owner of its own', () => {
+    const WITH_FUNCTION = `${OBJECTS}\ncreate function total_of() returns bigint security definer return (select sum(total) from orders);`;
+    const LONGER = { '20260302-0900-a': ['parts:', '  - change:', '      do: alter table orders alter column total type bigint'] };
+    const owners = () => rows(`select c.relname::text as name, pg_get_userbyid(c.relowner) as owner from pg_class c where c.relnamespace = current_schema()::regnamespace and c.relname in ('v_a', 'v_b')
+        union all select p.proname::text, pg_get_userbyid(p.proowner) from pg_proc p where p.pronamespace = current_schema()::regnamespace and p.proname = 'total_of' order by 1`);
+
+    test('comes back with that owner, and a view whose owner is the user of the run keeps that one', async () => {
+        await bare();
+        await run(await scriptWithObjects(WITH_FUNCTION, {}));
+        await exec("do $$ begin create role keeper; exception when duplicate_object then null; end $$");
+        await exec(`grant usage, create on schema ${schema()} to keeper`);
+        await exec('alter view v_b owner to keeper');
+        await exec('alter function total_of() owner to keeper');
+        const [{ me }] = await rows('select current_user::text as me');
+
+        const notices = await run(await scriptWithObjects(WITH_FUNCTION, LONGER));
+
+        expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
+        expect(await owners()).toEqual([{ name: 'total_of', owner: 'keeper' }, { name: 'v_a', owner: me }, { name: 'v_b', owner: 'keeper' }]);
+    });
+});
+
+// Found by the tester on 2 January 2027: the build read the columns that a part changes from MigQL alone, so a native part that
+// gives a column another type with an expression of its own, or drops one, stopped at every view that reads the column.
+describe('A native part that changes the type of a column or drops it', () => {
+    const native = (statement: string) => ({ '20260302-0900-a': ['parts:', '  - change:', '      native:', `        postgresql: ${statement}`] });
+    const typeOf = async (column: string) => (await rows(`select format_type(a.atttypid, a.atttypmod) as type from pg_attribute a where a.attrelid = 'orders'::regclass and a.attname = '${column}'`))[0]?.type;
+
+    test.each([
+        ['with using', "alter table orders alter column total type bigint using case when total is null then 0 else total end"],
+        ['among several changes of one statement', 'alter table orders add column note varchar(10), alter column total set data type bigint'],
+        ['whose names are written in quotes', 'alter table "orders" alter column "total" type bigint'],
+    ])('moves the views of schema/ that read the column out of its way and brings them back: a type %s', async (_, statement) => {
+        await bare();
+        await run(await scriptWithObjects(OBJECTS, {}));
+
+        const notices = await run(await scriptWithObjects(OBJECTS, native(statement)));
+
+        expect(notices.filter(notice => /FAILED/.test(notice))).toEqual([]);
+        expect(await typeOf('total')).toBe('bigint');
+        expect(await rows('select total from v_b')).toEqual([{ total: null }]);
+    });
+
+    test('moves them for a column that goes, and the view of schema/ that no longer reads it comes back', async () => {
+        await bare();
+        await run(await scriptWithObjects(OBJECTS, {}));
+        const without = OBJECTS.replace('select sum(total) as total from orders', 'select count(*) as total from orders');
+
+        await run(await scriptWith(native('alter table orders drop column total'),
+            { schemaFolder: folderWith({ '10-tables.sql': TABLES.replace(', total integer', ''), '20-objects.sql': without }) }));
+
+        expect(await typeOf('total')).toBeUndefined();
+        expect(await rows('select total from v_b')).toEqual([{ total: 0 }]);
+    });
+});
+
 // Found by the tester on 1 January 2027: the run took the views away that block a change of a table, and not those that are built
 // on a materialized view which a part drops.
 describe('A view over a materialized view that a part drops', () => {

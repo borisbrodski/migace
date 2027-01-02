@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:210c87102b598f097de433a36ee6af1bd6ee9adc83883b8c909c9287f1d993c2
+-- @migace fingerprint s1:388a38c04530f1f847112999243368498603412d2c375e1627914c411a19ab89
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -1408,7 +1408,15 @@ declare
     v_grant text;
 begin
     foreach v_grant in array coalesce(string_to_array(p_grants, E'\n'), array[]::text[]) loop
-        execute v_grant;
+        begin
+            execute v_grant;
+        exception when insufficient_privilege then
+            -- Only the owner that an object had can be refused here: the user of the run is no member of that role.
+            if v_grant not like 'alter %' then
+                raise;
+            end if;
+            raise notice 'The owner is not given back, and the object belongs to % now: % was refused. Run it as a member of that role.', current_user, v_grant;
+        end;
     end loop;
 end
 $migace$
@@ -1429,6 +1437,16 @@ create or replace function pg_temp.migace_routine_label(p_routine oid, p_qualifi
     select case p.prokind when 'p' then 'procedure ' else 'function ' end || case when p_qualified then pg_temp.migace_qualified(p.proname) else p.proname::text end
         || '(' || oidvectortypes(p.proargtypes) || ')'
     from pg_proc p where p.oid = p_routine
+$migace$
+;
+create or replace function pg_temp.migace_owner(p_class oid, p_object oid) returns text language sql as $migace$
+    -- The statement that gives a view, a function or a procedure its owner again: an object that is made again belongs to
+    -- who made it, and a function with security definer runs with those rights.
+    select format('alter view %s owner to %s', pg_temp.migace_qualified(c.relname), quote_ident(pg_get_userbyid(c.relowner)))
+    from pg_class c where p_class = 'pg_class'::regclass and c.oid = p_object
+    union all
+    select format('alter %s owner to %s', pg_temp.migace_routine_label(p.oid, true), quote_ident(pg_get_userbyid(p.proowner)))
+    from pg_proc p where p_class = 'pg_proc'::regclass and p.oid = p_object
 $migace$
 ;
 create or replace function pg_temp.migace_routine_grants(p_routine oid) returns text language sql as $migace$
@@ -1665,7 +1683,7 @@ begin
         v_gone := v_gone || v_view.relname::text;
         if v_known ? v_view.relname then
             -- A view of the script comes back at the end of the run, from its definition, with the permissions it had.
-            insert into @migace_schema@.mig_object (kind, identity, checksum, saved_grants) values ('view', v_view.relname, null, pg_temp.migace_grants(v_view.oid))
+            insert into @migace_schema@.mig_object (kind, identity, checksum, saved_grants) values ('view', v_view.relname, null, nullif(concat_ws(E'\n', pg_temp.migace_grants(v_view.oid), pg_temp.migace_owner('pg_class'::regclass, v_view.oid)), ''))
             on conflict (kind, identity) do update set saved_grants = excluded.saved_grants;
         else
             perform pg_temp.migace_log('view dropped', p_snippet, p_part, null, pg_temp.migace_view_as_it_is(v_view.oid));
@@ -1684,7 +1702,8 @@ begin
         v_gone := v_gone || v_routine.identity;
         if v_script ? (v_routine.kind || ' ' || v_routine.identity) then
             -- A function or a procedure of the script comes back at the end of the run too, with the permissions it had.
-            insert into @migace_schema@.mig_object (kind, identity, checksum, saved_grants) values (v_routine.kind, v_routine.identity, null, pg_temp.migace_routine_grants(v_routine.oid))
+            insert into @migace_schema@.mig_object (kind, identity, checksum, saved_grants) values (v_routine.kind, v_routine.identity, null,
+                nullif(concat_ws(E'\n', pg_temp.migace_routine_grants(v_routine.oid), pg_temp.migace_owner('pg_proc'::regclass, v_routine.oid)), ''))
             on conflict (kind, identity) do update set saved_grants = excluded.saved_grants;
         else
             perform pg_temp.migace_log('routine dropped', p_snippet, p_part, null, pg_temp.migace_routine_as_it_is(v_routine.oid));
@@ -1728,7 +1747,7 @@ begin
     -- What is built on the view goes first, without cascade: the views, and the functions and procedures whose body
     -- PostgreSQL knows. Those of schema/ are created again behind this view, each by its own statement of the run.
     select c.oid into v_target from pg_class c where c.relnamespace = quote_ident(current_setting('migace.run_schema'))::regnamespace and c.relname = p_name and c.relkind = 'v';
-    v_grants := pg_temp.migace_grants(v_target);
+    v_grants := nullif(concat_ws(E'\n', pg_temp.migace_grants(v_target), pg_temp.migace_owner('pg_class'::regclass, v_target)), '');
     perform pg_temp.migace_take_away('objects', 'view ' || p_name, 'view ' || p_name,
         array(select u.object from pg_temp.migace_using(v_target, null) u where u.class = 'pg_class'::regclass),
         array(select u.object from pg_temp.migace_using(v_target, null) u where u.class = 'pg_proc'::regclass),

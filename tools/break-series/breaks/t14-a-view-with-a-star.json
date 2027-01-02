@@ -1,0 +1,35 @@
+{
+    "command": "cd cli && npx vitest run test/make/views-with-a-star.test.ts",
+    "breaks": [
+        {
+            "name": "count(*) counts as a star",
+            "file": "cli/src/make/views-with-a-star.ts",
+            "text": "/(?:\\bselect\\b|,)\\s*(?:distinct\\s+)?(?:[\\w\"]+\\.)?\\*\\s*(?:,|\\bfrom\\b)/i",
+            "replacement": "/\\*/"
+        },
+        {
+            "name": "a view that differs in a comment counts",
+            "file": "cli/src/make/views-with-a-star.ts",
+            "text": "each.kind === 'different' && each.property === 'definition'",
+            "replacement": "each.kind === 'different'"
+        },
+        {
+            "name": "a function with a star counts",
+            "file": "cli/src/make/views-with-a-star.ts",
+            "text": "object.kind === 'view' && differing.has",
+            "replacement": "differing.has"
+        },
+        {
+            "name": "a view with a star is called a defect of MIG-Ace",
+            "file": "cli/src/make/views-with-a-star.ts",
+            "text": "starred.length === differences.length ? `The files stay. ${starredText(starred)}` : ",
+            "replacement": ""
+        },
+        {
+            "name": "another difference beside a view with a star is no defect",
+            "file": "cli/src/make/views-with-a-star.ts",
+            "text": "starred.length === differences.length ? ",
+            "replacement": "true ? "
+        }
+    ]
+}

@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: acdd7ed
 spec: T14, T5
 severity: stops a developer
-status: new
+status: corrected
 ---
 
 # A native part that changes the type of a column stops at every view that reads it, and the manual says that a run drops the view

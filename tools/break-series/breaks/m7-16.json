@@ -171,7 +171,7 @@
     {
       "name": "view: the permissions of the replaced view are not kept",
       "file": "databases/postgresql/src/script.ts",
-      "text": "    v_grants := pg_temp.migace_grants(v_target);\n",
+      "text": "    v_grants := nullif(concat_ws(E'\\\\n', pg_temp.migace_grants(v_target), pg_temp.migace_owner('pg_class'::regclass, v_target)), '');\n",
       "replacement": "",
       "command": "cd migql && npx vitest run test/script/objects.test.ts"
     },

@@ -4,7 +4,7 @@ date: 2027-01-02
 commit: d1fccef (product as of eeb550e)
 spec: T14, T7
 severity: misleads
-status: new
+status: corrected
 ---
 
 # A function with `security definer` that a run takes away for a time comes back with the owner of the run, and runs with that one's rights
