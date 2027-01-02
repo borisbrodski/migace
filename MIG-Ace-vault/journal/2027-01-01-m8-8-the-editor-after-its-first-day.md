@@ -22,3 +22,7 @@ Spec: [M8.8](../specs/m8-8-the-editor-after-its-first-day.md). This note grows w
 **Still to do of AC-01:** the test over every construct of the catalogue, with `ha.enabled` and without, that the editor never reports a failure which only its own transaction causes. It needs the step from a compiled part to what the editor runs as a function of its own, which is inline in `ls-names.ts` today.
 
 Tests: `cli/test/ls-names.slow.test.ts`, "A rename of a column in a project with rolling upgrades". Breaks: `tools/break-series/breaks/m8-8-names-behind-a-rename.json`, two, both noticed.
+
+## A test in VS Code that failed once on macOS (2 January 2027)
+
+In the run of `3a6c745` the job `vscode (macos-latest)` failed in the suite `several`: "two projects in one window: each has a language server of its own, and the same snippet has the findings and the names of its own project", `false !== true` at one assertion. The commit changes the rename in two phases and the reader of `schema/`, nothing of the editor or the language server; the same test passed on Linux and Windows in that run and on macOS in every run before. Not looked into further yet. If the run of the next push fails there too, it is a defect and comes first; if not, it is a test that depends on time on a slow runner, and belongs to M8.7, whose plays these suites are.
