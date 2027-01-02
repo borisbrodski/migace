@@ -262,7 +262,7 @@ async function holdLock(server, database, { table, seconds, mode = 'access exclu
 }
 
 /** The rows of the ground, through its own program: it calls psql, and gets one that goes into the container. */
-async function seed(server, database, { size = 'small', seed: number = 42 }) {
+export async function seed(server, database, { size = 'small', seed: number = 42 }) {
     const folder = fs.mkdtempSync(path.join(process.env.TMPDIR ?? '/tmp', 'migace-psql-'));
     fs.writeFileSync(path.join(folder, 'psql'), `#!/usr/bin/env bash
 while [ $# -gt 0 ]; do case "$1" in -h|-p|-U) shift 2 ;; -d) db="$2"; shift 2 ;; *) break ;; esac; done
