@@ -66,3 +66,7 @@ Every time.
 ## The scenario as data
 
 `MIG= RUNNER= node tests/field/search/the-host-replicates.mjs`
+
+**Tried again on d7323187, 2027-01-02:** right for the writes. After `finish` the new index has the mark of the replica identity, and updates and deletes go; `cluster on` stays too. A host who moves the mark by hand between the phases is not disturbed by it. Played on PostgreSQL 18 with an index of this one column.
+
+As before, and smaller: a publication with a list of columns or a condition that names the column stops `finish`, and neither the dry run of `start` nor that of `finish` says it, though the publication can be seen from the first moment (the host changes its list, and `finish` goes). And the `fillfactor` of the index is lost without a word.

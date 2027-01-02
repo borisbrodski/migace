@@ -50,3 +50,5 @@ These work in all three commands like an ordinary folder: a project that is reac
 ## The scenario as data
 
 `MIG= node tests/field/make/odd-project-folders.mjs`
+
+**Tried again on d7323187, 2027-01-02:** right. The link without a target, the file without the right to read it and the folder give the code 2 and one line in `mig make`, `mig test` and `mig compile`, with the name of the file and what is wrong: "schema/900-folder.sql: the file cannot be read: it is a folder." Everything that went before still goes. The other half, a folder that may not be written to, is as it was and has its own finding.
