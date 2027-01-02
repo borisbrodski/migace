@@ -66,3 +66,5 @@ It is near the finding of [two renames in one upgrade](2026-12-31-two-renames-in
 ## The scenario as data
 
 `tests/field/stories/filled.mjs`, eight forms; `NAMES=trg_fill node … mandatory` for the smallest. The small letters: `tests/field/stories/renames.mjs "own trigger"`. The time: `tests/field/stories/touched.mjs`.
+
+**Met again on a5dc7ec5, 2027-01-02:** since 9ff06c15 `finish` stops where the trigger left the two columns different, so the wrong value is no longer kept in silence. But where the trigger sets the renamed column for every update, the copy itself makes them differ: no upgrade of such a table ends, and the old times are overwritten by then. And the proof sees it only by luck with `clock_timestamp()`: [The proof of a rename is decided by the clock](2027-01-02-proof-of-a-rename-is-decided-by-the-clock.md).
