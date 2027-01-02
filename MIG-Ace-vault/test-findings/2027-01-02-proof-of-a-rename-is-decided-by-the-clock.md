@@ -50,3 +50,5 @@ A name for the trigger that sorts before `mig_sync_`: the values are right on th
 `MIG= RUNNER= node tests/field/values/proof-that-changes-its-mind.mjs`, and `repair-that-makes-it-again.mjs` beside it.
 
 Beside it, and no finding: a rolling rename of **another** column sets `updated_at` of every row to the time of the run (`the-time-of-the-last-change.mjs`). The page on rolling upgrades says so, with the way round it, and that way works. The other four kinds of change that I played leave the time alone.
+
+**Tried again on 9e1d2102, 2027-01-02:** right in all three points. The proof gives the same answer each time, 4 of 4 for each of the four triggers. Every run on a server ends with 0, 16 whole runs and 16 in phases, and the times of 2020 and 2021 stay. No row differs, so nobody has to repair one. The answer of the proof is red for all of them, which is [another thing](2027-01-02-time-that-a-trigger-sets-can-never-be-renamed-in-a-rolling-upgrade.md).
