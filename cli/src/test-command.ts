@@ -453,7 +453,8 @@ export class Proof {
         run.columns.forEach((columns, uid) => this.columnsOfSnippets.has(uid) || this.columnsOfSnippets.set(uid, columns));
         const notes = run.notices.filter(notice => /^Left alone, not installed by MIG-Ace|It is not in schema\/ and does not come back/.test(notice)).map(notice => `  note: ${notice}`);
         if (run.failure) {
-            return this.stopped(label, texts.verb, run.failure, label, texts.where) || undefined;
+            // The rows that this upgrade wrote on its way: a part that fails at one of them says nothing of that by itself.
+            return this.stopped(label, texts.verb, run.failure, label, texts.where, 'written' in run ? run.written : []) || undefined;
         }
         if (!await this.agrees(label, dry, plan !== undefined)) {
             return undefined;

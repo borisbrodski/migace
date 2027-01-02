@@ -1,0 +1,29 @@
+{
+    "command": "cd cli && npx vitest run test/test-rows-behind.test.ts && npx vitest run --config vitest.slow.config.ts test/test-command.slow.test.ts -t \"two of its test rows stop\"",
+    "breaks": [
+        {
+            "name": "a unique rule ends with the general words",
+            "file": "cli/src/test-rows-behind.ts",
+            "text": "...(UNIQUE.test(failure.message) ? [",
+            "replacement": "...(false ? ["
+        },
+        {
+            "name": "a row that repeats a key is no unique failure",
+            "file": "cli/src/test-rows-behind.ts",
+            "text": "/could not create unique index|duplicate key value violates unique constraint/",
+            "replacement": "/could not create unique index/"
+        },
+        {
+            "name": "an index that cannot be built is no unique failure",
+            "file": "cli/src/test-rows-behind.ts",
+            "text": "/could not create unique index|duplicate key value violates unique constraint/",
+            "replacement": "/duplicate key value violates unique constraint/"
+        },
+        {
+            "name": "a plain upgrade does not name the rows that it wrote",
+            "file": "cli/src/test-command.ts",
+            "text": "texts.where, 'written' in run ? run.written : []) || undefined;",
+            "replacement": "texts.where) || undefined;"
+        }
+    ]
+}

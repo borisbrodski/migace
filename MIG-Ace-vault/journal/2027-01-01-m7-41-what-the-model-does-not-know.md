@@ -156,3 +156,13 @@ Six older expectations of the tests got the new values.
 A project whose later snippet relied on a generated value in the same way sees the same: its proof fails at a foreign key or a check of a later part, and the row needs its value in `row:`. The page *Test data* says how a value is made.
 
 **Still to do of AC-16:** a boolean and a column whose check allows a list of values, which take their values in turn; the row that cannot keep a unique rule for that reason; and the message of a part that fails at a unique constraint in the proof, with the rows, which of them are generated, and where each comes from.
+
+## AC-16, the message of a unique rule that stops at test rows
+
+A part that fails in the proof at a unique index or a unique constraint ends with other words now (`testRowsBehind` in `cli/src/test-rows-behind.ts`): that two rows have the same value, and the two ways, another value under `row:` of a test row, or, where a customer can have two such rows, a part before it in the same snippet that removes or renames them. The rows that the proof wrote into the table are listed as before, each with its snippet, its file and line and the columns that MIG-Ace generated.
+
+A plain upgrade of `mig test` did not name its written rows at all, only a walk of a rolling upgrade did: `advance` passes them now, so every part that fails in a table with test rows says so, not only at a unique rule.
+
+**Not built of this sentence of the criterion:** the rows of the baseline. The message says that they count and are not listed. To name them, and to say which of them are made up, it needs the note of M7.43-AC-09, which is not built. The message names the rows of the table and not only those with the equal value; which value repeats is in the detail of PostgreSQL, which the failure of a run does not carry for a unique index that cannot be built.
+
+**Still to do of AC-16:** a boolean and a column whose check allows a list take their values in turn, and the row that cannot keep a unique rule for that reason.
