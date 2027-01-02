@@ -36,13 +36,13 @@ Nothing of it is so. Session 140 is the healthy upgrade of the other shop. Who f
 
 | The upgrade of the neighbour | Starts of `north` meanwhile | End with the error |
 |---|---|---|
-| on the same computer, 1 s | 4 | 0 and 1, in two rounds |
-| over a line of 5 ms each way, 3.1 s | 38 | **28** |
+| on the same computer, 1 s | 4 | 0, 1 and 1, in three rounds |
+| over a line of 5 ms each way, 3.1 s | 38 and 39 | **28 and 32** |
 | its client stands still (a laptop that sleeps, a host that swaps) | 1 | 1, every time |
 
 **With one schema too.** The database is recorded as done a moment before the run gives its lock back, and who asks in that moment gets the error. Five runners that start the same phase at once, as the pods of a deployment do, on the same computer and with nobody ended: **3 of 15 plays** had one runner with code 1, after the phase `start` as well as after `finish`. Ten pods 0.4 s behind each other, four rounds, had none. I found it by `all-at-once.mjs` (seed 88, play 11) and by the pairs of the search (seed 20270102, scenario 16).
 
-`psql` does not have it, since it always sends the whole script. The runner has it, and I expect it of the library in an application too, which then does not start: it is the same class.
+`psql` does not have it, since it always sends the whole script. The runner has it, and so has the library: an application that migrates at its start gets a `MigrationFailedException` with this text and does not start.
 
 ## What I think the cause is
 
