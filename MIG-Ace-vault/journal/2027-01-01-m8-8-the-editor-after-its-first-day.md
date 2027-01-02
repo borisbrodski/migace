@@ -36,3 +36,7 @@ The second of the test is not a limit of a criterion with a ceiling: it is what 
 ## Two tests that read every file, and the five seconds of a test (2 January 2027)
 
 In the run of `ee79e2b` the macOS build failed in the tests of the tools: "are named with the old scope in no file of the repository" and "the links of a note of the vault all lead to a file that exists" each ran into the five seconds that a test has when it names no time. Neither compares a time; each reads every file, of the repository or of the vault, and the vault has grown by many notes in two days. Both have two minutes now. Nothing of the product is concerned.
+
+## A wait of four seconds that a Windows runner outlasted (2 January 2027)
+
+In the same run of `8d18e5f` the Windows build failed in `migql/test/server/hard-cases.test.ts`: "without a parameter a step waits for the lock without an end". The test held a lock, started a run, slept four seconds and gave the lock back; on that runner the run had not reached its first try by then, so it waited for nothing and its first line was "done". The sleep had been raised once before for the same reason. The test asks the server now until a session waits for a lock, and gives the lock back two and a half seconds later, which is four reports. Nothing of the product is concerned.

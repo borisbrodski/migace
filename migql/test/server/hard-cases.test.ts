@@ -160,6 +160,22 @@ async function lockedBy(database: string, table: string): Promise<{ release: () 
     return { release: async () => { await holder.query('commit'); } };
 }
 
+/** Ends when a session of the database waits for a lock, as the server says; a run that tries again and again is met at one of its tries. */
+async function aSessionWaitsForALock(database: string): Promise<void> {
+    const watcher: pg.Client = await connect(database);
+    try {
+        for (let asked = 0; asked < 1200; asked++) {
+            if ((await watcher.query("select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'")).rows.length > 0) {
+                return;
+            }
+            await sleep(25);
+        }
+        throw new Error('No session of the database waited for a lock.');
+    } finally {
+        await watcher.end();
+    }
+}
+
 // M4.2-AC-13, M4.2-AC-14, M4.2-AC-15
 describe('A lock that another session holds', () => {
     const COLUMN = { '20260302-0900-a': ['parts:', '  - column:', '      do: alter table customer add column a integer', '  - after:', '      do: alter table book add column b integer'] };
@@ -255,8 +271,10 @@ describe('A lock that another session holds', () => {
         const script = await scriptWith(COLUMN);
 
         const running = run(database, script, { lock_timeout: '100ms', lock_pause: '0', lock_report: '600ms' });
-        // Long enough for a slow computer too: on a runner of the workflow the run once needed more than a second to reach its first attempt.
-        await sleep(4000);
+        // A fixed time was too short twice on a slow computer of the workflow, where the run had not reached its first try when
+        // the lock was given back: the test waits until a session of the database waits for a lock, and then for four reports.
+        await aSessionWaitsForALock(database);
+        await sleep(2500);
         await lock.release();
         const notices = await running;
 
