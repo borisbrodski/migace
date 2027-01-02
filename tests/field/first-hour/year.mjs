@@ -3,6 +3,7 @@
 //   CP=<class path with Hibernate and the driver of PostgreSQL> RUNNER=<migace-runner> node year.mjs [word of a name …]
 //   SPOIL=<SQL, run behind the upgrade: to see that the tool notices>
 //   POSTGRESQL=18   WAY=plain|rolling (both without it)   SHOW=1 (what the commands say)   KEEP=<folder of the projects>   RESULTS=<file, one line of JSON for each play>
+//   EXPORT=<folder: each change as one file, with both schemas, the todos, the answered snippets and the outcome; the README of tests/field/right-changes says how to read it>
 //
 // Every folder of year/ is a change: Before.java and After.java, and change.json with what the developer answers and what is the same
 // under another name (README.md of year/ has its keys). Hibernate writes both schemas; the baseline and the release 1.0.0 come from
@@ -67,6 +68,20 @@ function copied(text, change, rolling, count) {
         } else { parts.push(part); }
     }
     const late = parts.filter(one => /^      phase: finish$/m.test(one)), again = late.filter(one => /^  - copy-\d+-again:/.test(one)), last = [...again, ...late.filter(one => !again.includes(one))]; return `${head}${[...parts.filter(one => !last.includes(one)), ...last].join('\n\n')}\n${tail}`;
+}
+
+/** The files of a folder by their names. */
+const textsOf = folder => Object.fromEntries((fs.existsSync(folder) ? fs.readdirSync(folder, { withFileTypes: true }) : []).filter(each => each.isFile()).map(each => each.name).sort().map(each => [each, fs.readFileSync(path.join(folder, each), 'utf8')]));
+/** One change as data, for a test that needs no Hibernate. Both ways of it go into one file. */
+function exported(name, way, record) {
+    const file = path.join(process.env.EXPORT, `${name}.json`), home = path.join(FOLDER, `${name}-${way}`), change = fs.existsSync(path.join(YEAR, name, 'change.json')) ? JSON.parse(fs.readFileSync(path.join(YEAR, name, 'change.json'), 'utf8')) : {};
+    const verdicts = JSON.parse(fs.readFileSync(path.join(YEAR, 'verdicts.json'), 'utf8')), verdict = verdicts[way].find(([pattern]) => new RegExp(`^(?:${pattern})$`).test(name)), wrong = record.steps.filter(each => !each.right);
+    const proof = record.steps.find(each => each.what === 'mig test of 1.1.0'), all = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { change: name, doc: change.doc ?? '' };
+    Object.assign(all, { settings: change.yaml, baselineRows: change.rows, before: textsOf(path.join(home, 'schema-before')), after: textsOf(path.join(home, 'schema')) });
+    // A name of a file and a uid are new in every run, so the snippets are a list, without them.
+    const snippets = folder => Object.entries(textsOf(path.join(home, folder))).filter(([each]) => each.endsWith('.yaml')).map(([, text]) => text.replace(/^#.*\n/gm, '').replace(/^uid: .*\n/m, '').trim());
+    all[way] = { outcome: verdict?.[1] ?? 'right', note: verdict?.[2], todos: record.todos, parts: record.parts, answered: snippets('migrations'), proof: proof === undefined ? 'not reached' : proof.right ? 'proven' : 'refused', says: proof?.right === false ? proof.out.split('\n').filter(line => /✗|error:|ERROR/.test(line)).map(line => line.trim().slice(0, 300)).slice(0, 4) : undefined, broken: wrong.length > 0 ? wrong.map(each => each.what) : undefined };
+    fs.mkdirSync(process.env.EXPORT, { recursive: true }); fs.writeFileSync(file, `${JSON.stringify(all, null, 2)}\n`);
 }
 
 /** What the developer does with the snippets of mig make. Gives the number of places that were touched by hand. */
@@ -160,6 +175,7 @@ async function play(name, way, index) {
     if (rolling && !step('mig ha-baseline', await mig('ha-baseline', '1.0.0'))) { return record; }
     if (!step('mig compile of 1.0.0', await mig('compile', '--output', script('1.0.0')))) { return record; }
 
+    fs.cpSync(path.join(home, 'schema'), path.join(home, 'schema-before'), { recursive: true });
     if (!step('Hibernate writes the schema of 1.1.0', await hibernate('after'))) { return record; } extra('schemaAfter');
     const files = () => fs.readdirSync(path.join(home, 'migrations')).filter(each => each.endsWith('.yaml')).map(each => path.join(home, 'migrations', each));
     const made = await mig('make', '--no-llm', '--batch'); if (!step('mig make', made, files().length > 0 || /Nothing to generate/.test(made.out))) { return record; }
@@ -229,6 +245,8 @@ try {
             for (const each of record.baseline ?? []) { console.log(`         no row in the baseline: ${each}`); }
             if (wrong.length > 0) { for (const each of record.todos) { console.log(`         todo: ${each.slice(0, 220)}`); } }
             for (const each of wrong) { const lines = (each.out ?? '').split('\n').filter(line => line.trim() !== '' && !/^\s+at |warning: .*(uid|npm)/.test(line)), hits = lines.filter(line => /error|exception|times|✗|refused|FAILED|cannot|\?|missing|extra|failed|differ|no longer|not /i.test(line)); for (const line of (hits.length > 0 ? hits : lines.slice(-6)).slice(0, 8)) { console.log(`         ${each.what}: ${line.trim().slice(0, 460)}`); } }
+            if (process.env.EXPORT) { exported(name, way, record); }
+            if (!process.env.KEEP) { fs.rmSync(path.join(FOLDER, `${name}-${way}`), { recursive: true, force: true }); }
             if (process.env.RESULTS) { fs.appendFileSync(process.env.RESULTS, `${JSON.stringify(record)}\n`); }
         }
     }
