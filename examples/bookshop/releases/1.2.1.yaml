@@ -3,7 +3,7 @@
 format: 2
 release: 1.2.1
 date: 2026-06-25
-fingerprint: s1:cff549629dd7cd1aadc73321609f499f9e4f12f415171840d71969e8b070e897
+fingerprint: s1:0520ac36330309132fd818b2f8a488fed6492098221afd61ecb7c67d18d0f780
 based-on: [ 1.1.1, 1.2.0 ]
 checksums:
   01JG8T3B6X9D2F5H7K1M4Q0W8Z: { name: 20260622-0900-repair-order-status, parts: { relink: v1:7d3bbcfc0382 } }

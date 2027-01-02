@@ -16,6 +16,13 @@
           "s1:ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12ab12"
         ]
       ]
+    },
+    {
+      "rows": [
+        [
+          "yes"
+        ]
+      ]
     }
   ],
   "expected": {
@@ -25,6 +32,7 @@
       "select set_config('migace.phase', 'start', false)",
       "select set_config('migace.parameters', 'schema,phase', false)",
       "select value from mig_meta where key = 'fingerprint'",
+      "select set_config('migace.nothing_sent', 'yes', false)",
       "select 'cleaned up'"
     ],
     "notices": [

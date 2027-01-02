@@ -272,4 +272,24 @@ describe('A database that is up to date, while another schema of it is upgraded'
         expect((await tenant.query("select count(*)::integer as locks from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()")).rows).toEqual([{ locks: 1 }]);
         await Promise.all([mine, tenant].map(session => session.end()));
     });
+
+    // The workflow found it on 2 January 2027, in the rolling upgrade of the sample: three runners ask for the phase start at once,
+    // the second finds the phase done and sends the last statements alone, while the third holds the lock of the same schema
+    // and is between two of its statements. Nothing began in the session of the second, so it has nothing to give back.
+    test('ends well beside another run of the same schema too: a session in which no statement of the script ran has nothing to give back', async () => {
+        const database = await bookshop();
+        const script = await scriptWith(SNIPPET);
+        const fingerprintFile = { text: JSON.stringify({ fingerprint: fingerprintOf(script), script: 'migration-script-pg.sql', 'ledger-prefix': 'mig_', format: 3 }), script: 'migration-script-pg.sql' };
+        const mine = await connect(database);
+        await runScript(script, executeOn(mine), { parameters: { schema: 'public' } });
+        const other = await connect(database);
+        await other.query("select pg_advisory_lock((1296648001::bigint << 32) | 'public'::regnamespace::oid::bigint)");
+        const said: string[] = [];
+
+        await runScript(script, executeOn(mine), { parameters: { schema: 'public' }, fingerprintFile, onNotice: notice => said.push(notice) });
+
+        expect(said.filter(line => /up to date|another session/.test(line))).toEqual([`The database is up to date: ${fingerprintOf(script)}.`]);
+        expect((await mine.query("select coalesce(current_setting('migace.schema', true), '') as schema")).rows).toEqual([{ schema: '' }]);
+        await Promise.all([mine, other].map(session => session.end()));
+    });
 });

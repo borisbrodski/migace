@@ -11,6 +11,13 @@
       ]
     },
     {
+      "rows": [
+        [
+          "yes"
+        ]
+      ]
+    },
+    {
       "error": {
         "code": "XX000",
         "message": "cannot clean up"
@@ -21,6 +28,7 @@
     "outcome": "failure",
     "sent": [
       "select value from mig_meta where key = 'fingerprint'",
+      "select set_config('migace.nothing_sent', 'yes', false)",
       "select 'cleaned up'"
     ],
     "notices": [

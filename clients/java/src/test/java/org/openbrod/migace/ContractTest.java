@@ -41,6 +41,7 @@ class ContractTest {
     void theLibraryPassesTheCase(Path file) throws IOException {
         JsonNode given = JSON.readTree(file.toFile());
         ScriptedDatabase database = new ScriptedDatabase();
+        database.countsWhatTheRunnerSays = true;
         for (JsonNode answer : given.path("answers")) {
             ScriptedDatabase.Answer scripted = new ScriptedDatabase.Answer();
             for (JsonNode row : answer.path("rows")) {
@@ -129,6 +130,7 @@ class ContractTest {
         JsonNode given = JSON.readTree(file.toFile());
         JsonNode expected = given.path("expected");
         ScriptedDatabase database = new ScriptedDatabase();
+        database.countsWhatTheRunnerSays = true;
         for (JsonNode answer : given.path("answers")) {
             ScriptedDatabase.Answer scripted = new ScriptedDatabase.Answer();
             for (JsonNode row : answer.path("rows")) {

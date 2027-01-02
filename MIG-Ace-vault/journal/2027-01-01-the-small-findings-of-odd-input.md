@@ -226,3 +226,13 @@ Between the step and the end of the run the table has no such trigger. In one ru
 Not built: the dry run does not name the triggers of `schema/` that would go for a time.
 
 Tests: `migql/test/script/objects.test.ts`; breaks: `tools/break-series/breaks/t14-a-trigger-that-names-a-column.json`.
+
+# A database that is up to date, beside another run of the same schema
+
+The workflow found what the repair of the morning had left: in the run of `8d18e5f` the samples on Linux failed in the rolling upgrade of the Spring Boot sample. Three runners ask for the phase `start` at once; the second waited, found the phase done and sent the last statements of the script alone, while the third held the lock of the **same** schema between two of its statements. The block that looks for a session in which the settings of a run stayed took the third runner for one, and the second ended with `MA007`. The repair of the morning had only left out the run of another schema. The test says that it failed there once before, in run 53011526614, and nothing had told why.
+
+A first try, "a session that has the parameters of the caller and no note of a run has nothing to give back", was too blunt: the play of a pooler on a server showed a round in which it kept the run from naming the session where its settings had stayed. The runner knows what the script cannot: that it sent no statement of the script. So it says so, with `select set_config('migace.nothing_sent', 'yes', false)` before the last statements, and the block ends there without looking for a lock (`databases/postgresql/src/runner.ts`, `MigAce.java`, `script.ts`). It is a rule of the client contract now, in `clients/contract/README.md`, and the four cases of a database that is up to date have the statement. A run that did send the script is judged as before.
+
+With that rule the filter of the morning, "only a lock of the schema of this run counts", was asked in no case that a test plays: its two breaks were no longer noticed. It is taken out again, and the case of the tester, the run of another schema, is held by the same rule as this one. A run that really strays and names the sessions in which its settings can have stayed names the run of another schema among them, as it did before today.
+
+Tests: `migql/test/server/settings-of-a-run-on-server.test.ts`, the contract cases for both runners. Breaks: `tools/break-series/breaks/t14-up-to-date-beside-another-run.json`.

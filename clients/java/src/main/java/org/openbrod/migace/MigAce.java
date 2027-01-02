@@ -204,6 +204,9 @@ public final class MigAce {
                         listener.notice("start".equals(parameters.get("phase"))
                             ? "The phase start of this script has run on this database: " + expected + ". The phase finish is a run of its own."
                             : "The database is up to date: " + expected + ".");
+                        // The last statements of the script are sent all the same, for the parameters. They learn that nothing of the
+                        // script ran in this session, so that they take no run of somebody else for a session that this run left behind.
+                        send(connection, "select set_config('migace.nothing_sent', 'yes', false)", null);
                     } else {
                         act(connection, parts.main, variables, false);
                     }

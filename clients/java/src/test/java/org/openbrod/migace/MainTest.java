@@ -126,6 +126,8 @@ class MainTest {
         assertEquals(0, code);
         assertEquals(Arrays.asList("select 'stored'"), driver.database.sent);
         assertTrue(output().contains("The database is up to date: " + FINGERPRINT + "."));
+        // Found by the workflow on 2 January 2027: the last statements of the script learn that none of the others was sent.
+        assertEquals(1, driver.database.saidThatNothingWasSent);
     }
 
     // M7.6-AC-06

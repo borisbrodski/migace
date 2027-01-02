@@ -197,6 +197,9 @@ export async function runScript(script: string, execute: Execute, options: RunOp
             onNotice(options.parameters?.phase === 'start'
                 ? `The phase start of this script has run on this database: ${expected}. The phase finish is a run of its own.`
                 : `The database is up to date: ${expected}.`);
+            // The last statements of the script are sent all the same, for the parameters. They learn that nothing of the
+            // script ran in this session, so that they take no run of somebody else for a session that this run left behind.
+            await send("select set_config('migace.nothing_sent', 'yes', false)");
         } else {
             await sendItems(statements, false);
             await options.afterStatements?.();

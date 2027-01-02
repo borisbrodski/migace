@@ -60,6 +60,13 @@ final class ScriptedDatabase {
     final List<Answer> answers = new ArrayList<>();
     /** What the database answers to a statement with exactly this text, wherever it comes. It takes none of the answers by position. */
     final java.util.Map<String, Answer> answersTo = new java.util.HashMap<>();
+
+    /** What a runner sends before the last statements of a script when it sent none of the others: it tells the script so. */
+    static final String NOTHING_SENT = "select set_config('migace.nothing_sent', 'yes', false)";
+    /** How often the runner said so. It is a statement of the runner and no statement of a script: it is not among those sent and takes none of the answers. */
+    int saidThatNothingWasSent;
+    /** Set by a test of the client contract, whose cases name every statement that a runner sends, this one too, each with its answer. */
+    boolean countsWhatTheRunnerSays;
     final List<String> log = new ArrayList<>();
     boolean autoCommit;
     boolean closed;
@@ -152,6 +159,13 @@ final class ScriptedDatabase {
                         }
                         current[0] = new Answer();
                         current[0].rows.add(java.util.Arrays.<Object>asList(ledger, replica));
+                        return true;
+                    }
+                    if (sql.equals(NOTHING_SENT) && !countsWhatTheRunnerSays) {
+                        saidThatNothingWasSent++;
+                        log.add("say that nothing was sent");
+                        current[0] = new Answer();
+                        current[0].rows.add(java.util.Arrays.<Object>asList("yes"));
                         return true;
                     }
                     if (sql.contains("pg_stat_activity")) {

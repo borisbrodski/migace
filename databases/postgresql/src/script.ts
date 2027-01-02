@@ -63,7 +63,7 @@ export const PARAMETERS = ['schema', 'extra_schemas', ...Object.keys(LIMITS), 'r
  */
 export const RUN_SETTINGS = [
     'schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters',
-    'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'session_time_zone', 'session_client_messages',
+    'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'session_time_zone', 'session_client_messages', 'nothing_sent',
     'again', DECIDE_AGAIN_PARAMETER, 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away',
     'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'undo', 'waited_since', 'replace_objects', 'install', DRY_RUN_PARAMETER, 'mode', 'views', 'routines', 'part_doc', 'fingerprint',
 ] as const;
@@ -691,15 +691,10 @@ const OWN_SESSION = `${HERE} and coalesce(current_setting('migace.lock_taken', t
  * The sessions in which the settings of a run can have stayed, as a text of their process numbers, for a statement that
  * finds itself in another session than the one of its run: those that hold a lock of a run in this database and do
  * nothing at this moment, and the session of the statement itself where it holds one. Nothing where there is none.
- * Where the session knows the schema of its run, from the run or from the parameter of the caller, only a lock of that
- * schema counts: the run of another schema of the same database, which does nothing between two of its statements,
- * is none of this run. A session that strayed and knows no schema takes every lock, as it cannot tell.
  */
-const OWN_SCHEMA = "coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), ''))";
 const LEFT_BEHIND = `(select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (${OWN_SCHEMA} is null or l.objid = to_regnamespace(quote_ident(${OWN_SCHEMA})))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'))`;
 
 /** The words about the sessions in which the settings of a run stayed; `%s` stands for their process numbers. */
@@ -3200,6 +3195,12 @@ begin
     end if;
     if ${HERE} then
         perform set_config('migace.session_pid', '', false);
+        return;
+    end if;
+    -- A runner that found the database up to date sends the last statements alone, and says so first, in this session.
+    -- Nothing began, so nothing is to give back, and a run of somebody else that holds the lock of the schema at this
+    -- moment is none of this run.
+    if coalesce(current_setting('migace.nothing_sent', true), '') = 'yes' then
         return;
     end if;
     v_left := ${LEFT_BEHIND};

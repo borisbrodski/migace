@@ -2,7 +2,7 @@
 \set ON_ERROR_STOP on
 \set AUTOCOMMIT on
 select set_config('migace.fingerprint', $migace_fingerprint$
--- @migace fingerprint s1:768870e0eff12a652e393a890b767b854a0ba5acc427a96dd88337fd8c9a84f4
+-- @migace fingerprint s1:a4e880068ae03c6a5d4463326a97bffda4c4aacfb5c4471c2c841c113859f6d0
 $migace_fingerprint$, false)
 ;
 -- @migace stored-fingerprint select (xpath('/table/row/value/text()', query_to_xml(format($migace_question$select case when exists (select 1 from %1$I.%2$I r where r.key in ('run', 'phase-run') and r.value <> 'done') then null when exists (select 1 from %1$I.%2$I p where p.key = 'phase') then (select case when p.value like 'finished %%' or (%3$L = 'start' and (p.value like 'started %%' or p.value like 'finishing %%')) then split_part(p.value, ' ', 2) end from %1$I.%2$I p where p.key = 'phase') else (select f.value from %1$I.%2$I f where f.key = 'fingerprint') end as value$migace_question$, run_schema, 'mig_meta', phase), false, false, '')))[1]::text as fingerprint from (select coalesce(nullif(current_setting('migace.schema', true), ''), current_schema()) as run_schema, 'all' as phase) as run where to_regclass(format('%I.%I', run_schema, 'mig_meta')) is not null
@@ -35,7 +35,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -141,7 +140,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -161,11 +159,9 @@ begin
         raise exception '%', 'This statement reached another session of the database than the statements before it: a pooler or a proxy stands between this run and the server. What the run did before is recorded, and nothing is half done by this. Connect to the server itself and start the run again.' || case when (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active')) is null then '' else format(' The settings of this run stayed in a session of the server that a pooler may hand to an application: the session with the process number %s, which holds the lock of the run. End that session (select pg_terminate_backend(<number>)), and take the address of the server itself for every command of MIG-Ace but check.', (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'))) end;
     end if;
     -- A session of its own never holds the lock of a run at this moment. One that a pooler shares with another run
@@ -2397,7 +2393,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -2432,7 +2427,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -2467,7 +2461,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -2547,7 +2540,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -2598,7 +2590,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -2633,7 +2624,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -2668,7 +2658,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -2709,7 +2698,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -2752,7 +2740,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -2799,7 +2786,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -2843,7 +2829,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -2878,7 +2863,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -2914,7 +2898,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -2949,7 +2932,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -3015,7 +2997,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -3095,7 +3076,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -3130,7 +3110,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -3172,7 +3151,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -3226,7 +3204,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -3266,7 +3243,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -3307,7 +3283,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -3348,7 +3323,6 @@ declare
     v_left text := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
 begin
     -- refusal: another session
@@ -3693,10 +3667,15 @@ begin
         perform set_config('migace.session_pid', '', false);
         return;
     end if;
+    -- A runner that found the database up to date sends the last statements alone, and says so first, in this session.
+    -- Nothing began, so nothing is to give back, and a run of somebody else that holds the lock of the schema at this
+    -- moment is none of this run.
+    if coalesce(current_setting('migace.nothing_sent', true), '') = 'yes' then
+        return;
+    end if;
     v_left := (select string_agg(distinct l.pid::text, ', ') from pg_locks l left join pg_stat_activity a on a.pid = l.pid
         where l.locktype = 'advisory' and l.granted and l.classid = 1296648001 and l.objsubid = 1
             and l.database = (select oid from pg_database where datname = current_database())
-            and (coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')) is null or l.objid = to_regnamespace(quote_ident(coalesce(nullif(current_setting('migace.run_schema', true), ''), nullif(current_setting('migace.schema', true), '')))))
             and (l.pid = pg_backend_pid() or coalesce(a.state, 'idle') <> 'active'));
     if v_left is not null then
         v_message := 'The last statements of this run reached another session of the database than the one in which it began: a pooler stands between this run and the server.'
@@ -3724,5 +3703,5 @@ where current_setting('migace.session_saved', true) = 'yes'
 select set_config('migace.' || trim(name), '', false)
 from unnest(string_to_array(coalesce(current_setting('migace.parameters', true), ''), ',')) as name where trim(name) ~ '^[A-Za-z_][A-Za-z0-9_]*$'
 ;
-select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'session_time_zone', 'session_client_messages', 'again', 'decide_again', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away', 'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'undo', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
+select set_config('migace.' || name, '', false) from unnest(array['schema', 'extra_schemas', 'lock_timeout', 'lock_attempts', 'lock_pause', 'lock_report', 'statement_timeout', 'parameters', 'run_schema', 'session_saved', 'session_search_path', 'session_lock_timeout', 'session_statement_timeout', 'session_client_check', 'session_strings', 'session_escape_warning', 'session_read_only', 'session_time_zone', 'session_client_messages', 'nothing_sent', 'again', 'decide_again', 'dry', 'dry_stop', 'dry_changed', 'dry_said', 'dry_start', 'dry_finish', 'dry_created', 'dry_replaced', 'dry_dropped', 'dry_taken', 'taken_away', 'failed', 'failed_at', 'refused', 'further', 'gave_up', 'other_session', 'lock_taken', 'session_pid', 'lock_since', 'lock_said', 'executed', 'skip', 'run', 'try', 'cleanup', 'error_code', 'error_message', 'undo', 'waited_since', 'replace_objects', 'install', 'dry_run', 'mode', 'views', 'routines', 'part_doc', 'fingerprint']::text[]) as name
 ;
